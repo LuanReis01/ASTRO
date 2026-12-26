@@ -1,11 +1,23 @@
 -- vector exige um administrador na primeira instalação; unaccent não.
-create extension if not exists vector;
-create extension if not exists unaccent;
+create extension if not exists vector schema public;
+create extension if not exists unaccent schema public;
 
--- Português sem acentos, para que "reuniao" encontre "reunião".
-create text search configuration memory.pt_sem_acentos (copy = pg_catalog.portuguese);
-alter text search configuration memory.pt_sem_acentos
-  alter mapping for hword, hword_part, word with unaccent, portuguese_stem;
+-- Tira acentos e passa a singular os plurais que o PostgreSQL não reduz em português
+-- (reuniões/reunião, pães/pão, hotéis/hotel, animais/animal, viagens/viagem).
+create function memory.fold(value text) returns text
+language sql immutable parallel safe strict as $$
+  select regexp_replace(regexp_replace(regexp_replace(
+    public.unaccent('public.unaccent', lower(value)),
+    '(o|a)es\M', 'ao', 'g'),
+    '([aeo])is\M', '\1l', 'g'),
+    'ns\M', 'm', 'g')
+$$;
+
+-- As duas formas do texto: com acentos, em que "não" e "é" são ignorados, e simplificada.
+create function memory.words(value text) returns tsvector
+language sql immutable parallel safe strict as $$
+  select to_tsvector('pg_catalog.portuguese', value) || to_tsvector('pg_catalog.portuguese', memory.fold(value))
+$$;
 
 create table memory.facts (
   id            uuid primary key default gen_random_uuid(),
@@ -20,9 +32,7 @@ create table memory.facts (
   confidence    double precision not null check (confidence between 0 and 1),
   created_at    timestamptz not null default clock_timestamp(),
   superseded_at timestamptz,
-  search        tsvector not null generated always as (
-    to_tsvector('pg_catalog.portuguese', content) || to_tsvector('memory.pt_sem_acentos', content)
-  ) stored,
+  search        tsvector not null generated always as (memory.words(content)) stored,
   -- Um texto da Web, de um e-mail ou de um documento nunca vira instrução do utilizador.
   constraint external_is_not_preference check (source_type <> 'external' or kind <> 'preference')
 );

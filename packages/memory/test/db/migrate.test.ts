@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -12,7 +12,8 @@ after(() => db?.drop());
 
 test("migrações em paralelo aplicam cada ficheiro uma só vez", async () => {
   const runs = await Promise.all([migrate(db.pool), migrate(db.pool), migrate(db.pool)]);
-  assert.equal(runs.flat().length, 1);
+  const files = readdirSync(join(import.meta.dirname, "../../migrations"));
+  assert.deepEqual(runs.flat(), files.sort());
   assert.deepEqual(await migrate(db.pool), []);
 });
 

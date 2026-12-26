@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
+import { HYBRID_SEARCH, TEXT_SEARCH } from "./search.ts";
 import { transaction } from "./transaction.ts";
 
 export type Kind = "fact" | "preference" | "project";
@@ -43,9 +44,28 @@ interface Row {
   created_at: Date;
 }
 
+/** Transforma texto em vetores. `id` identifica o modelo: vetores de modelos diferentes não se comparam. */
+export interface Embedder {
+  readonly id: string;
+  embed(texts: readonly string[], purpose: "document" | "query"): Promise<number[][]>;
+}
+
+export interface Saved {
+  readonly fact: Fact;
+  /** false: guardado, mas por agora só aparece na pesquisa por texto. */
+  readonly indexed: boolean;
+}
+
+export interface SearchReply {
+  /** "text" quando não há modelo de significado disponível. */
+  readonly mode: "hybrid" | "text";
+  readonly results: ReadonlyArray<{ readonly fact: Fact }>;
+}
+
 type Clean = Omit<NewFact, "confidence"> & { readonly confidence: number };
 
 const MAX_LENGTH = 2000;
+const INDEX_BATCH = 32;
 const TRUST: Readonly<Record<SourceType, number>> = { external: 0, assistant: 1, user: 2 };
 
 const toFact = (row: Row): Fact => ({
@@ -110,17 +130,23 @@ async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
 export class Memory {
   readonly #pool: Pool;
 
-  constructor(options: { pool: Pool }) {
+  readonly #embedder: Embedder | undefined;
+
+  readonly #onError: (error: unknown) => void;
+
+  constructor(options: { pool: Pool; embedder?: Embedder | undefined; onError?: (error: unknown) => void }) {
     this.#pool = options.pool;
+    this.#embedder = options.embedder;
+    this.#onError = options.onError ?? ((error) => console.error("astro-memory: modelo de significado:", error));
   }
 
-  async remember(input: NewFact): Promise<{ fact: Fact }> {
+  async remember(input: NewFact): Promise<Saved> {
     const fact = clean(input);
-    return { fact: toFact(await transaction(this.#pool, (db) => save(db, fact))) };
+    return this.#indexed(await transaction(this.#pool, (db) => save(db, fact)));
   }
 
   /** Substitui um facto ativo. A versão anterior fica no histórico e sai da pesquisa. */
-  async correct(id: string, input: NewFact): Promise<{ fact: Fact }> {
+  async correct(id: string, input: NewFact): Promise<Saved> {
     const fact = clean(input);
     const row = await transaction(this.#pool, async (db) => {
       const { rows: [old] } = await db.query<Row>(
@@ -132,7 +158,7 @@ export class Memory {
       }
       return save(db, fact, old);
     });
-    return { fact: toFact(row) };
+    return this.#indexed(row);
   }
 
   /** Todas as versões do facto, da mais recente para a mais antiga. */
@@ -152,5 +178,61 @@ export class Memory {
         "delete from memory.facts where lineage_id = (select lineage_id from memory.facts where id = $1)", [id]);
       return rowCount ?? 0;
     });
+  }
+
+  /** Procura por texto e, se houver modelo, também por significado. Só devolve factos ativos. */
+  async search(query: string, options: { limit?: number | undefined } = {}): Promise<SearchReply> {
+    const limit = options.limit ?? 5;
+    const vector = await this.#embed([query], "query");
+    const { rows } = vector
+      ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, limit, this.#embedder!.id, JSON.stringify(vector[0])])
+      : await this.#pool.query<Row>(TEXT_SEARCH, [query, limit]);
+    return { mode: vector ? "hybrid" : "text", results: rows.map((row) => ({ fact: toFact(row) })) };
+  }
+
+  /** Calcula os vetores em falta, por exemplo depois de mudar de modelo. Devolve quantos calculou. */
+  async indexPending(): Promise<number> {
+    if (!this.#embedder) return 0;
+    let total = 0;
+    for (;;) {
+      const { rows } = await this.#pool.query<Row>(
+        `select * from memory.facts f where superseded_at is null
+           and not exists (select 1 from memory.embeddings e where e.fact_id = f.id and e.model = $1)
+         order by created_at limit ${INDEX_BATCH}`,
+        [this.#embedder.id]);
+      if (rows.length === 0) return total;
+      if (!(await this.#index(rows))) throw new Error("O modelo de significado não está disponível.");
+      total += rows.length;
+    }
+  }
+
+  async #indexed(row: Row): Promise<Saved> {
+    return { fact: toFact(row), indexed: await this.#index([row]) };
+  }
+
+  async #index(rows: Row[]): Promise<boolean> {
+    const vectors = await this.#embed(rows.map((r) => r.content), "document");
+    if (!vectors) return false;
+    await transaction(this.#pool, async (db) => {
+      for (const [i, row] of rows.entries()) {
+        // Lê da tabela de factos porque o facto pode ter sido esquecido entretanto.
+        await db.query(
+          `insert into memory.embeddings (fact_id, model, embedding)
+           select id, $2, $3::vector from memory.facts where id = $1
+           on conflict (fact_id, model) do nothing`,
+          [row.id, this.#embedder!.id, JSON.stringify(vectors[i])]);
+      }
+    });
+    return true;
+  }
+
+  /** Uma falha do modelo não pode impedir o ASTRO de guardar nem de procurar por texto. */
+  async #embed(texts: string[], purpose: "document" | "query"): Promise<number[][] | undefined> {
+    try {
+      return await this.#embedder?.embed(texts, purpose);
+    } catch (error) {
+      this.#onError(error);
+      return undefined;
+    }
   }
 }
