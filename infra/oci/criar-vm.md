@@ -29,7 +29,14 @@ Get-Content "$HOME\.ssh\astro_oci.pub"
 
 Definir uma frase-passe quando for pedida. O último comando mostra a chave **pública**, a única que se copia para a OCI. O ficheiro `astro_oci`, sem `.pub`, nunca se partilha.
 
-## 2. Criar a instância
+## 2. Criar a rede
+
+Criar a rede antes da VM. Com **Create new virtual cloud network** na página da VM, a opção de IPv4 público pode ficar bloqueada.
+
+1. Em **Networking > Virtual cloud networks**, abrir **Start VCN Wizard** e escolher **Create VCN with Internet Connectivity**.
+2. Dar o nome `astro-vcn`, manter os restantes valores e criar.
+
+## 3. Criar a instância
 
 Na [consola da OCI](https://cloud.oracle.com/), em **Compute > Instances > Create instance**:
 
@@ -40,25 +47,29 @@ Na [consola da OCI](https://cloud.oracle.com/), em **Compute > Instances > Creat
 | Shape | Ampere, `VM.Standard.A1.Flex` |
 | OCPU | 2 |
 | Memory | 12 GB |
-| Network | Criar uma VCN nova e uma sub-rede pública |
+| Network | VCN existente `astro-vcn`, sub-rede existente **pública** |
 | Public IPv4 | Atribuir |
 | SSH keys | Colar a chave pública do passo 1 |
 | Boot volume | 50 GB |
 
 Antes de carregar em **Create**, confirmar que a imagem e a shape têm a indicação **Always Free-eligible**. Se aparecer um custo, parar e não criar.
 
-**Se surgir "Out of host capacity":** escolher outro *Availability Domain*, se existir, ou repetir noutra hora. Não passar a conta para paga.
+**Se surgir "Out of capacity":** a configuração está certa, mas a Oracle não tem máquinas A1 livres nesse momento.
 
-## 3. Limitar o SSH ao teu endereço
+1. Tentar os outros *Availability Domains*.
+2. Se todos falharem, usar **Save as stack** para guardar a configuração e repetir mais tarde, noutras horas do dia.
+3. Não passar a conta para paga nem trocar de shape.
+
+## 4. Limitar o SSH ao teu endereço
 
 A porta 22 fica aberta só para o teu IP até o Tailscale estar a funcionar.
 
 1. No PC, obter o IP público com `(Invoke-RestMethod https://api.ipify.org)`.
-2. Na consola, abrir **Networking > Virtual Cloud Networks**, escolher a VCN e abrir a **Default Security List**.
+2. Na consola, abrir **Networking > Virtual Cloud Networks**, escolher `astro-vcn` e abrir a **Default Security List**.
 3. Editar a regra de entrada TCP 22 e trocar `0.0.0.0/0` por `O_TEU_IP/32`.
 4. Não acrescentar outras regras de entrada.
 
-## 4. Confirmar
+## 5. Confirmar
 
 No PC, trocar `IP_DA_VM` pelo endereço público mostrado na consola:
 
@@ -70,7 +81,7 @@ O resultado deve mostrar `aarch64`, Ubuntu 24.04, 2 processadores, cerca de 12 G
 
 ## O que indicar no projeto
 
-- A região e o resultado do passo 4.
+- A região e o resultado do passo 5.
 - Se a conta ainda está no período experimental.
 
 Não enviar a chave privada, a frase-passe nem a palavra-passe da OCI.
