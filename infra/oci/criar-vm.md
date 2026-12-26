@@ -57,7 +57,7 @@ Antes de carregar em **Create**, confirmar que a imagem e a shape têm a indica�
 **Se surgir "Out of capacity":** a configuração está certa, mas a Oracle não tem máquinas A1 livres nesse momento.
 
 1. Tentar os outros *Availability Domains*.
-2. Se todos falharem, usar **Save as stack** para guardar a configuração e repetir mais tarde, noutras horas do dia.
+2. Se todos falharem, usar o [script que repete a tentativa até haver vaga](criar-vm-automatico.md).
 3. Não passar a conta para paga nem trocar de shape.
 
 ## 4. Limitar o SSH ao teu endereço

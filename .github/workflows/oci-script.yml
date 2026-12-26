@@ -1,0 +1,38 @@
+name: Script da OCI
+on:
+  pull_request:
+    paths: ["infra/oci/criar-vm.ps1", "tests/oci/**", ".github/workflows/oci-script.yml"]
+permissions:
+  contents: read
+jobs:
+  windows-powershell:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      CLI_VERSION: 3.99.1
+      CLI_SHA256: adf0ae29f3caff752af48a327ef515c74cd4346a36df4138b4d2acf2dbbc0c28
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+      - name: Instalar o OCI CLI pelo MSI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $msi = "$env:RUNNER_TEMP\oci-cli.msi"
+          Invoke-WebRequest -UseBasicParsing -OutFile $msi "https://github.com/oracle/oci-cli/releases/download/v$env:CLI_VERSION/oci-cli-$env:CLI_VERSION-Windows-Server-Installer.msi"
+          if ((Get-FileHash $msi).Hash -ne $env:CLI_SHA256) { throw 'O MSI não corresponde ao checksum.' }
+          $p = Start-Process msiexec -ArgumentList '/i', $msi, '/qn' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "msiexec: $($p.ExitCode)" }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          $env:Path = $path + ';' + $env:Path
+          (Get-Command oci).Path
+          Split-Path (Get-Command oci).Path | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+          oci --version
+          $PSVersionTable.PSVersion.ToString()
+      - run: node --test tests/oci/criar-vm.test.ts
