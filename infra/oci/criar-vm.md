@@ -2,6 +2,15 @@
 
 Cria a única máquina do ASTRO dentro do Always Free. Os nomes dos menus podem variar com o idioma da consola.
 
+## 0. Criar a conta, se ainda não existir
+
+1. Registar em [oracle.com/cloud/free](https://www.oracle.com/cloud/free/), com os dados reais. A Oracle pede um cartão para verificar a identidade.
+2. Escolher a **Home Region** com cuidado: não se pode mudar depois, e os recursos gratuitos só existem nela. Preferir uma região próxima com vários *Availability Domains*, como Frankfurt, para ter mais hipóteses de encontrar capacidade.
+3. Ativar a autenticação de dois fatores.
+4. Não carregar em **Upgrade** nem em **Pay As You Go**.
+
+A conta começa com um período experimental de 30 dias com crédito. Durante esse período é possível criar máquinas maiores do que o limite gratuito. Não o fazer: no fim, as VM A1 acima do limite são desativadas e depois apagadas.
+
 ## Antes de começar
 
 - **Conta:** não ativar Pay As You Go.
