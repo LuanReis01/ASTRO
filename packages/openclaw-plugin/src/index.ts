@@ -1,0 +1,22 @@
+import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { createGate } from "./gate.ts";
+
+export default definePluginEntry({
+  id: "astro-policy",
+  name: "ASTRO Policy",
+  description: "Níveis de autorização, registo de decisões e travão de emergência do ASTRO",
+  register(api) {
+    const dataDir = api.pluginConfig?.["dataDir"];
+    if (typeof dataDir !== "string" || !dataDir.startsWith("/")) {
+      throw new Error("astro-policy: dataDir tem de ser um caminho absoluto");
+    }
+    const gate = createGate(dataDir);
+
+    api.registerTrustedToolPolicy({
+      id: "astro-levels",
+      description: "Classifica cada chamada por nível e recusa o que não conhece",
+      evaluate: (event) => gate.evaluate(event),
+    });
+    api.on("before_tool_call", () => gate.recheckBrake());
+  },
+});

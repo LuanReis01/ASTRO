@@ -1,2 +1,41 @@
 # ASTRO
-meu assistente IA
+
+Assistente pessoal persistente, com um cérebro central na cloud e vários pontos de acesso. O OpenClaw é usado como infraestrutura, sem fork. A identidade, a memória e as regras de autorização pertencem ao ASTRO.
+
+## Estado
+
+Existe a base de autorização, testada com o OpenClaw 2026.11.35. Ainda não há servidor, modelo de IA, memória própria nem interface.
+
+| Pasta | Conteúdo |
+| --- | --- |
+| `packages/policy` | Níveis de autorização, travão de emergência e registo |
+| `packages/openclaw-plugin` | Liga a política ao OpenClaw; é o único código que o conhece |
+| `infra/openclaw` | Configuração-base, sem segredos |
+| `infra/oci` | Guia para criar a VM |
+| `tests/integration` | Testes com um Gateway real |
+| `docs/adr` | Decisões de arquitetura |
+
+## Desenvolver
+
+Requer Node 24.22.1 ou superior (linha 24) e pnpm 10.
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm test:integration
+pnpm check:secrets
+```
+
+## Níveis de autorização
+
+| Nível | Comportamento |
+| --- | --- |
+| 1 | Executa e regista |
+| 2 | Pede aprovação para uma única execução |
+| 3 | Recusado até existir autorização reforçada |
+| Não classificado | Recusado |
+
+A classificação está em `packages/policy/src/rules.ts`. A configuração-base só abre ferramentas de nível 1.
+
+**Travão de emergência:** criar o ficheiro `brake` na pasta de dados da política (`/var/lib/astro/policy`) bloqueia novas chamadas de ferramentas, sem reiniciar. Apagar o ficheiro solta o travão. Não interrompe uma ferramenta que já esteja a correr; para isso, é preciso parar o serviço.

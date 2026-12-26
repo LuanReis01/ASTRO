@@ -1,0 +1,20 @@
+{
+  "id": "astro-policy",
+  "name": "ASTRO Policy",
+  "description": "Níveis de autorização, registo de decisões e travão de emergência do ASTRO",
+  "categories": ["other"],
+  "contracts": { "trustedToolPolicies": ["astro-levels"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["dataDir"],
+    "properties": {
+      "dataDir": {
+        "type": "string",
+        "pattern": "^/",
+        "description": "Pasta absoluta com o travão (brake) e o registo (audit.jsonl)"
+      }
+    }
+  }
+}

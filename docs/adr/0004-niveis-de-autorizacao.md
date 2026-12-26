@@ -1,0 +1,24 @@
+# 4. Autorização decidida fora do modelo
+
+**Estado:** aceite (2026-12-26)
+
+## Contexto
+
+O agente lê conteúdo que pode ter instruções maliciosas. Uma instrução no prompt não chega como barreira.
+
+## Decisão
+
+- Cada ferramenta, ou cada ação de uma ferramenta, tem um nível definido em código. O resto é recusado.
+- A decisão usa só o nome da ferramenta, a ação e a classificação. Texto nos parâmetros não a altera.
+- O plugin usa uma *trusted tool policy*, que corre antes dos outros hooks e volta a avaliar parâmetros alterados. Erros bloqueiam a chamada.
+- Sem registo não há ação: se a decisão não puder ser escrita, a chamada é bloqueada.
+- A aprovação é sempre para uma única execução. Nível 3 fica bloqueado até existir um segundo fator.
+- A configuração do OpenClaw abre só o nível 1, para que a falta do plugin não abra nada mais.
+
+## Limitações conhecidas
+
+- **`web_fetch` e `browser` ficam fechados.** Um URL escolhido pelo modelo pode levar dados da memória para fora. Entram com um agente leitor sem acesso à memória.
+- **`web_search` está aberto.** O texto da pesquisa segue para o fornecedor de pesquisa e pode incluir dados pessoais.
+- **As aprovações expiram ao fim de 10 minutos**, o máximo do OpenClaw. A fila própria fica para a Fase 5.
+- **O texto de aprovação tem 512 caracteres.** Um pedido maior aparece com o aviso de que foi cortado.
+- **Os testes de integração chamam as ferramentas por HTTP, sem modelo.** O percurso completo, com um modelo e uma aprovação no telemóvel, é validado na tarefa 1.5.

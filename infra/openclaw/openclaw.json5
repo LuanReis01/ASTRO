@@ -1,0 +1,45 @@
+// Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
+// Só abre ferramentas de nível 1. As de nível 2 entram quando o arranque
+// verificar que o plugin astro-policy está carregado (tarefa 1.6).
+{
+  gateway: {
+    mode: "local",
+    bind: "loopback",
+    port: 18789,
+    auth: {
+      mode: "token",
+      token: { source: "env", provider: "default", id: "OPENCLAW_GATEWAY_TOKEN" },
+    },
+    // O Tailscale Serve é ligado na tarefa 1.4, já na VM.
+    tailscale: { mode: "off" },
+  },
+  update: { channel: "extended-stable", checkOnStart: false },
+  tools: {
+    allow: [
+      "web_search",
+      "memory_search",
+      "memory_get",
+      "session_status",
+      "sessions_list",
+      "sessions_history",
+      "sessions_search",
+      "get_goal",
+      "create_goal",
+      "update_goal",
+      "progress_card",
+      "ask_user",
+    ],
+    deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
+    exec: { security: "deny", ask: "always" },
+    elevated: { enabled: false },
+    sessions: { visibility: "agent" },
+    agentToAgent: { enabled: false },
+  },
+  plugins: {
+    allow: ["astro-policy", "memory-core"],
+    load: { paths: ["/opt/astro/packages/openclaw-plugin"] },
+    entries: {
+      "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" } },
+    },
+  },
+}
