@@ -53,6 +53,12 @@ Test-Path "$HOME\Downloads\criar-vm.ps1"
 
 **Deve aparecer:** `True`. Se aparecer `False`, o ficheiro está noutra pasta ou tem outro nome, por exemplo `criar-vm (1).ps1`.
 
+**Se não houver forma de descarregar o ficheiro:** abrir o script, copiar o texto todo e correr este comando, que o guarda com a codificação certa:
+
+```powershell
+[IO.File]::WriteAllText("$HOME\Downloads\criar-vm.ps1", (Get-Clipboard -Raw).TrimStart([char]0xFEFF), (New-Object Text.UTF8Encoding $true))
+```
+
 ## 4. Pôr a correr
 
 ```powershell
