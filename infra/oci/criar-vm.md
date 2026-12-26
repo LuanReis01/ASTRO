@@ -22,11 +22,12 @@ A conta começa com um período experimental de 30 dias com crédito. Durante es
 No **PC Windows**, abrir o **Windows Terminal (PowerShell)**:
 
 ```powershell
+New-Item -ItemType Directory -Force "$HOME\.ssh" | Out-Null
 ssh-keygen -t ed25519 -f "$HOME\.ssh\astro_oci" -C "astro-oci"
 Get-Content "$HOME\.ssh\astro_oci.pub"
 ```
 
-Definir uma frase-passe quando for pedida. O segundo comando mostra a chave **pública**, a única que se copia para a OCI. O ficheiro `astro_oci`, sem `.pub`, nunca se partilha.
+Definir uma frase-passe quando for pedida. O último comando mostra a chave **pública**, a única que se copia para a OCI. O ficheiro `astro_oci`, sem `.pub`, nunca se partilha.
 
 ## 2. Criar a instância
 
