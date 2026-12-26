@@ -4,11 +4,12 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existe a base de autorização, testada com o OpenClaw 2026.11.35. Ainda não há servidor, modelo de IA, memória própria nem interface.
+Existe a base de autorização, testada com o OpenClaw 2026.11.35, e a memória própria, testada com PostgreSQL mas ainda sem ligação ao OpenClaw. Ainda não há servidor, modelo de IA nem interface.
 
 | Pasta | Conteúdo |
 | --- | --- |
 | `packages/policy` | Níveis de autorização, travão de emergência e registo |
+| `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw; é o único código que o conhece |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
@@ -26,6 +27,8 @@ pnpm test
 pnpm test:integration
 pnpm check:secrets
 ```
+
+Os testes da memória precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
 
 ## Níveis de autorização
 
