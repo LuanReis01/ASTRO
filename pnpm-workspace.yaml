@@ -1,0 +1,5 @@
+packages:
+  - "packages/*"
+# Só o esbuild precisa de correr código na instalação.
+onlyBuiltDependencies:
+  - esbuild

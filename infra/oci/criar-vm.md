@@ -1,0 +1,66 @@
+# Criar a VM na OCI (tarefa 1.2)
+
+Cria a única máquina do ASTRO dentro do Always Free. Os nomes dos menus podem variar com o idioma da consola.
+
+## Antes de começar
+
+- **Conta:** não ativar Pay As You Go.
+- **Região:** no canto superior direito, confirmar que está selecionada a região principal (*Home Region*). Fora dela, os recursos são pagos.
+- **Máquinas existentes:** em **Compute > Instances**, confirmar que não há outra VM A1. O total gratuito é de 2 OCPU e 12 GB.
+
+## 1. Criar a chave SSH
+
+No **PC Windows**, abrir o **Windows Terminal (PowerShell)**:
+
+```powershell
+ssh-keygen -t ed25519 -f "$HOME\.ssh\astro_oci" -C "astro-oci"
+Get-Content "$HOME\.ssh\astro_oci.pub"
+```
+
+Definir uma frase-passe quando for pedida. O segundo comando mostra a chave **pública**, a única que se copia para a OCI. O ficheiro `astro_oci`, sem `.pub`, nunca se partilha.
+
+## 2. Criar a instância
+
+Na [consola da OCI](https://cloud.oracle.com/), em **Compute > Instances > Create instance**:
+
+| Campo | Valor |
+| --- | --- |
+| Name | `astro` |
+| Image | Canonical Ubuntu 24.04, versão `aarch64` |
+| Shape | Ampere, `VM.Standard.A1.Flex` |
+| OCPU | 2 |
+| Memory | 12 GB |
+| Network | Criar uma VCN nova e uma sub-rede pública |
+| Public IPv4 | Atribuir |
+| SSH keys | Colar a chave pública do passo 1 |
+| Boot volume | 50 GB |
+
+Antes de carregar em **Create**, confirmar que a imagem e a shape têm a indicação **Always Free-eligible**. Se aparecer um custo, parar e não criar.
+
+**Se surgir "Out of host capacity":** escolher outro *Availability Domain*, se existir, ou repetir noutra hora. Não passar a conta para paga.
+
+## 3. Limitar o SSH ao teu endereço
+
+A porta 22 fica aberta só para o teu IP até o Tailscale estar a funcionar.
+
+1. No PC, obter o IP público com `(Invoke-RestMethod https://api.ipify.org)`.
+2. Na consola, abrir **Networking > Virtual Cloud Networks**, escolher a VCN e abrir a **Default Security List**.
+3. Editar a regra de entrada TCP 22 e trocar `0.0.0.0/0` por `O_TEU_IP/32`.
+4. Não acrescentar outras regras de entrada.
+
+## 4. Confirmar
+
+No PC, trocar `IP_DA_VM` pelo endereço público mostrado na consola:
+
+```powershell
+ssh -i "$HOME\.ssh\astro_oci" ubuntu@IP_DA_VM "uname -m; lsb_release -ds; nproc; free -g; df -h /"
+```
+
+O resultado deve mostrar `aarch64`, Ubuntu 24.04, 2 processadores, cerca de 12 GB de memória e cerca de 50 GB de disco.
+
+## O que indicar no projeto
+
+- A região e o resultado do passo 4.
+- Se a conta ainda está no período experimental.
+
+Não enviar a chave privada, a frase-passe nem a palavra-passe da OCI.

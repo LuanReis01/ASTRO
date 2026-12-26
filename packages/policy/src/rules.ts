@@ -1,0 +1,28 @@
+import type { Level } from "./decide.ts";
+
+/** Um nível para a ferramenta toda, ou um nível por valor do parâmetro `action`. */
+export type ToolRule = Level | { readonly actions: Readonly<Record<string, Level>> };
+export type Rules = Readonly<Record<string, ToolRule>>;
+
+/**
+ * Classificação das ferramentas. O que não está aqui é recusado.
+ *
+ * `web_fetch` e `browser` ficam de fora de propósito: um URL escolhido pelo
+ * modelo pode levar dados da memória para fora. Entram com o agente leitor.
+ */
+export const RULES: Rules = {
+  web_search: 1,
+  memory_search: 1,
+  memory_get: 1,
+  session_status: 1,
+  sessions_list: 1,
+  sessions_history: 1,
+  sessions_search: 1,
+  get_goal: 1,
+  create_goal: 1,
+  update_goal: 1,
+  progress_card: 1,
+  ask_user: 1,
+
+  message: { actions: { send: 2, reply: 2, delete: 3 } },
+};
