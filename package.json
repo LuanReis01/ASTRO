@@ -10,6 +10,7 @@
     "test": "node --test \"packages/*/test/*.test.ts\"",
     "test:integration": "pnpm build && node --test \"tests/integration/*.test.ts\"",
     "test:oci": "node --test \"tests/oci/*.test.ts\"",
+    "test:memory": "node --test \"packages/memory/test/db/*.test.ts\"",
     "check:secrets": "node scripts/check-secrets.ts"
   },
   "devDependencies": {

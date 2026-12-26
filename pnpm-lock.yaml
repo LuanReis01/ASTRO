@@ -21,6 +21,16 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
+  packages/memory:
+    dependencies:
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   packages/openclaw-plugin:
     dependencies:
       openclaw:
