@@ -59,7 +59,7 @@ svg .solid { fill: currentColor; }
 .alerts { margin-top: auto; padding: .75rem .5rem 0; border-top: 1px solid var(--line); font-size: .875rem; }
 .chats .alerts .quiet { padding: 0; }
 .alerts button { width: 100%; }
-.alerts .link { width: auto; padding: 0 .25rem; border: 0; text-decoration: underline; color: var(--ink); }
+.alerts .link { width: auto; min-height: 0; padding: 0 .25rem; border: 0; text-decoration: underline; color: var(--ink); }
 
 /* Conversa */
 main { min-width: 0; min-height: 0; height: 100%; }

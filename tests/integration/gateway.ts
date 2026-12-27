@@ -43,6 +43,8 @@ export interface GatewayOptions {
   readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly voiceSocket?: string;
+  /** Variáveis a mais para o processo. */
+  readonly env?: Record<string, string>;
   /** Configuração feita por infra/host/modelos.sh, com o Claude Code real a falar com um servidor falso. */
   readonly accounts?: { readonly config: object; readonly env: Record<string, string> };
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
@@ -103,6 +105,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     ASTRO_DATABASE_URL: options.memory?.databaseUrl ?? "postgres://ninguem@127.0.0.1:1/nada",
     ASTRO_VOICE_SOCKET: options.voiceSocket ?? join(home, "sem-voz.sock"),
     ...options.accounts?.env,
+    ...options.env,
   };
   const child: ChildProcess = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], {
     env,

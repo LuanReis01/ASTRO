@@ -23,4 +23,4 @@ O dono quer dizer "lembra-me às 18h" ou "todos os dias às 8h faz isto", e rece
 - O intervalo mais curto que se repete é um dia. Há um máximo de 200 lembretes e 20 tarefas ativos, porque cada tarefa gasta pedidos aos modelos.
 - Um aviso pode chegar até 10 segundos depois da hora.
 - O resumo fala da agenda do ASTRO. Tempo, calendário e e-mail entram quando essas ligações existirem.
-- Por agora o aviso só se vê com a página aberta. Os avisos no telemóvel e no PC são o passo seguinte.
+- Com a página fechada, o aviso chega pelos [avisos do navegador](0013-avisos.md), se estiverem ligados.
