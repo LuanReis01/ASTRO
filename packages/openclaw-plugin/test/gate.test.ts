@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { createGate, describe } from "../src/gate.ts";
+import { consumeApproval, describe } from "@astro/policy";
+import { createGate } from "../src/gate.ts";
 
 const setup = () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-gate-"));
@@ -25,6 +26,7 @@ test("nível 2 mostra destino e conteúdo e não oferece aprovação permanente"
   assert.ok(approval);
   assert.match(approval.description, /ana@example\.com.*Olá/);
   assert.deepEqual(approval.allowedDecisions, ["allow-once", "deny"]);
+  assert.equal(approval.pluginId, "astro-policy");
   approval.onResolution("deny");
   assert.match(audit(), /"outcome":"confirm:deny"/);
 });
@@ -53,4 +55,15 @@ test("texto de aprovação: avisa quando corta e expõe caracteres invisíveis",
   assert.ok(long.length <= 512);
   assert.match(long, /CORTADO/);
   assert.doesNotMatch(describe({ to: "a\u202Eb\u200Bc" }), /[\u202E\u200B]/);
+});
+
+test("só uma aprovação deixa prova, e serve uma vez", () => {
+  const { gate } = setup();
+  const approval = gate.evaluate({ ...send, runId: "r", toolCallId: "gate-1" })?.requireApproval;
+  approval?.onResolution("deny");
+  assert.equal(consumeApproval("r", "gate-1"), false);
+  approval?.onResolution("allow-once");
+  assert.equal(consumeApproval("outra", "gate-1"), false);
+  assert.equal(consumeApproval("r", "gate-1"), true);
+  assert.equal(consumeApproval("r", "gate-1"), false);
 });

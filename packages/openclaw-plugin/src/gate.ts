@@ -1,5 +1,7 @@
 import { join } from "node:path";
-import { appendAudit, decide, isBrakeEngaged, RULES, type Rules, type ToolCall } from "@astro/policy";
+import {
+  appendAudit, decide, describe, isBrakeEngaged, recordApproval, RULES, type ApprovalRequest, type Rules, type ToolCall,
+} from "@astro/policy";
 
 export interface GateCall extends ToolCall {
   readonly runId?: string | undefined;
@@ -9,29 +11,14 @@ export interface GateCall extends ToolCall {
 export interface GateResult {
   block?: boolean;
   blockReason?: string;
-  requireApproval?: {
-    title: string;
-    description: string;
-    severity: "warning";
-    allowedDecisions: Array<"allow-once" | "deny">;
-    timeoutMs: number;
-    onResolution: (decision: string) => void;
-  };
+  requireApproval?: ApprovalRequest & { pluginId: string };
 }
 
-/** Limites do Gateway para o texto de aprovação. */
+/** O Gateway só o preenche sozinho nos hooks normais. Sem ele, recusa os pedidos desta política. */
+const PLUGIN_ID = "astro-policy";
 const TITLE_MAX = 80;
-const DESCRIPTION_MAX = 512;
-const TRUNCATED = " [CORTADO: não aprovar sem ver o resto]";
 
 const block = (reason: string): GateResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
-
-/** Mostra os parâmetros sem caracteres invisíveis que possam enganar quem aprova. */
-export function describe(params: Readonly<Record<string, unknown>>): string {
-  const text = JSON.stringify(params).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "\u{FFFD}");
-  if (text.length <= DESCRIPTION_MAX) return text;
-  return text.slice(0, DESCRIPTION_MAX - TRUNCATED.length) + TRUNCATED;
-}
 
 export function createGate(dataDir: string, rules: Rules = RULES) {
   const brakePath = join(dataDir, "brake");
@@ -60,12 +47,16 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
       if (decision.outcome === "allow") return undefined;
       return {
         requireApproval: {
+          pluginId: PLUGIN_ID,
           title: `ASTRO: autorizar ${call.toolName}`.slice(0, TITLE_MAX),
           description: describe(call.params),
           severity: "warning",
           allowedDecisions: ["allow-once", "deny"],
           timeoutMs: 600_000,
-          onResolution: (resolution) => record(call, decision.level, `confirm:${resolution}`),
+          onResolution: (resolution) => {
+            record(call, decision.level, `confirm:${resolution}`);
+            if (resolution === "allow-once" && call.toolCallId) recordApproval(call.runId, call.toolCallId);
+          },
         },
       };
     },

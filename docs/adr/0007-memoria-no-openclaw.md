@@ -1,0 +1,30 @@
+# 7. Ligação da memória ao OpenClaw
+
+**Estado:** aceite (2026-12-27)
+
+## Contexto
+
+A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode aprender ordens escondidas em conteúdo externo. O OpenClaw traz a sua própria memória, em ficheiros, e permite trocá-la por um plugin.
+
+## Decisão
+
+- **Substituir a memória nativa** pelo plugin `astro-memory`. A `memory-core` tem de ficar desativada, porque de outro modo continua a correr em segundo plano.
+- **Recordar antes de cada resposta:** entram as preferências e os factos próximos da mensagem, identificados como dados e não como instruções. Factos de origem externa só aparecem numa pesquisa explícita.
+- **Só o dono:** quem não é dono não vê a memória nem as suas ferramentas.
+- **Conversa exposta:** uma conversa em que correu qualquer ferramenta que não seja do próprio ASTRO fica marcada na base de dados, tal como uma que pesquise factos de origem externa. A partir daí, guardar ou corrigir algo como dito pelo utilizador exige aprovação. A marca só sai quando a conversa recomeça.
+- **Esquecer é de nível 2:** pede confirmação de cada vez e mostra o facto. O nível 3 está bloqueado por agora, e impediria apagar dados pessoais.
+- **Aprovação de uso único:** a ferramenta só escreve em nome do utilizador, ou apaga, com a prova da aprovação daquela chamada.
+- **Sem base de dados, o ASTRO responde na mesma**, sem recordar, e o erro fica registado.
+
+## O que os testes com um Gateway real mostraram
+
+- Um pedido de aprovação feito por uma política de confiança tem de indicar `pluginId`. Sem ele, o Gateway recusa-o e nada de nível 2 pode ser aprovado.
+- `tools.toolSearch` tem de ser `false`. Por omissão, o modelo só chega à maioria das ferramentas por `dispatch_action`, que a política recusa.
+- O Gateway só trata como dono um dispositivo emparelhado com acesso **Full**. Com acesso **Limited**, a memória não está disponível.
+- As aprovações exigem uma aplicação ligada que as saiba mostrar. Pela linha de comandos e pela API HTTP são recusadas.
+
+## Limitações
+
+- **A pesquisa Web nativa de alguns modelos não passa pelos plugins**, por isso não marca a conversa. A configuração tem de fixar um fornecedor de pesquisa do próprio OpenClaw.
+- **Quando o OpenClaw resume uma conversa longa**, não há uma passagem extra para guardar factos. Conta o que o agente guardou durante a conversa.
+- **Falta validar na VM**, com o iPhone e o computador reais.

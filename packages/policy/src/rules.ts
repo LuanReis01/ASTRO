@@ -24,5 +24,12 @@ export const RULES: Rules = {
   progress_card: 1,
   ask_user: 1,
 
+  // O plugin de memória pede ainda aprovação para guardar em nome do utilizador
+  // numa conversa que já leu conteúdo externo.
+  astro_memory_search: 1,
+  astro_memory_save: 1,
+  astro_memory_correct: 1,
+  astro_memory_forget: 2,
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

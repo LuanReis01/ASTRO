@@ -17,22 +17,22 @@ const BY_TEXT = `
   by_text as (
     select id, row_number() over (order by ts_rank(search, q) desc, created_at desc) as place
     from memory.facts, query
-    where superseded_at is null and search @@ q
+    where superseded_at is null and search @@ q and ($3::boolean or source_type <> 'external')
     order by place limit ${CANDIDATES}
   )`;
 
-/** Parâmetros: pergunta, limite. */
+/** Parâmetros: pergunta, limite, incluir externos. */
 export const TEXT_SEARCH = `
   with ${BY_TEXT}
   select f.* from by_text join memory.facts f using (id) order by place limit $2`;
 
-/** Parâmetros: pergunta, limite, modelo, vetor da pergunta. */
+/** Parâmetros: pergunta, limite, incluir externos, modelo, vetor da pergunta. */
 export const HYBRID_SEARCH = `
   with ${BY_TEXT},
   by_meaning as (
-    select f.id, row_number() over (order by e.embedding <=> $4::vector, f.created_at desc) as place
+    select f.id, row_number() over (order by e.embedding <=> $5::vector, f.created_at desc) as place
     from memory.embeddings e join memory.facts f on f.id = e.fact_id
-    where e.model = $3 and f.superseded_at is null
+    where e.model = $4 and f.superseded_at is null and ($3::boolean or f.source_type <> 'external')
     order by place limit ${CANDIDATES}
   )
   select f.*

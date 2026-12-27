@@ -37,6 +37,28 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  packages/openclaw-memory:
+    dependencies:
+      onnxruntime-node:
+        specifier: 1.31.1
+        version: 1.31.1
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@astro/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   packages/openclaw-plugin:
     dependencies:
       openclaw:
@@ -2220,7 +2242,7 @@ snapshots:
 
   '@babel/generator@8.0.10':
     dependencies:
-      '@babel/parser': 8.0.10
+      '@babel/parser': 8.1.9
       '@babel/types': 8.1.8
       '@jridgewell/gen-mapping': 0.4.0-beta.0
       '@jridgewell/trace-mapping': 0.3.31
@@ -2254,7 +2276,7 @@ snapshots:
       '@babel/code-frame': 8.1.8
       '@babel/generator': 8.0.10
       '@babel/helper-globals': 8.1.7
-      '@babel/parser': 8.0.10
+      '@babel/parser': 8.1.9
       '@babel/template': 8.1.5
       '@babel/types': 8.1.8
       obug: 3.0.0

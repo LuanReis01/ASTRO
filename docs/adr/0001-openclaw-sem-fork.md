@@ -10,7 +10,7 @@ O OpenClaw já fornece sessões, agentes, ferramentas, canais e aplicações. Pu
 
 - Usar o pacote oficial, sem o modificar, no canal `extended-stable`, com versão exata (hoje 2026.11.35).
 - Não criar um motor `core/` próprio: duplicaria o Gateway.
-- Concentrar em `packages/openclaw-plugin` todo o código que depende do OpenClaw. Os outros pacotes não o importam.
+- Concentrar todo o código que depende do OpenClaw nos pacotes `packages/openclaw-*`: a política e a memória, cada uma no seu plugin. Os outros pacotes não o importam.
 
 ## Consequências
 
