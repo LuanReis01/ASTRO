@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": "./src/index.ts",
+  "exports": { ".": "./src/index.ts", "./bridge": "./src/bridge.ts", "./exposure": "./src/exposure.ts" },
   "dependencies": {
     "@huggingface/tokenizers": "0.3.0",
     "onnxruntime-node": "1.31.1",

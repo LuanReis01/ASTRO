@@ -31,5 +31,10 @@ export const RULES: Rules = {
   astro_memory_correct: 1,
   astro_memory_forget: 2,
 
+  // O plugin da agenda pede aprovação para marcar ou cancelar numa conversa que já leu conteúdo externo.
+  astro_agenda_create: 1,
+  astro_agenda_list: 1,
+  astro_agenda_cancel: 1,
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

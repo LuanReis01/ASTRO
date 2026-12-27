@@ -1,0 +1,81 @@
+import { createExposure } from "@astro/memory/exposure";
+import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import pg from "pg";
+import { Agenda } from "./agenda.ts";
+import { contextFor, contextForTask } from "./context.ts";
+import { createDelivery } from "./deliver.ts";
+import { createGuard } from "./guard.ts";
+import { createHost } from "./host.ts";
+import { createTools, TOOLS } from "./tools.ts";
+
+const TICK_MS = 10_000;
+
+export default definePluginEntry({
+  id: "astro-agenda",
+  name: "ASTRO Agenda",
+  description: "Lembretes, tarefas agendadas e resumo da manhã",
+  register(api) {
+    const connectionString = process.env["ASTRO_DATABASE_URL"];
+    if (!connectionString) throw new Error("astro-agenda: falta a variável ASTRO_DATABASE_URL");
+    const zone = api.config.agents?.defaults?.userTimezone;
+    if (!zone) throw new Error("astro-agenda: falta agents.defaults.userTimezone");
+    const pool = new pg.Pool({ connectionString, max: 3, connectionTimeoutMillis: 5_000 });
+    // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
+    pool.on("error", (error) => api.logger.warn(`astro-agenda: ${error.message}`));
+    const agenda = new Agenda(pool, zone);
+    // Só para saber que conversas leram conteúdo externo.
+    const { isExposed, markExposed } = createExposure(pool);
+    const guard = createGuard(isExposed);
+    const host = createHost(api, isExposed, () => contextForTask(agenda, zone));
+
+    api.registerTool({
+      contextVersion: 2,
+      create: (context) => context.senderIsOwner === true && context.sessionKey !== undefined
+        ? createTools(agenda, zone, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent })
+        : null,
+    }, { names: TOOLS });
+
+    api.on("before_tool_call", (event, context) => {
+      host.saw(context.sessionKey, context.sessionId);
+      return guard.before({
+        toolName: event.toolName,
+        params: event.params,
+        toolCallId: event.toolCallId,
+        runId: event.runId ?? context.runId,
+        sessionId: context.sessionId,
+        sessionKey: context.sessionKey,
+        senderIsOwner: context.requester?.senderIsOwner,
+      });
+    });
+
+    api.on("before_prompt_build", async (_event, context) => {
+      const { sessionKey, sessionId, runId, toolAuthority } = context;
+      if (!sessionKey || !runId || !toolAuthority?.allows("astro_agenda_list")) return undefined;
+      try {
+        const { text, external } = await contextFor(agenda, zone, { sessionKey, runId });
+        // Sem esta marca, o texto de fora podia passar por dito pelo usuário.
+        if (external && sessionId) await markExposed(sessionId);
+        toolAuthority.assertActive();
+        return { prependContext: text };
+      } catch (error) {
+        api.logger.error(`astro-agenda: não foi possível ler a agenda: ${String(error)}`);
+        return undefined;
+      }
+    }, { requiresToolAuthority: true });
+
+    const delivery = createDelivery(agenda, zone, host);
+    api.registerService({
+      id: "astro-agenda",
+      apiVersion: 2,
+      start({ scheduler }) {
+        scheduler.schedule({
+          id: "lembretes", delayMs: 0, everyMs: TICK_MS,
+          run: async () => { await agenda.collect(); await delivery.reminders(scheduler.signal); },
+        });
+        // À parte, para uma tarefa demorada não atrasar os lembretes.
+        scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: () => delivery.tasks(scheduler.signal) });
+      },
+      stop: () => pool.end(),
+    });
+  },
+});

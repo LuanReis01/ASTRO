@@ -1,0 +1,62 @@
+import { describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+
+export interface GuardCall {
+  readonly toolName: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly toolCallId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly sessionId?: string | undefined;
+  readonly sessionKey?: string | undefined;
+  readonly senderIsOwner?: boolean | undefined;
+}
+
+export interface GuardResult {
+  block?: boolean;
+  blockReason?: string;
+  requireApproval?: ApprovalRequest;
+}
+
+/** Prefixo das conversas em que uma tarefa agendada corre sozinha. */
+export const TASK_MARK = ":subagent:astro-tarefa-";
+export const isTask = (sessionKey: string | undefined): boolean => sessionKey?.includes(TASK_MARK) === true;
+
+/** Uma tarefa corre sem ninguém a ver: só lê. */
+const TASK_TOOLS: ReadonlySet<string> = new Set([
+  "web_search", "astro_memory_search", "astro_agenda_list", "session_status", "sessions_list", "sessions_history", "sessions_search",
+]);
+
+const TITLES: Readonly<Record<string, string>> = {
+  astro_agenda_create: "ASTRO: marcar isto na agenda?",
+  astro_agenda_cancel: "ASTRO: cancelar isto na agenda?",
+};
+
+const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
+
+export function createGuard(isExposed: (sessionId: string) => Promise<boolean>) {
+  return {
+    /**
+     * Corre antes de cada ferramenta. Uma tarefa marcada age mais tarde em nome dele, por isso,
+     * depois de a conversa ler conteúdo externo, só se marca com a aprovação dele.
+     */
+    async before({ toolName, params, toolCallId, runId, sessionId, sessionKey, senderIsOwner }: GuardCall): Promise<GuardResult | undefined> {
+      if (isTask(sessionKey) && !TASK_TOOLS.has(toolName)) return block("uma tarefa agendada só pode consultar.");
+      const title = Object.hasOwn(TITLES, toolName) ? TITLES[toolName] : undefined;
+      if (title === undefined) return undefined;
+      if (senderIsOwner !== true || toolCallId === undefined) return block("só um pedido do próprio usuário pode mexer na agenda.");
+      if (sessionId !== undefined && !(await isExposed(sessionId))) {
+        recordApproval(runId, toolCallId);
+        return undefined;
+      }
+      return {
+        requireApproval: {
+          title,
+          description: describe(params),
+          severity: "warning",
+          allowedDecisions: ["allow-once", "deny"],
+          timeoutMs: 600_000,
+          onResolution: (decision) => { if (decision === "allow-once") recordApproval(runId, toolCallId); },
+        },
+      };
+    },
+  };
+}

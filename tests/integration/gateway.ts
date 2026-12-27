@@ -70,6 +70,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   let config = readFileSync(join(ROOT, "infra/openclaw/openclaw.json5"), "utf8")
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
+    .replace("/opt/astro/packages/openclaw-agenda", join(ROOT, "packages/openclaw-agenda"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))

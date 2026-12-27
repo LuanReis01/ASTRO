@@ -1,4 +1,4 @@
-import { createLocalEmbedder, createLocalReranker, Memory, MODEL, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, Memory, MODEL, offerRecall, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -53,14 +53,15 @@ export default definePluginEntry({
       ...(typeof modelDir === "string" ? localModels(modelDir) : {}),
       onError: (error) => api.logger.warn(`astro-memory: modelo indisponível, a pesquisa fica menos certeira: ${String(error)}`),
     });
-    const guard = createGuard(memory);
+    const exposure = createExposure(pool);
+    const guard = createGuard(exposure);
 
     api.registerMemoryCapability({ promptBuilder: () => GUIDANCE, recallToolNames: ["astro_memory_search"] });
 
     api.registerTool({
       contextVersion: 2,
       create: (context) => context.senderIsOwner === true
-        ? createTools(memory, memory, {
+        ? createTools(memory, exposure, {
             sessionId: context.sessionId,
             runId: context.runId,
             assertCurrent: context.assertInvocationCurrent,
@@ -92,9 +93,14 @@ export default definePluginEntry({
     }, { requiresToolAuthority: true });
 
     api.on("session_end", async (event) => {
-      if (event.reason && FRESH.has(event.reason)) await memory.clearExposed(event.sessionId);
+      if (event.reason && FRESH.has(event.reason)) await exposure.clearExposed(event.sessionId);
     });
 
-    api.registerService({ id: "astro-memory", start: () => {}, stop: () => pool.end() });
+    api.registerService({
+      id: "astro-memory",
+      // As tarefas agendadas correm sem ferramentas do usuário, mas precisam de saber quem ele é.
+      start: () => offerRecall((message) => recall(memory, message)),
+      stop: () => { offerRecall(undefined); return pool.end(); },
+    });
   },
 });

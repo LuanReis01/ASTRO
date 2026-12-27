@@ -1,0 +1,26 @@
+# 12. Agenda própria para lembretes e tarefas
+
+**Estado:** aceite (2026-12-27)
+
+## Contexto
+
+O dono quer dizer "lembra-me às 18h" ou "todos os dias às 8h faz isto", e receber um resumo na primeira conversa do dia. O OpenClaw tem um agendador, mas a sua ferramenta também aceita comandos da consola, scripts e endereços externos, e guarda tudo fora da base que o ASTRO copia e muda de VM.
+
+## Decisão
+
+- **Plugin `astro-agenda`**, com três ferramentas estreitas: marcar, ver e cancelar. O agendador do OpenClaw continua fechado.
+- **Os dados ficam em PostgreSQL**, no esquema da memória. Entram nas cópias de segurança e na mudança de VM sem mais nada.
+- **Guarda-se a hora local e o fuso.** "Às 8h" continua a ser às 8h quando a hora muda. O fuso está em `agents.defaults.userTimezone`.
+- **Um lembrete não chama nenhum modelo.** O plugin escreve o aviso na conversa onde foi pedido, sem gastar os limites gratuitos.
+- **Uma tarefa corre numa conversa à parte**, com o que a memória sabe e a agenda do dia, e entrega o resultado na conversa onde foi pedida. Só pode consultar: não guarda, não marca, não cancela e não envia nada.
+- **Depois de ler conteúdo externo, marcar ou cancelar pede aprovação.** Uma tarefa age mais tarde em nome do dono, e um texto malicioso podia marcá-la. Se o resultado de uma tarefa passou por conteúdo externo, a conversa que o recebe fica marcada como tal.
+- **O resumo da manhã vai com a primeira mensagem do dia**, que começa às 4h, e não gasta um pedido a mais. Sem nada marcado, não há resumo.
+- **O modelo recebe as horas em cada mensagem.** O OpenClaw só lhe diz a data, e "daqui a 20 minutos" falhava.
+- **Se o ASTRO esteve parado**, cada entrada avisa uma vez ao voltar e diz para quando era.
+
+## Limitações
+
+- O intervalo mais curto que se repete é um dia. Há um máximo de 200 lembretes e 20 tarefas ativos, porque cada tarefa gasta pedidos aos modelos.
+- Um aviso pode chegar até 10 segundos depois da hora.
+- O resumo fala da agenda do ASTRO. Tempo, calendário e e-mail entram quando essas ligações existirem.
+- Por agora o aviso só se vê com a página aberta. Os avisos no telemóvel e no PC são o passo seguinte.

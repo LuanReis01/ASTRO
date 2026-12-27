@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
-import { Memory, type Source } from "../../src/index.ts";
+import { createExposure, Memory, type Source } from "../../src/index.ts";
 import { createTestDatabase, type TestDatabase } from "./database.ts";
 
 const luan: Source = { type: "user" };
@@ -32,11 +32,12 @@ test("a pesquisa pode deixar de fora o que veio de fontes externas", async () =>
 });
 
 test("uma conversa exposta continua exposta noutra instância, até ser limpa", async () => {
-  assert.equal(await memory.isExposed("s1"), false);
-  await memory.markExposed("s1");
-  await memory.markExposed("s1");
-  assert.equal(await new Memory({ pool: db.pool }).isExposed("s1"), true);
-  assert.equal(await memory.isExposed("s2"), false);
-  await memory.clearExposed("s1");
-  assert.equal(await memory.isExposed("s1"), false);
+  const exposure = createExposure(db.pool);
+  assert.equal(await exposure.isExposed("s1"), false);
+  await exposure.markExposed("s1");
+  await exposure.markExposed("s1");
+  assert.equal(await createExposure(db.pool).isExposed("s1"), true);
+  assert.equal(await exposure.isExposed("s2"), false);
+  await exposure.clearExposed("s1");
+  assert.equal(await exposure.isExposed("s1"), false);
 });
