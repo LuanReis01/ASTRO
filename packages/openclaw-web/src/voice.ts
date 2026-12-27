@@ -14,7 +14,9 @@ const MAX_TEXT = 5000;
 const TICKET_MS = 30_000;
 const MAX_TICKETS = 50;
 
-const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento. "
+const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
+  + "Se as palavras não fizerem sentido como pedido, pense no que soa parecido (“coração” pode ser “que horas são”) e responda a isso. "
+  + "Se não descobrir, pergunte o que a pessoa disse. Nunca faça uma ação com base num palpite: confirme primeiro. "
   + "A resposta vai ser ouvida: siga as regras de “Quando a conversa é por voz”.";
 
 /** Dá ouvidos e voz à página, na própria VM, e avisa o modelo de que a conversa é falada. */
@@ -28,7 +30,7 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
       return respond(false, undefined, { code: "INVALID_REQUEST", message: "Áudio inválido ou longo demais." });
     }
     try {
-      const text = (await ask(socket, "/transcrever", Buffer.from(audio, "base64"))).toString("utf8").trim();
+      const text = (await ask(socket, "/transcrever?chamada", Buffer.from(audio, "base64"))).toString("utf8").trim();
       spoken.add(sendId);
       for (const oldest of spoken) {
         if (spoken.size <= MAX_REMEMBERED) break;

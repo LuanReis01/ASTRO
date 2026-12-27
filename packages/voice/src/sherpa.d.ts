@@ -6,7 +6,7 @@ declare module "sherpa-onnx-node" {
   class OfflineRecognizer {
     static createAsync(config: object): Promise<OfflineRecognizer>;
     createStream(): Stream;
-    decodeAsync(stream: Stream): Promise<{ text: string }>;
+    decodeAsync(stream: Stream): Promise<{ text: string; tokens: string[]; timestamps: number[] }>;
   }
   class OfflineTts {
     static createAsync(config: object): Promise<OfflineTts>;

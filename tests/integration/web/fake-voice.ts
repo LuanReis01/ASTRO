@@ -43,7 +43,7 @@ export async function startFakeVoice() {
     const chunks: Buffer[] = [];
     req.on("data", (d: Buffer) => chunks.push(d)).on("end", () => {
       const body = Buffer.concat(chunks);
-      if (req.url === "/transcrever") {
+      if (req.url === "/transcrever?chamada") {
         heard.push(readWav(body));
         res.end(transcripts.shift() ?? "");
       } else {
