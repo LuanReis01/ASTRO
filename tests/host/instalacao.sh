@@ -115,10 +115,17 @@ teste "o travão para tudo, o serviço não o solta, e soltar repõe" travao
 modelo_mau() { falha_com "não parece uma chave" bash -c 'echo curta | astro modelo anthropic anthropic/claude-sonnet-5-6' && falha_com "tem de começar por" bash -c 'echo x | astro modelo openai anthropic/x'; }
 teste "modelo: recusa dados errados" modelo_mau
 modelo_bom() {
+  local permissoes lido plugins
   echo 'chave-falsa-so-para-teste-000000' | astro modelo openai openai/gpt-teste || return 1
-  [[ $(stat -c '%a %U' /etc/astro/modelo.env) == "600 root" ]] || return 1
-  astro openclaw config get agents.defaults.model.primary | grep -q openai/gpt-teste || return 1
-  astro openclaw plugins list --json | jq -e '.plugins[] | select(.id == "openai" and .enabled)'
+  permissoes=$(stat -c '%a %U' /etc/astro/modelo.env)
+  [[ $permissoes == "600 root" ]] || { echo "permissões: $permissoes"; return 1; }
+  lido=$(astro openclaw config get agents.defaults.model.primary) || { echo "config get falhou: $lido"; return 1; }
+  [[ $lido == *openai/gpt-teste* ]] || { echo "modelo lido: $lido"; return 1; }
+  plugins=$(astro openclaw plugins list --json) || { echo "plugins list falhou: $plugins"; return 1; }
+  jq -e '.plugins[] | select(.id == "openai" and .enabled)' <<<"$plugins" || {
+    echo "plugin openai: $(jq -c '.plugins[] | select(.id == "openai") | {enabled, status, error}' <<<"$plugins") de ${#plugins} caracteres"
+    return 1
+  }
 }
 teste "modelo: fornecedor configurável, com a chave protegida" modelo_bom
 

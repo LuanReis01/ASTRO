@@ -167,7 +167,7 @@ cmd_rede() {
 ssh_por_tailscale() {
   local ip
   while read -r ip; do
-    if ss -Htn state established | awk '{print $3}' | grep -qxF -e "$ip:22" -e "[$ip]:22"; then return 0; fi
+    if ss -Htn state established | awk '{print $3}' | grep -xF -e "$ip:22" -e "[$ip]:22" >/dev/null; then return 0; fi
   done < <(tailscale ip 2>/dev/null)
   return 1
 }
