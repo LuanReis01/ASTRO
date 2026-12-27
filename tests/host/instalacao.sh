@@ -89,6 +89,25 @@ sem_base() {
 }
 teste "memória: sem base de dados o ASTRO continua, avisa e recupera" sem_base
 
+# --- Voz ---
+voz() { ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js "$@"; }
+falar_e_ouvir() {
+  local audio ouvido
+  audio=$(setpriv --reuid=astro --regid=astro --init-groups mktemp --suffix=.ogg)
+  voz speak "$audio" <<<"A reunião com a Beatriz mudou para quinta-feira." || return 1
+  ouvido=$(voz transcribe "$audio")
+  echo "ouviu: $ouvido"
+  grep -qi "reunião com a Beatriz mudou para quinta-feira" <<<"$ouvido"
+}
+teste "voz: diz uma frase e reconhece o que disse" falar_e_ouvir
+teste "voz: só o Gateway chega ao serviço" falha_com "não responde" env ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=ubuntu --regid=ubuntu --clear-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js status
+voz_sem_rede() { ! nsenter -n -t "$(systemctl show -p MainPID --value astro-voz)" ip -o link | grep -v ' lo:'; }
+teste "voz: o serviço não tem rede" voz_sem_rede
+teste "voz: recupera de uma queda" bash -c 'kill -9 "$(systemctl show -p MainPID --value astro-voz)"; sleep 1; for i in {1..40}; do astro estado | grep -q "Voz: *cadu" && exit 0; sleep 1; done; exit 1'
+teste "voz: recusa uma voz que não existe" falha_com "Voz desconhecida" astro voz inventada
+mudar_voz() { astro voz faber && astro estado | grep -E "Voz: +faber" && falar_e_ouvir; }
+teste "voz: muda de voz" mudar_voz
+
 # --- Plugin em falta ---
 sem_plugin() {
   mv /opt/astro/packages/openclaw-plugin/dist /opt/astro/packages/openclaw-plugin/dist.fora
@@ -148,7 +167,7 @@ modelo_bom() {
   [[ $lido == *openai/gpt-teste* ]] || { echo "modelo lido: $lido"; return 1; }
   # O registo diz o que o Gateway carregou de facto; "plugins list" lê um índice à parte.
   plugins=$(journalctl -u astro-gateway "_SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value astro-gateway)" -o cat --no-pager | grep -o 'http server listening ([^)]*)')
-  [[ $plugins == *openai* && $plugins == *astro-policy* && $plugins == *astro-memory* && $plugins != *memory-core* ]] || {
+  [[ $plugins == *openai* && $plugins == *astro-policy* && $plugins == *astro-memory* && $plugins == *tts-local-cli* && $plugins != *memory-core* ]] || {
     echo "plugins carregados: $plugins"
     astro openclaw plugins list --json | jq -c '[.plugins[].id]'
     return 1
@@ -192,7 +211,7 @@ repor_em_limpo() {
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
   jq -e '.agents.defaults.model.primary == "openai/gpt-teste"' /etc/astro/openclaw/modelo.json5 || return 1
-  compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar
+  compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
 
@@ -238,6 +257,7 @@ if command -v tailscale >/dev/null; then
 fi
 
 echo
+echo "Memória da voz: $(ps -o rss= -p "$(systemctl show -p MainPID --value astro-voz)" | awk '{printf "%.1f GB", $1/1048576}')"
 echo "Memória do Gateway: $(ps -o rss= -p "$(systemctl show -p MainPID --value astro-gateway)" | awk '{printf "%.1f GB", $1/1048576}')"
 if ((falhas)); then echo "$falhas teste(s) falharam."; exit 1; fi
 echo "Todos os testes passaram."

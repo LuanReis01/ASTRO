@@ -11,6 +11,8 @@ MANTER_COPIAS=14
 
 # shellcheck source=memoria.sh
 . "$HOST/memoria.sh"
+# shellcheck source=voz.sh
+. "$HOST/voz.sh"
 
 erro() { echo "ERRO: $*" >&2; exit 1; }
 ok() { echo "OK: $*"; }
@@ -53,7 +55,7 @@ versao_openclaw() { jq -r .version /opt/astro/runtime/node_modules/openclaw/pack
 # --- Estado -------------------------------------------------------------------
 
 cmd_estado() {
-  local ts mem ultima factos
+  local ts mem ultima factos voz
   echo "ASTRO $(cat /opt/astro/VERSAO 2>/dev/null || echo '?'), OpenClaw $(versao_openclaw)"
   if [[ -e $TRAVAO ]]; then echo "Gateway:       parado pelo travão de emergência"
   elif systemctl is-active --quiet astro-gateway; then echo "Gateway:       a funcionar, com o plugin de autorização confirmado"
@@ -75,6 +77,8 @@ cmd_estado() {
   factos=$(memoria_factos || true)
   if [[ -n $factos ]]; then echo "Memória:       $factos factos guardados"
   else echo "Memória:       não responde"; fi
+  voz=$(voz_estado || true)
+  echo "Voz:           ${voz:-não responde}"
 
   mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int((t-a)*100/t)}' /proc/meminfo)
   echo "RAM:           $mem% em uso"
@@ -144,6 +148,23 @@ cmd_modelo() {
     rm -rf "$copia"
     systemctl restart astro-gateway || true
     erro "O ASTRO não arrancou com esse modelo. Voltou à configuração anterior."
+  fi
+}
+
+# --- Voz ----------------------------------------------------------------------
+
+cmd_voz() {
+  local nova=${1:?Uso: sudo astro voz cadu|faber|jeff|dii} antiga
+  antiga=$(cat "$CFG/voz.env")
+  voz_descarregar "$nova" || erro "A voz não mudou."
+  echo "ASTRO_VOICE=$nova" >"$CFG/voz.env"
+  systemctl restart astro-voz.service
+  if voz_esperar; then
+    ok "Voz: $nova"
+  else
+    echo "$antiga" >"$CFG/voz.env"
+    systemctl restart astro-voz.service
+    erro "A voz $nova não arrancou. Voltou à anterior."
   fi
 }
 
@@ -249,7 +270,7 @@ copia_criar() (
   install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
   memoria_guardar "$tmp/astro/memoria.dump" || erro "Não foi possível copiar a memória."
   find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
-  for f in gateway.env modelo.env copia.pub alertas.url openclaw/modelo.json5; do
+  for f in gateway.env modelo.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
@@ -309,10 +330,11 @@ copia_repor() (
   mv "$estado" "$DADOS/openclaw"
   chown -R astro:astro "$DADOS/openclaw"
   chmod 700 "$DADOS/openclaw"
-  for f in gateway.env modelo.env copia.pub alertas.url; do
+  for f in gateway.env modelo.env voz.env copia.pub alertas.url; do
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
+  if voz_descarregar ""; then systemctl restart astro-voz.service; else echo "Aviso: falta descarregar a voz da cópia. Corre: sudo astro voz NOME"; fi
   # O registo de decisões nunca anda para trás: o antigo fica ao lado do atual.
   for f in "$tmp"/astro/policy/audit.jsonl*; do
     if [[ -f $f ]]; then install -m 600 -o astro -g astro "$f" "$DADOS/policy/reposto-$(basename "$antes")-$(basename "$f")"; fi
@@ -380,6 +402,7 @@ Uso: sudo astro COMANDO
   ssh fechar                 Fecha a porta SSH pública por 10 minutos, à experiência
   ssh confirmar | abrir      Fecha de vez | volta a abrir
   modelo                     Escolhe o fornecedor e o modelo de IA
+  voz NOME                   Muda a voz: cadu, faber, jeff ou dii
   token                      Mostra o token para ligar um dispositivo novo
   dispositivos               Lista os dispositivos e os pedidos de ligação
   aprovar ID                 Aprova o pedido de um dispositivo
@@ -400,10 +423,11 @@ comando=$1
 shift
 case $comando in
   estado) cmd_estado ;;
-  registos) journalctl -u astro-gateway -u astro-monitor -u astro-backup -n 80 --no-pager ;;
+  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -n 80 --no-pager ;;
   travar) cmd_travar ;;
   soltar) cmd_soltar ;;
   modelo) cmd_modelo "$@" ;;
+  voz) cmd_voz "$@" ;;
   rede) cmd_rede ;;
   ssh) cmd_ssh "$@" ;;
   copia) cmd_copia "$@" ;;

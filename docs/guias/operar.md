@@ -8,6 +8,7 @@
 | O ASTRO fez algo que não devia | `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
 | Voltar a ligar | `sudo astro soltar` |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
+| Mudar a voz do ASTRO | `sudo astro voz faber`. As vozes são `cadu`, `faber`, `jeff` e `dii` |
 | Ligar o telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |
 | Voltar aos dados de uma cópia | `sudo astro copia repor /var/backups/astro/FICHEIRO` |
@@ -19,6 +20,7 @@
 - **Bloqueio:** se o Gateway deixar de responder 3 minutos, é reiniciado.
 - **Plugin de autorização em falta:** o serviço recusa arrancar.
 - **Base de dados da memória em baixo:** o ASTRO continua a conversar, sem se lembrar de nada, e avisa.
+- **Serviço de voz em baixo:** volta sozinho. Entretanto o ASTRO funciona por texto, e avisa.
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
 - **Avisos:** aparecem em `sudo astro estado` e quando entras por SSH. Para os receberes no telemóvel falta escolher um serviço e indicá-lo com `sudo astro alertas`.
