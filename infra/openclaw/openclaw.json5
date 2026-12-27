@@ -1,5 +1,5 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
-// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto. O serviço não arranca sem o
+// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento. O serviço não arranca sem o
 // plugin que pede a aprovação, e a memória não apaga nada sem prova dela.
 {
   // A identidade do ASTRO, só de leitura.
@@ -40,6 +40,9 @@
       "astro_memory_save",
       "astro_memory_correct",
       "astro_memory_forget",
+      "astro_procedure_read",
+      "astro_procedure_save",
+      "astro_procedure_forget",
       "astro_agenda_create",
       "astro_agenda_list",
       "astro_agenda_cancel",

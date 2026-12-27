@@ -31,6 +31,11 @@ export const RULES: Rules = {
   astro_memory_correct: 1,
   astro_memory_forget: 2,
 
+  // Um procedimento muda o que o ASTRO faz daí em diante: depois de conteúdo externo, o plugin pede aprovação.
+  astro_procedure_read: 1,
+  astro_procedure_save: 1,
+  astro_procedure_forget: 2,
+
   // O plugin da agenda pede aprovação para marcar ou cancelar numa conversa que já leu conteúdo externo.
   astro_agenda_create: 1,
   astro_agenda_list: 1,

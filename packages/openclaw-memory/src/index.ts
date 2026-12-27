@@ -1,12 +1,13 @@
-import { createExposure, createLocalEmbedder, createLocalReranker, Memory, MODEL, offerRecall, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
+import { createProcedureTools, PROCEDURE_TOOLS, recallProcedures } from "./procedures.ts";
 import { recall } from "./recall.ts";
 import { Review } from "./review.ts";
 import { createTools } from "./tools.ts";
 
-const TOOLS = ["astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget"];
+const TOOLS = ["astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget", ...PROCEDURE_TOOLS];
 
 const GUIDANCE = [
   "## Memória do ASTRO",
@@ -58,6 +59,11 @@ export default definePluginEntry({
       onError: (error) => api.logger.warn(`astro-memory: modelo indisponível, a pesquisa fica menos certeira: ${String(error)}`),
     });
     const exposure = createExposure(pool);
+    const procedures = new Procedures(pool);
+    const remember = async (message: string) => {
+      const parts = await Promise.all([recall(memory, message), recallProcedures(procedures, message)]);
+      return parts.filter((part) => part !== undefined).join("\n\n") || undefined;
+    };
     const guard = createGuard(exposure);
     const review = new Review(pool, memory, async (instructions, message, signal) => {
       // Sem ferramentas, e com as mesmas reservas que uma conversa se o primeiro modelo estiver esgotado.
@@ -72,14 +78,16 @@ export default definePluginEntry({
 
     api.registerTool({
       contextVersion: 2,
-      create: (context) => context.senderIsOwner === true
-        ? createTools(memory, exposure, {
-            sessionId: context.sessionId,
-            runId: context.runId,
-            assertCurrent: context.assertInvocationCurrent,
-            forgotten: () => review.drop(),
-          })
-        : null,
+      create(context) {
+        if (context.senderIsOwner !== true) return null;
+        const session = {
+          sessionId: context.sessionId,
+          runId: context.runId,
+          assertCurrent: context.assertInvocationCurrent,
+          forgotten: () => review.drop(),
+        };
+        return [...createTools(memory, exposure, session), ...createProcedureTools(procedures, session)];
+      },
     }, { names: TOOLS });
 
     api.on("before_tool_call", (event, context) => guard.before({
@@ -97,7 +105,7 @@ export default definePluginEntry({
       const message = event.currentUserMessage ?? event.prompt;
       try {
         if (context.sessionId) await review.hear(context.sessionId, message);
-        const prependContext = await recall(memory, message);
+        const prependContext = await remember(message);
         context.toolAuthority.assertActive();
         return prependContext === undefined ? undefined : { prependContext };
       } catch (error) {
@@ -116,7 +124,7 @@ export default definePluginEntry({
       // As tarefas agendadas correm sem ferramentas do usuário, mas precisam de saber quem ele é.
       apiVersion: 2,
       start({ scheduler }) {
-        offerRecall((message) => recall(memory, message));
+        offerRecall(remember);
         scheduler.schedule({
           id: "revisao", delayMs: REVIEW_EVERY_MS, everyMs: REVIEW_EVERY_MS,
           run: async () => {
