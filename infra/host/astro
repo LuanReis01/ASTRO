@@ -577,6 +577,26 @@ cmd_telemovel() {
   oc qr
 }
 
+cmd_ecra() {
+  local pedidos
+  case ${1:-} in
+    "")
+      echo "Cola este código no OpenClaw Companion do PC. Não o mostres a ninguém, nem no chat."
+      # Acesso limitado: do PC só se quer a imagem do ecrã.
+      oc qr --limited --setup-code-only
+      echo "Depois: sudo astro dispositivos, sudo astro aprovar ID e, no fim, sudo astro ecra aprovar"
+      ;;
+    aprovar)
+      pedidos=$(oc nodes pending --json | jq -r '.[] | select((.commands // []) | index("screen.snapshot")) | .requestId')
+      [[ $pedidos ]] || erro "Não há nenhum PC à espera. Confirma que o OpenClaw Companion está aberto e ligado."
+      [[ $pedidos != *$'\n'* ]] || erro "Há mais do que um PC à espera. Vê com: sudo astro openclaw nodes pending"
+      oc nodes approve "$pedidos"
+      ok "Feito. O ASTRO vê o ecrã deste PC quando lhe pedires, e mais nada."
+      ;;
+    *) erro "Uso: sudo astro ecra [aprovar]" ;;
+  esac
+}
+
 cmd_alertas() {
   local url
   url=$(ler_segredo "Endereço que recebe os avisos (https://...)")
@@ -604,6 +624,8 @@ Uso: sudo astro COMANDO
   dispositivos               Lista os dispositivos e os pedidos de ligação
   aprovar CÓDIGO | ID        Aprova o navegador que mostra o código | outro dispositivo
   telemovel                  Mostra o código QR para ligar o telemóvel
+  ecra                       Mostra o código para o ASTRO poder ver o ecrã do PC
+  ecra aprovar               Aprova o PC que está à espera
   copia chave                Cria a chave que cifra as cópias de segurança
   copia criar | listar       Faz uma cópia agora | mostra as que existem
   copia testar FICHEIRO      Confirma que uma cópia se consegue abrir
@@ -632,6 +654,7 @@ case $comando in
   dispositivos) oc devices list ;;
   aprovar) cmd_aprovar "$@" ;;
   telemovel) cmd_telemovel ;;
+  ecra) cmd_ecra "$@" ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;
   openclaw) oc "$@" ;;

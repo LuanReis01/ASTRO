@@ -1,0 +1,9 @@
+{
+  "id": "astro-screen",
+  "name": "ASTRO Screen",
+  "description": "Vê o ecrã do PC quando a pessoa pede",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_screen_look"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

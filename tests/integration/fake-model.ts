@@ -92,6 +92,8 @@ export async function startFakeModel() {
     exhaust(value: boolean) { exhausted = value; },
     /** Os parâmetros do último pedido, sem as mensagens. */
     lastOptions: () => last,
+    /** O corpo do último pedido, com imagens. */
+    lastBody: () => JSON.stringify(requests.at(-1) ?? []),
     /** Tudo o que o último pedido enviou ao modelo. */
     lastRequest: () => (requests.at(-1) ?? []).map((m) => plain(m.content ?? "")).join("\n"),
     stop: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),
