@@ -324,6 +324,40 @@ else
   echo "-    firewall: sem permissão para criar redes de teste"
 fi
 
+# --- Rede privada: o Tailscale e a resposta do endereço são falsos ---
+falsos=$trabalho/falsos
+mkdir -p "$falsos"
+cat >"$falsos/tailscale" <<FALSO
+#!/bin/sh
+[ "\$1" = status ] && echo '{"BackendState":"Running","Self":{"DNSName":"astro.teste.ts.net."}}'
+echo "\$*" >>$falsos/chamadas
+FALSO
+# Falha tantas vezes quantas as linhas de "falhas" e depois responde com "resposta".
+cat >"$falsos/curl" <<FALSO
+#!/bin/sh
+echo x >>$falsos/pedidos
+[ "\$(wc -l <$falsos/pedidos)" -gt "\$(cat $falsos/falhas)" ] || exit 28
+cat $falsos/resposta
+FALSO
+chmod 755 "$falsos"/{tailscale,curl}
+rede() { # rede FALHAS RESPOSTA ESPERA
+  rm -f "$falsos/pedidos" "$falsos/chamadas" /etc/astro/openclaw/rede.json5
+  echo '{}' >/etc/astro/openclaw/rede.json5
+  chown root:astro /etc/astro/openclaw/rede.json5
+  chmod 640 /etc/astro/openclaw/rede.json5
+  echo "$1" >"$falsos/falhas"
+  echo "$2" >"$falsos/resposta"
+  PATH=$falsos:$PATH ASTRO_REDE_ESPERA=$3 astro rede
+}
+desfez() { grep -qx "serve reset" "$falsos/chamadas" && ! grep -q teste.ts.net /etc/astro/openclaw/rede.json5; }
+rede_lenta() { rede 2 "Bloqueado pelo ASTRO" 60 && ! grep -qx "serve reset" "$falsos/chamadas" && grep -q https://astro.teste.ts.net /etc/astro/openclaw/rede.json5 && pronto; }
+teste "rede: espera pelo primeiro certificado" rede_lenta
+rede_aberta() { falha_com "sem estar bloqueado" rede 0 '{"ok":true}' 60 && desfez && [[ $(wc -l <"$falsos/pedidos") == 1 ]]; }
+teste "rede: se /tools não estiver bloqueado, desfaz logo" rede_aberta
+rede_muda() { falha_com "não respondeu" rede 99 "" 1 && desfez; }
+teste "rede: se o endereço nunca responder, desfaz" rede_muda
+rm -f /etc/astro/tailscale-ligado
+
 # --- Só com cgroup v2 ---
 if [[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]]; then
   teste "limite de memória ativo" bash -c '[[ $(cat /sys/fs/cgroup/system.slice/astro-gateway.service/memory.max) == 6442450944 ]]'

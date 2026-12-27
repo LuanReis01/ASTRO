@@ -331,13 +331,32 @@ cmd_voz() {
 
 # --- Rede privada -------------------------------------------------------------
 
+# Confirma, pelo endereço público do Tailscale, que /tools está bloqueado. Sem resposta, insiste: o
+# primeiro certificado HTTPS pode demorar minutos. Uma resposta que não seja o bloqueio falha logo.
+rede_tools_bloqueado() { # rede_tools_bloqueado ENDEREÇO
+  local resposta fim=$((SECONDS + ${ASTRO_REDE_ESPERA:-180}))
+  echo "A confirmar o endereço. Da primeira vez, pode demorar até 3 minutos."
+  while true; do
+    if resposta=$(curl -sS -m 30 -X POST "$1/tools/invoke" 2>/dev/null); then
+      [[ $resposta == "Bloqueado pelo ASTRO"* ]] && return 0
+      echo "O caminho /tools respondeu sem estar bloqueado." >&2
+      return 1
+    fi
+    if ((SECONDS >= fim)); then
+      echo "O endereço $1 não respondeu. Corre o comando outra vez daqui a uns minutos." >&2
+      return 1
+    fi
+    sleep 5
+  done
+}
+
 cmd_rede() {
   tailscale up --hostname=astro --ssh=false
   tailscale set --auto-update=true || echo "Aviso: não foi possível ligar as atualizações automáticas do Tailscale."
+  # /tools aceita o token sem emparelhamento, por isso não sai da VM. Fica bloqueado antes de publicar o resto.
+  tailscale serve --bg --set-path=/tools "text:Bloqueado pelo ASTRO"
   # O Gateway só escuta em 127.0.0.1. O Tailscale publica-o, cifrado, só na rede privada.
   tailscale serve --bg 18789
-  # /tools aceita o token sem emparelhamento, por isso não sai da VM.
-  tailscale serve --bg --set-path=/tools "text:Bloqueado pelo ASTRO"
   touch "$CFG/tailscale-ligado"
   local nome
   nome=$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')
@@ -346,9 +365,9 @@ cmd_rede() {
     echo "Aviso: já há outra máquina chamada astro no Tailscale, e esta ficou como ${nome%%.*}."
     echo "Se a outra é a antiga, segue \"Mudar para outra VM\" no guia de operação antes de ligares dispositivos."
   fi
-  if [[ $(curl -sS -m 30 -X POST "https://$nome/tools/invoke" || true) != "Bloqueado pelo ASTRO"* ]]; then
+  if ! rede_tools_bloqueado "https://$nome"; then
     tailscale serve reset
-    erro "O bloqueio de /tools não ficou ativo. O ASTRO não foi publicado na rede privada."
+    erro "O ASTRO não foi publicado na rede privada. A razão está acima."
   fi
   jq -n --arg u "https://$nome" '{gateway: {publicOrigin: $u}}' >"$CFG/openclaw/rede.json5"
   if [[ ! -e $TRAVAO ]]; then systemctl restart astro-gateway; fi
