@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Instala o ASTRO nesta máquina e provoca falhas. DESTRUTIVO: só em máquinas descartáveis.
 # Uso, como root: ASTRO_MAQUINA_DESCARTAVEL=1 tests/host/instalacao.sh astro-instalador.tar.gz
+# ASTRO_MIGRACAO_PARA=PASTA, opcional: guarda lá uma cópia para migrar para outra máquina.
+# ASTRO_MIGRACAO_DE=PASTA, opcional: repõe a cópia feita por outra máquina.
 set -uo pipefail
 
 [[ ${ASTRO_MAQUINA_DESCARTAVEL:-} == 1 && $EUID == 0 ]] || { echo "Só como root e numa máquina descartável." >&2; exit 2; }
@@ -270,6 +272,32 @@ teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
 # --- Repetir a instalação ---
 repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto && recordar; }
 teste "instalar outra vez não perde nada" repetir
+
+# --- Mudar de máquina, também entre processadores diferentes ---
+factos_sao() { astro estado | grep -E "Memória: +$1 factos"; }
+preparar_migracao() {
+  local para=$ASTRO_MIGRACAO_PARA
+  mkdir -p "$para"
+  # Como no guia: a máquina antiga para primeiro, para nada mudar depois da cópia.
+  astro travar && astro copia criar || return 1
+  cp "$(find /var/backups/astro -name '*.age' | sort | tail -1)" "$para/copia.age" || return 1
+  cp "$trabalho/copia.key" "$para/copia.key"
+  uname -m >"$para/processador"
+  token >"$para/token"
+  identidade >"$para/identidade"
+  astro soltar && pronto && factos_sao 2
+}
+if [[ -n ${ASTRO_MIGRACAO_PARA:-} ]]; then teste "migração: faz a cópia com o ASTRO parado" preparar_migracao; fi
+migrar() {
+  local de=$ASTRO_MIGRACAO_DE
+  echo "de $(<"$de/processador") para $(uname -m)"
+  guardar "Facto que só existe na máquina nova" && factos_sao 3 || return 1
+  [[ $(token) != "$(<"$de/token")" && $(identidade) != "$(<"$de/identidade")" ]] || { echo "não é outra máquina"; return 1; }
+  grep '^AGE-SECRET-KEY-' "$de/copia.key" | astro copia repor "$de/copia.age" || return 1
+  [[ $(token) == "$(<"$de/token")" && $(identidade) == "$(<"$de/identidade")" ]] || { echo "token ou estado não reposto"; return 1; }
+  pronto && factos_sao 2 && recordar && falar_e_ouvir
+}
+if [[ -n ${ASTRO_MIGRACAO_DE:-} ]]; then teste "migração: repõe a cópia de uma máquina $(cat "$ASTRO_MIGRACAO_DE/processador")" migrar; fi
 
 # --- Firewall, visto de outra máquina na mesma rede ---
 if ip netns add fora 2>/dev/null; then

@@ -341,6 +341,11 @@ cmd_rede() {
   touch "$CFG/tailscale-ligado"
   local nome
   nome=$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')
+  # Outro endereço obriga a emparelhar tudo de novo.
+  if [[ $nome != astro.* ]]; then
+    echo "Aviso: já há outra máquina chamada astro no Tailscale, e esta ficou como ${nome%%.*}."
+    echo "Se a outra é a antiga, segue \"Mudar para outra VM\" no guia de operação antes de ligares dispositivos."
+  fi
   if [[ $(curl -sS -m 30 -X POST "https://$nome/tools/invoke" || true) != "Bloqueado pelo ASTRO"* ]]; then
     tailscale serve reset
     erro "O bloqueio de /tools não ficou ativo. O ASTRO não foi publicado na rede privada."
