@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import sherpa from "sherpa-onnx-node";
 import { decode, encode, InputError, RATE, split, type Format } from "./audio.ts";
 import { VOICES, type VoiceId } from "./models.ts";
@@ -7,8 +9,8 @@ import { speakable } from "./text.ts";
 
 export interface Engine {
   readonly voice: VoiceId;
-  /** Texto dito no áudio. Vazio quando não há fala. */
-  transcribe(audio: Uint8Array): Promise<string>;
+  /** Texto dito no áudio. Vazio quando não há fala. `called`: deve começar pelo nome do ASTRO. */
+  transcribe(audio: Uint8Array, called?: boolean): Promise<string>;
   speak(text: string, format: Format): Promise<Buffer>;
   /** O mesmo, num WAV que chega à medida que é dito. */
   stream(text: string, signal: AbortSignal): AsyncIterable<Uint8Array>;
@@ -16,6 +18,14 @@ export interface Engine {
 
 export const MAX_TEXT = 5_000;
 const THREADS = 2;
+
+/**
+ * "Oi, Astro.", na voz do ASTRO. Ouvido antes da gravação, diz ao Parakeet a língua e o nome que aí vêm. Sem isto,
+ * falha quando se fala depressa ou só se diz o nome. Ver docs/adr/0008-voz-na-vm.md. O mesmo caminho a partir de src/ e de dist/.
+ */
+const GREETING = fileURLToPath(new URL("../vozes/ola-astro.wav", import.meta.url));
+/** Silêncio entre as duas, para se ver onde uma acaba. */
+const GAP = 0.25 * RATE;
 
 const POCKET_RATE = 24_000;
 const WAV_HEADER = 44;
@@ -83,6 +93,22 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     },
   });
   const speaker = await createSpeaker(dir, voice);
+  const greeting = await decode(await readFile(GREETING));
+
+  const read = async (samples: Float32Array): Promise<{ text: string; tokens: string[]; timestamps: number[] }> => {
+    const stream = recognizer.createStream();
+    stream.acceptWaveform({ samples, sampleRate: RATE });
+    return recognizer.decodeAsync(stream);
+  };
+  const readCalled = async (samples: Float32Array): Promise<string> => {
+    const both = new Float32Array(greeting.length + GAP + samples.length);
+    both.set(greeting);
+    both.set(samples, greeting.length + GAP);
+    const { tokens, timestamps } = await read(both);
+    const start = (greeting.length + GAP / 2) / RATE;
+    // O ponto final da saudação pode cair já deste lado.
+    return tokens.filter((_, i) => timestamps[i]! >= start).join("").replace(/^[\s\p{P}]+/u, "");
+  };
 
   let last: Promise<unknown> = Promise.resolve();
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -100,15 +126,13 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
 
   return {
     voice,
-    async transcribe(audio) {
+    async transcribe(audio, called = false) {
       const samples = await decode(audio);
       return inTurn(async () => {
         const texts: string[] = [];
         for (const part of split(samples)) {
           if (part.length === 0) continue;
-          const stream = recognizer.createStream();
-          stream.acceptWaveform({ samples: part, sampleRate: RATE });
-          texts.push((await recognizer.decodeAsync(stream)).text.trim());
+          texts.push((called && texts.length === 0 ? await readCalled(part) : (await read(part)).text).trim());
         }
         return texts.filter(Boolean).join(" ");
       });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -49,6 +49,16 @@ describe("voz com o OpenClaw real e os modelos reais", () => {
     const audio = await ask(socket, "/falar?formato=ogg", Buffer.from(QUESTION));
     await phone.say("voz", "", [{ type: "file", mimeType: "audio/ogg", fileName: "nota.ogg", content: audio.toString("base64") }]);
     assert.ok(words(model.lastRequest()).includes(words(QUESTION)), model.lastRequest().slice(-1500));
+  });
+
+  test("um pedido dito depressa percebe-se, quando se espera pelo nome", async () => {
+    for (const file of ["depressa-1", "depressa-2"]) {
+      const audio = readFileSync(join(import.meta.dirname, "som", `${file}.wav`));
+      assert.equal(words(String(await ask(socket, "/transcrever?chamada", audio))), "astro que horas são", file);
+    }
+    const silence = Buffer.from(readFileSync(join(import.meta.dirname, "som", "depressa-1.wav")));
+    silence.fill(0, 44);
+    assert.equal(String(await ask(socket, "/transcrever?chamada", silence)), "");
   });
 
   for (const method of ["tts.speak", "talk.speak"]) {

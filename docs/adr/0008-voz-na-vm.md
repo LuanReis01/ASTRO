@@ -25,6 +25,17 @@ O Whisper large-v3-turbo fica fora da tabela: a medição foi iniciada, mas não
 
 Num ficheiro em silêncio, o Whisper small escreveu "[MÚSICA DE FUNDO]". O Parakeet não escreveu nada. Num assistente, texto inventado torna-se um pedido.
 
+**Fala rápida**, com pedidos curtos ("Astro, que horas são?") de 5 vozes sintéticas, e 24 frases do FLEURS lidas por pessoas. Palavras erradas:
+
+| Modelo | Pedidos, ritmo normal | Pedidos, 1,7 vezes mais depressa | FLEURS, normal | FLEURS, 2 vezes mais depressa |
+| --- | --- | --- | --- | --- |
+| Parakeet Ultra | 18% | 35% | 2% | 6% |
+| **Parakeet Ultra com saudação** | **12%** | **23%** | **2%** | **7%** |
+| Parakeet v3 | 20% | 42% | 4% | 7% |
+| Cohere Transcribe 2 Nano, em português | 13% | 38% | 3% | 8% |
+
+Com a saudação, ficaram certos 17 dos 40 pedidos rápidos, em vez de 1. O nome dito sozinho saiu certo em 8 de 15 gravações, em vez de 3. Em 36 gravações sem o nome, uma foi aceite por engano. Abrandar o som não ajudou.
+
 **Fala**, com seis frases típicas do ASTRO. O Pocket TTS foi medido depois, com outra frase de 13 segundos, e o tempo inclui o arranque do programa (663 MB de RAM enquanto fala):
 
 | Modelo | Tempo | Primeira frase | Observações |
@@ -39,6 +50,7 @@ Um classificador de sotaque deu todas estas vozes como brasileiras e a voz de co
 ## Decisão
 
 - **Reconhecer com o Parakeet Ultra em vez do Whisper.** É mais certeiro e cerca de 18 vezes mais rápido do que o Whisper small.
+- **Dar ao Parakeet uma saudação antes de cada pedido feito na página.** Ouve primeiro "Oi, Astro.", na voz do ASTRO, e essa parte do texto é deitada fora. Fica a saber a língua e o nome que aí vêm. Sem isto, na primeira utilização real "que horas são", dito depressa, saiu "coração", e o nome saiu em letras russas.
 - **Falar com uma voz original, a `astro`, no Pocket TTS da Kyutai.** O utilizador ouviu as quatro vozes do Piper e pediu uma mais limpa e educada, ao estilo do Jarvis. Escolheu-a entre três, criadas a partir de descrições com o Qwen3-TTS VoiceDesign, que é demasiado lento para a VM. Não imita nenhuma pessoa.
 - **Manter as vozes do Piper** como alternativa mais leve.
 - **O Pocket TTS fica carregado e entrega o som à medida que o cria.** Antes arrancava a cada fala e só entregava a frase completa: na VM, 3,3 segundos numa frase de 131 letras. Assim, na máquina de desenvolvimento, o primeiro som sai em 0,2 segundos em vez dos 2,3 da frase toda. Ocupa cerca de 700 MB em permanência. Se falhar, arranca outra vez na fala seguinte. Escuta numa rede fechada, que só o serviço de voz vê.
