@@ -9,17 +9,5 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - run: |
-          B=https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1
-          curl -sfL $B/SHA256SUMS | grep linux; mkdir r
-          N=$(curl -sfL $B/SHA256SUMS | grep -o 'pocket-tts-.*aarch64-unknown-linux-gnu.tar.gz'); echo "$N"
-          curl -sfLO $B/$N; sha256sum $N; tar tzf $N; tar xzf $N -C r --strip-components 1; ls -l r
-          sudo apt-get update -qq; sudo apt-get install -y -qq time ffmpeg >/dev/null
-          nproc
-          H=https://huggingface.co/kyutai/pocket-tts-without-voice-cloning/resolve
-          curl -sfLo model.safetensors $H/1e08e6a23401048648a9fdcfde2f89348215c2a7/languages/portuguese/model.safetensors
-          curl -sfLo tokenizer.json $H/4e1e0a3e611c51c0b4ed8174fc10f32a54644303/languages/portuguese/tokenizer.json
-          sha256sum model.safetensors tokenizer.json
-          curl -sfL https://raw.githubusercontent.com/kyutai-labs/pocket-tts/v4.0.1/pocket_tts/config/portuguese.yaml | sed '/^weights_path_without/d; s#^weights_path: .*#weights_path: model.safetensors#; s#hf://.*tokenizer.json.*#tokenizer.json#' > c.yaml
-          export RAYON_NUM_THREADS=2
-          T="Bom dia, Luan. São nove e meia, faz dezoito graus e você tem três compromissos hoje. A reunião com a Beatriz mudou para quinta-feira, às quatorze e trinta. Quer que eu avise o João?"
-          for q in "" --quantize; do for t in "Pronto." "$T"; do echo "== [$q] ${#t}"; echo "$t" | /usr/bin/time -f "%e s %M KB" r/pocket-tts generate --quiet $q --config c.yaml --voice packages/voice/vozes/astro.safetensors --text - --output-path o.wav; ffprobe -v error -show_entries format=duration -of csv=p=0 o.wav; done; done
+          for v in v3.3.0 v4.0.0 v4.0.1; do echo "== $v"; curl -sfL https://github.com/kyutai-labs/pocket-tts/releases/download/$v/SHA256SUMS | grep linux || echo sem ficheiro; done
+          curl -sf https://api.github.com/repos/kyutai-labs/pocket-tts/releases?per_page=6 | jq -r '.[]|"REL \(.tag_name) \(.published_at) \([.assets[].name]|join(" "))"'
