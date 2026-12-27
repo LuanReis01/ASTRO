@@ -85,16 +85,59 @@ scp -i "$HOME\.ssh\astro_oci" "ubuntu@astro:/var/backups/astro/*.age" "$HOME\AST
 
 Os ficheiros estão cifrados.
 
-## 5. Escolher o modelo de IA
+## 5. Ligar as contas de IA
 
-Cria uma chave de API no fornecedor que escolheres e define lá um **limite de gastos**. Depois, **na VM**:
+O ASTRO usa modelos gratuitos no dia a dia e passa sozinho para o teu Claude Pro quando o pedido exige raciocínio. Cada conta liga-se uma vez. O comando experimenta-a antes de a guardar; se falhar, nada muda.
+
+Não escrevas palavras-passe nem tokens no chat do projeto. Escreve-os só na VM.
+
+### Claude Pro, para raciocínio
+
+**Na VM**:
 
 ```bash
-sudo astro modelo
+sudo astro modelo claude
+```
+
+Aparece um endereço comprido. Copia-o para o navegador do PC, entra na tua conta Claude e autoriza. A página mostra um código: cola-o na VM e carrega em Enter.
+
+Em [claude.ai, Definições, Utilização](https://claude.ai/settings/usage), deixa a **utilização extra desligada**. Assim, quando o plano chega ao limite, para em vez de cobrar.
+
+### Cloudflare, gratuita
+
+1. Cria uma conta gratuita em [dash.cloudflare.com](https://dash.cloudflare.com/sign-up). Não escolhas nenhum plano pago nem indiques cartão.
+2. Abre [Workers AI](https://dash.cloudflare.com/?to=/:account/ai/workers-ai) e escolhe **Use REST API**.
+3. Escolhe **Create a Workers AI API Token**, depois **Create API Token** e **Copy API Token**. Guarda-o no gestor de palavras-passe.
+4. Na mesma página, copia o **Account ID**.
+
+**Na VM**, o comando pede primeiro o Account ID e depois o token, que não aparece no ecrã:
+
+```bash
+sudo astro modelo cloudflare
+```
+
+### ChatGPT gratuito, à experiência
+
+A OpenAI não garante que uma conta gratuita funcione aqui. **Na VM**:
+
+```bash
+sudo astro modelo chatgpt
+```
+
+Aparece um endereço e um código. Abre o endereço no PC, entra na conta ChatGPT e escreve o código. Se a página disser que este tipo de entrada está desligado, liga-o nas definições de segurança do ChatGPT e repete. Se a OpenAI recusar a conta, a VM diz porquê e o ASTRO fica com a Cloudflare.
+
+No ChatGPT, em Definições, Controlos de dados, podes desligar o uso das conversas para treinar os modelos.
+
+### Confirmar
+
+```bash
+sudo astro modelo testar
 sudo astro openclaw agent --message "Olá, quem és tu?"
 ```
 
-O comando aceita Anthropic, OpenAI, Google e OpenRouter. A chave não aparece no ecrã. Podes trocar de fornecedor quando quiseres com o mesmo comando.
+Na conversa, "usa o Pro" ou "usa o gratuito" mandam mais do que a escolha automática.
+
+Em alternativa às contas, `sudo astro modelo anthropic` (ou `openai`, `google`, `openrouter`) usa uma chave de API, **paga à parte**.
 
 ## 6. Conversar
 

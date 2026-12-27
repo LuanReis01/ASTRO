@@ -2,7 +2,7 @@
 
 export const FAILURES: Readonly<Record<string, string>> = {
   timeout: "O modelo de IA demorou demais para responder.",
-  rate_limit: "O modelo de IA recebeu pedidos demais. Espere um pouco e tente de novo.",
+  rate_limit: "Este modelo de IA chegou ao limite de uso. Tente mais tarde ou escreva “use o gratuito” para eu responder com outro.",
   context_length: "Esta conversa ficou longa demais para o modelo. Comece uma nova.",
   refusal: "O modelo de IA se recusou a responder.",
 };

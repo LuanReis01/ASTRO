@@ -12,9 +12,16 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   assert.match(tested, /^\d+\.\d+\.\d+$/);
   assert.equal(json("infra/host/runtime/package.json").dependencies.openclaw, tested);
   assert.equal(json("infra/host/runtime/package-lock.json").packages["node_modules/openclaw"].version, tested);
-  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-web"]) {
+  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-models", "openclaw-web"]) {
     assert.equal(json(`packages/${name}/package.json`).peerDependencies.openclaw, tested);
   }
+});
+
+test("a VM instala o Claude Code com que os testes correm", () => {
+  const { optionalDependencies: tested } = json("package.json");
+  assert.deepEqual(json("infra/host/runtime/package.json").optionalDependencies, tested);
+  assert.deepEqual(Object.keys(tested), ["arm64", "x64"].map((arch) => `@anthropic-ai/claude-code-linux-${arch}`));
+  assert.equal(new Set(Object.values(tested)).size, 1);
 });
 
 test("a VM instala os módulos nativos da memória e da voz nas versões testadas", () => {

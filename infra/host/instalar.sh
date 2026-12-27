@@ -18,6 +18,8 @@ erro() { echo "ERRO: $*" >&2; exit 1; }
 . "$ORIGEM/versoes.env"
 # shellcheck source=memoria.sh
 . "$ORIGEM/memoria.sh"
+# shellcheck source=modelos.sh
+. "$ORIGEM/modelos.sh"
 # shellcheck source=voz.sh
 . "$ORIGEM/voz.sh"
 
@@ -31,7 +33,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -110,6 +112,8 @@ instalar_node() {
   rm -rf "$tmp"
 }
 
+claude_binario() { echo "node_modules/@anthropic-ai/claude-code-linux-$NODE_ARCH/claude"; }
+
 instalar_openclaw() {
   passo "OpenClaw"
   local marca novo=/opt/astro/runtime.novo
@@ -128,6 +132,7 @@ instalar_openclaw() {
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     npm rebuild openclaw
   )
+  [[ $("$novo/$(claude_binario)" --version) == "$(jq -r '.optionalDependencies | to_entries[0].value' "$novo/package.json") "* ]] || erro "O Claude Code não corre nesta máquina."
   # Se a pasta-mãe tiver ACL herdadas, o npm cria ficheiros que qualquer utilizador altera.
   # O OpenClaw ignora esses plugins, incluindo o do modelo de IA.
   setfacl -R -b -k "$novo"
@@ -156,6 +161,8 @@ instalar_astro() {
   mv /opt/astro/host.novo /opt/astro/host
   rm -rf /opt/astro/packages /opt/astro/agents
   cp -r "$PACOTE/packages" "$PACOTE/agents" /opt/astro/
+  # O OpenClaw exige esta pasta para chamar o Claude Code. Fica vazia: ver CLAUDE_CODE_TMPDIR em ambiente.env.
+  mkdir -p /opt/astro/agents/astro/.openclaw/tmp
   # A memória e a voz usam módulos nativos, instalados com o OpenClaw.
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-memory/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
@@ -163,6 +170,8 @@ instalar_astro() {
   chown -R root:root /opt/astro
   chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages /opt/astro/agents
   install -m 755 "$ORIGEM/astro" /usr/local/bin/astro
+  install -d -m 755 /opt/astro/bin
+  ln -sfn "../runtime/$(claude_binario)" /opt/astro/bin/claude
 
   # A configuração é do root: o serviço lê-a, mas não a altera.
   install -m 640 -g astro "$PACOTE/infra/openclaw/openclaw.json5" "$CFG/openclaw/base.json5"
@@ -170,6 +179,7 @@ instalar_astro() {
   for f in modelo rede; do
     [[ -f $CFG/openclaw/$f.json5 ]] || echo '{}' >"$CFG/openclaw/$f.json5"
   done
+  if [[ -n $(modelos_ligados) ]]; then modelos_escrever; fi
   # shellcheck disable=SC2016 # $include é uma chave do OpenClaw, não uma variável.
   echo '{ $include: ["./base.json5", "./modelo.json5", "./rede.json5"] }' >"$CFG/openclaw/openclaw.json"
   chown root:astro "$CFG"/openclaw/*

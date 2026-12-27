@@ -23,6 +23,13 @@ importers:
       typescript:
         specifier: 7.1.2
         version: 7.1.2
+    optionalDependencies:
+      '@anthropic-ai/claude-code-linux-arm64':
+        specifier: 2.1.358
+        version: 2.1.358
+      '@anthropic-ai/claude-code-linux-x64':
+        specifier: 2.1.358
+        version: 2.1.358
 
   packages/memory:
     dependencies:
@@ -61,6 +68,12 @@ importers:
       '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
+
+  packages/openclaw-models:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
 
   packages/openclaw-plugin:
     dependencies:
@@ -121,6 +134,16 @@ packages:
     peerDependenciesMeta:
       '@modelcontextprotocol/server':
         optional: true
+
+  '@anthropic-ai/claude-code-linux-arm64@2.1.358':
+    resolution: {integrity: sha512-Ygp6cwBQruDgABJMGuNqU9vzBke06TY2XnS6TWr+7LgQfiKSBwqrrTFmKCICdVQRZIw1+Z8OToxAMqvUq+caEg==}
+    cpu: [arm64]
+    os: [linux]
+
+  '@anthropic-ai/claude-code-linux-x64@2.1.358':
+    resolution: {integrity: sha512-hJzq7K+oWwLZAe6VlpCAvk2WE3ZQKybzSveBE3a+9VD5ICQHkoc+J5wu1aiabJuTafMImHES9i9CQYI6LfF1KA==}
+    cpu: [x64]
+    os: [linux]
 
   '@anthropic-ai/sdk@0.137.0':
     resolution: {integrity: sha512-YpEnbPz8kWF1BWthwUCnRhci7OvDLSUO8NFKoevoPkjNkK9CJeibZITgxr9vhqOP8Le61e5tNDHFTxw1dc6Png==}
@@ -2633,6 +2656,12 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       '@modelcontextprotocol/server': 2.4.0
+
+  '@anthropic-ai/claude-code-linux-arm64@2.1.358':
+    optional: true
+
+  '@anthropic-ai/claude-code-linux-x64@2.1.358':
+    optional: true
 
   '@anthropic-ai/sdk@0.137.0(zod@4.6.7)':
     dependencies:

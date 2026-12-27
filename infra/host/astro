@@ -11,6 +11,8 @@ MANTER_COPIAS=14
 
 # shellcheck source=memoria.sh
 . "$HOST/memoria.sh"
+# shellcheck source=modelos.sh
+. "$HOST/modelos.sh"
 # shellcheck source=voz.sh
 . "$HOST/voz.sh"
 
@@ -30,6 +32,16 @@ oc() (
   cd "$HOME"
   exec setpriv --reuid=astro --regid=astro --init-groups --no-new-privs \
     /opt/astro/node/bin/node /opt/astro/runtime/node_modules/openclaw/openclaw.mjs "$@"
+)
+
+# Corre o Claude Code como o utilizador astro, que é quem guarda a sessão da conta.
+cl() (
+  set -a
+  # shellcheck source=/dev/null
+  . "$HOST/sistema/ambiente.env"
+  set +a
+  cd "$HOME"
+  exec setpriv --reuid=astro --regid=astro --init-groups --no-new-privs /opt/astro/bin/claude "$@"
 )
 
 confirmar() { # confirmar PALAVRA TEXTO
@@ -70,9 +82,7 @@ cmd_estado() {
   elif [[ -e /run/astro/ssh-fechado-provisorio ]]; then echo "SSH público:   fechado, à espera de confirmação"
   else echo "SSH público:   aberto"; fi
 
-  if [[ -s $CFG/openclaw/modelo.json5 ]] && [[ -s $CFG/modelo.env ]]; then
-    echo "Modelo de IA:  $(jq -r '.agents.defaults.model.primary' "$CFG/openclaw/modelo.json5")"
-  else echo "Modelo de IA:  por escolher (sudo astro modelo)"; fi
+  modelo_estado
 
   factos=$(memoria_factos || true)
   if [[ -n $factos ]]; then echo "Memória:       $factos factos guardados"
@@ -111,44 +121,195 @@ cmd_soltar() {
 
 # --- Modelo de IA -------------------------------------------------------------
 
-cmd_modelo() {
-  local fornecedor=${1:-} modelo=${2:-} variavel chave copia
-  if [[ -z $fornecedor ]]; then
-    echo "Fornecedores: anthropic, openai, google, openrouter"
-    read -rp "Fornecedor: " fornecedor
-  fi
-  case $fornecedor in
-    anthropic) variavel=ANTHROPIC_API_KEY ;;
-    openai) variavel=OPENAI_API_KEY ;;
-    google) variavel=GEMINI_API_KEY ;;
-    openrouter) variavel=OPENROUTER_API_KEY ;;
-    *) erro "Fornecedor desconhecido: $fornecedor" ;;
+modelo_nome() {
+  case $1 in
+    claude) echo "Claude Pro" ;;
+    chatgpt) echo "ChatGPT" ;;
+    cloudflare) echo "Cloudflare" ;;
   esac
-  [[ -n $modelo ]] || read -rp "Modelo, no formato $fornecedor/nome: " modelo
-  [[ $modelo =~ ^$fornecedor/[A-Za-z0-9._:/-]+$ ]] || erro "O modelo tem de começar por $fornecedor/"
-  chave=$(ler_segredo "Chave de API")
-  [[ $chave =~ ^[A-Za-z0-9._-]{16,}$ ]] || erro "Isto não parece uma chave de API. Nada foi alterado."
+}
 
+claude_com_sessao() { [[ $(cl auth status --json 2>/dev/null | jq -r .loggedIn) == true ]]; }
+chatgpt_sessoes() { oc models auth list --provider openai --json 2>/dev/null | jq -r '.profiles[].id'; }
+
+# Faz uma pergunta curta a uma conta. Se falhar, mostra a razão que o serviço deu.
+modelo_testar() {
+  local saida pergunta="Responda apenas: OK" por=--local
+  # Com o Gateway a trabalhar, só ele pode usar as contas.
+  if systemctl is-active --quiet astro-gateway; then por=--gateway; fi
+  case $1 in
+    claude) saida=$(cl -p "$pergunta" --model "${MODELO_COMPLEXO#*/}" --tools "" </dev/null 2>&1) ;;
+    chatgpt) saida=$(oc infer model run "$por" --model "$MODELO_CHATGPT" --prompt "$pergunta" 2>&1) ;;
+    cloudflare) saida=$(oc infer model run "$por" --model "workers-ai/$MODELO_CLOUDFLARE" --prompt "$pergunta" 2>&1) ;;
+  esac && return
+  tail -n 3 <<<"$saida" >&2
+  return 1
+}
+
+modelo_estado() {
+  local ligados nome dia=()
+  mapfile -t ligados < <(modelos_ligados)
+  if ((${#ligados[@]} == 0)); then
+    nome=$(jq -r '.agents.defaults.model.primary // empty' "$CFG/openclaw/modelo.json5" 2>/dev/null || true)
+    echo "IA:            ${nome:-por ligar (sudo astro modelo)}"
+    return
+  fi
+  # A ordem é a de modelos_config: primeiro as gratuitas, no fim o Claude.
+  for nome in chatgpt cloudflare claude; do
+    [[ " ${ligados[*]} " == *" $nome "* ]] || continue
+    dia+=("$(modelo_nome "$nome")")
+  done
+  echo "IA dia a dia:  $(printf '%s, depois ' "${dia[@]}" | sed 's/, depois $//')"
+  if [[ " ${ligados[*]} " != *" claude "* ]]; then echo "IA raciocínio: a mesma do dia a dia. Falta ligar o Claude: sudo astro modelo claude"
+  elif claude_com_sessao; then echo "IA raciocínio: Claude Pro (${MODELO_COMPLEXO#*/})"
+  else echo "IA raciocínio: a conta Claude está sem sessão. Corre: sudo astro modelo claude"; fi
+}
+
+# Corre "$@", que muda a configuração do modelo, e reinicia o ASTRO. Se alguma coisa falhar,
+# ou se for interrompido a meio, volta ao que estava.
+modelo_mudar() (
   copia=$(mktemp -d)
   cp -a "$CFG/openclaw/modelo.json5" "$copia/"
   if [[ -f $CFG/modelo.env ]]; then cp -a "$CFG/modelo.env" "$copia/"; fi
-
-  (umask 077; printf '%s=%s\n' "$variavel" "$chave" >"$CFG/modelo.env")
-  # O plugin do fornecedor também tem de ser permitido; o OpenClaw junta as duas listas.
-  jq -n --arg m "$modelo" --arg p "$fornecedor" \
-    '{agents: {defaults: {model: {primary: $m}}}, plugins: {allow: [$p]}}' >"$CFG/openclaw/modelo.json5"
-
-  if oc config validate >/dev/null && { [[ -e $TRAVAO ]] || systemctl restart astro-gateway; }; then
-    rm -rf "$copia"
-    ok "Modelo configurado: $modelo. Para experimentar: sudo astro openclaw agent --message \"Olá\""
-  else
+  parado=
+  # shellcheck disable=SC2317,SC2329 # Corre pelo trap; as duas versões do aviso.
+  repor() {
     rm -f "$CFG/modelo.env"
     cp -a "$copia/modelo.json5" "$CFG/openclaw/modelo.json5"
     if [[ -f $copia/modelo.env ]]; then cp -a "$copia/modelo.env" "$CFG/modelo.env"; fi
     rm -rf "$copia"
-    systemctl restart astro-gateway || true
-    erro "O ASTRO não arrancou com esse modelo. Voltou à configuração anterior."
+    if [[ $parado ]]; then systemctl restart astro-gateway || true; fi
+  }
+  trap repor EXIT
+  trap 'exit 130' INT TERM HUP
+  "$@"
+  oc config validate >/dev/null || erro "O OpenClaw não aceitou essa configuração. Nada mudou."
+  if [[ ! -e $TRAVAO ]]; then
+    parado=1
+    systemctl restart astro-gateway || erro "O ASTRO não arrancou com esse modelo. Voltou à configuração anterior."
   fi
+  trap - EXIT
+  rm -rf "$copia"
+)
+
+# O OpenClaw só deixa mexer nas contas e experimentá-las fora do Gateway com ele parado.
+modelo_parar() { parado=1; systemctl stop astro-gateway; }
+
+modelo_guardar() { # modelo_guardar LINHA... -> modelo.env
+  (umask 077; printf '%s\n' "$@" >"$CFG/modelo.env")
+}
+
+modelo_chave() { # modelo_chave FORNECEDOR VARIAVEL MODELO CHAVE
+  modelo_guardar "$2=$4"
+  # O plugin do fornecedor também tem de ser permitido; o OpenClaw junta as duas listas.
+  jq -n --arg m "$3" --arg p "$1" \
+    '{agents: {defaults: {model: {primary: $m}}}, plugins: {allow: [$p]}}' >"$CFG/openclaw/modelo.json5"
+}
+
+# Guarda a lista de contas, mantendo os dados da Cloudflare enquanto ela estiver ligada.
+modelo_contas() { # modelo_contas CONTA_CLOUDFLARE TOKEN_CLOUDFLARE LIGADO...
+  local conta=$1 token=$2 IFS=,
+  shift 2
+  if [[ ,$*, == *,cloudflare,* ]]; then
+    modelo_guardar "ASTRO_MODELOS=$*" "CLOUDFLARE_ACCOUNT_ID=$conta" "CLOUDFLARE_API_TOKEN=$token"
+  else modelo_guardar "ASTRO_MODELOS=$*"; fi
+  modelos_escrever
+}
+
+cloudflare_guardado() { sed -n "s/^$1=//p" "$CFG/modelo.env" 2>/dev/null || true; }
+
+modelo_ligar() {
+  local nome=$1 conta token outros
+  conta=$(cloudflare_guardado CLOUDFLARE_ACCOUNT_ID)
+  token=$(cloudflare_guardado CLOUDFLARE_API_TOKEN)
+  if [[ $nome == cloudflare ]]; then
+    read -rp "ID da conta Cloudflare: " conta
+    [[ $conta =~ ^[0-9a-f]{32}$ ]] || erro "O ID da conta tem 32 letras e números. Nada foi alterado."
+    token=$(ler_segredo "Token da Cloudflare")
+    [[ $token =~ ^[A-Za-z0-9._-]{30,}$ ]] || erro "Isto não parece um token da Cloudflare. Nada foi alterado."
+  fi
+  mapfile -t outros < <(modelos_ligados | grep -vxF "$nome")
+  modelo_contas "$conta" "$token" "$nome" "${outros[@]}"
+
+  if [[ $nome != claude ]]; then
+    echo "O ASTRO fica parado enquanto se liga esta conta e volta sozinho no fim."
+    modelo_parar
+  fi
+  if [[ $nome == claude ]] && ! claude_com_sessao; then
+    echo "Vai aparecer um endereço. Abre-o no computador, entra na conta Claude e cola aqui o código que ela mostrar."
+    cl auth login --claudeai || erro "A entrada na conta Claude não ficou feita. Nada mudou."
+  elif [[ $nome == chatgpt ]]; then
+    echo "Vai aparecer um endereço e um código. Abre o endereço no computador, entra na conta ChatGPT e escreve lá o código."
+    oc models auth login --provider openai --method device-code || erro "A entrada na conta ChatGPT não ficou feita. Nada mudou."
+  fi
+  echo "A experimentar a conta $(modelo_nome "$nome")..."
+  modelo_testar "$nome" || erro "A conta $(modelo_nome "$nome") não respondeu; a razão está acima. Não ficou ligada e o resto não mudou."
+}
+
+modelo_desligar() {
+  local nome=$1 resto sessao
+  modelos_ligados | grep -qxF "$nome" || erro "A conta $nome não está ligada."
+  case $nome in
+    claude) cl auth logout >/dev/null || echo "Aviso: a sessão da conta Claude ficou guardada." ;;
+    chatgpt)
+      modelo_parar
+      for sessao in $(chatgpt_sessoes); do oc models auth logout --yes "$sessao" >/dev/null || echo "Aviso: a sessão da conta ChatGPT ficou guardada."; done
+      ;;
+  esac
+  mapfile -t resto < <(modelos_ligados | grep -vxF "$nome")
+  if ((${#resto[@]})); then
+    modelo_contas "$(cloudflare_guardado CLOUDFLARE_ACCOUNT_ID)" "$(cloudflare_guardado CLOUDFLARE_API_TOKEN)" "${resto[@]}"
+  else
+    rm -f "$CFG/modelo.env"
+    echo '{}' >"$CFG/openclaw/modelo.json5"
+  fi
+}
+
+cmd_modelo() {
+  local acao=${1:-} modelo=${2:-} variavel chave falhou=
+  case $acao in
+    '')
+      modelo_estado
+      echo
+      echo "Ligar uma conta:   sudo astro modelo claude | chatgpt | cloudflare"
+      echo "Experimentar:      sudo astro modelo testar"
+      echo "Desligar:          sudo astro modelo desligar CONTA"
+      return
+      ;;
+    claude | chatgpt | cloudflare)
+      modelo_mudar modelo_ligar "$acao"
+      ok "$(modelo_nome "$acao") ligado."
+      modelo_estado
+      return
+      ;;
+    desligar)
+      case $modelo in claude | chatgpt | cloudflare) ;; *) erro "Uso: sudo astro modelo desligar claude|chatgpt|cloudflare" ;; esac
+      modelo_mudar modelo_desligar "$modelo"
+      ok "$(modelo_nome "$modelo") desligado."
+      return
+      ;;
+    testar)
+      [[ -n $(modelos_ligados) ]] || erro "Não há contas ligadas."
+      while read -r modelo <&3; do
+        if modelo_testar "$modelo"; then ok "$(modelo_nome "$modelo") responde."
+        else echo "FALHOU: $(modelo_nome "$modelo")"; falhou=1; fi
+      done 3< <(modelos_ligados)
+      [[ ! $falhou ]]
+      return
+      ;;
+    anthropic) variavel=ANTHROPIC_API_KEY ;;
+    openai) variavel=OPENAI_API_KEY ;;
+    google) variavel=GEMINI_API_KEY ;;
+    openrouter) variavel=OPENROUTER_API_KEY ;;
+    *) erro "Não conheço $acao. Contas: claude, chatgpt, cloudflare. Com chave de API paga: anthropic, openai, google, openrouter" ;;
+  esac
+  # Chave de API: um só modelo, pago à parte, em vez das contas ligadas.
+  [[ -n $modelo ]] || read -rp "Modelo, no formato $acao/nome: " modelo
+  [[ $modelo =~ ^$acao/[A-Za-z0-9._:/-]+$ ]] || erro "O modelo tem de começar por $acao/"
+  chave=$(ler_segredo "Chave de API")
+  [[ $chave =~ ^[A-Za-z0-9._-]{16,}$ ]] || erro "Isto não parece uma chave de API. Nada foi alterado."
+  modelo_mudar modelo_chave "$acao" "$variavel" "$modelo" "$chave"
+  ok "Modelo configurado: $modelo. Para experimentar: sudo astro openclaw agent --message \"Olá\""
 }
 
 # --- Voz ----------------------------------------------------------------------
@@ -335,6 +496,8 @@ copia_repor() (
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
   if voz_descarregar ""; then systemctl restart astro-voz.service; else echo "Aviso: falta descarregar a voz da cópia. Corre: sudo astro voz NOME"; fi
+  # A sessão do Claude Code não vai nas cópias: o programa guarda-a à parte.
+  if modelos_ligados | grep -qx claude && ! claude_com_sessao; then echo "Aviso: falta entrar outra vez na conta Claude. Corre: sudo astro modelo claude"; fi
   # O registo de decisões nunca anda para trás: o antigo fica ao lado do atual.
   for f in "$tmp"/astro/policy/audit.jsonl*; do
     if [[ -f $f ]]; then install -m 600 -o astro -g astro "$f" "$DADOS/policy/reposto-$(basename "$antes")-$(basename "$f")"; fi
@@ -409,7 +572,9 @@ Uso: sudo astro COMANDO
   rede                       Liga a VM à rede privada Tailscale
   ssh fechar                 Fecha a porta SSH pública por 10 minutos, à experiência
   ssh confirmar | abrir      Fecha de vez | volta a abrir
-  modelo                     Escolhe o fornecedor e o modelo de IA
+  modelo                     Mostra as contas de IA ligadas
+  modelo claude | chatgpt | cloudflare   Liga uma conta de IA
+  modelo testar | desligar CONTA         Experimenta as contas | desliga uma
   voz NOME                   Muda a voz: astro, cadu, faber, jeff ou dii
   token                      Mostra o token para ligar um dispositivo novo
   dispositivos               Lista os dispositivos e os pedidos de ligação

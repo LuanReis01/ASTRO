@@ -46,6 +46,9 @@ export function toEntry(row: unknown): Entry | undefined {
     return { id, seq, role: "divider", attachments: 0, text: meta["kind"] === "reset" ? "Conversa recomeçada" : "Conversa resumida para caber no contexto" };
   }
 
+  // Aviso em inglês de que respondeu uma reserva. Sem uma conta ligada, apareceria em todas as respostas.
+  if (isRow(row["openclawDeliveryMirror"]) && row["openclawDeliveryMirror"]["kind"] === "model-fallback") return undefined;
+
   const role = row["role"];
   if (role !== "user" && role !== "assistant") return undefined;
   const text = readText(row).trim();

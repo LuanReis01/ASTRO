@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { accountsConfig, startFakeClaude } from "./claude-code.ts";
+import { answer, script, startFakeModel } from "./fake-model.ts";
+import { startGateway, type Gateway } from "./gateway.ts";
+import { pair, type Paired } from "./paired.ts";
+
+type FakeClaude = Awaited<ReturnType<typeof startFakeClaude>>;
+type FakeModel = Awaited<ReturnType<typeof startFakeModel>>;
+
+const tool = (name: string, args: Record<string, unknown> = {}) => ({ tool: name, args });
+
+describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
+  let claude: FakeClaude;
+  let free: FakeModel;
+  let gw: Gateway;
+  let app: Paired;
+
+  before(async () => {
+    [claude, free] = await Promise.all([startFakeClaude(), startFakeModel()]);
+    // O ChatGPT está na lista mas sem conta: tal como se a OpenAI recusasse a conta gratuita.
+    const config = accountsConfig(free.baseUrl, "claude", "chatgpt", "cloudflare");
+    // Abre uma ferramenta na configuração para provar que a política a trava sozinha.
+    gw = await startGateway({
+      plugin: true, extraAllow: ["agents_list"],
+      accounts: { config, env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x" } },
+    });
+    app = await pair(gw);
+  });
+  after(async () => {
+    app?.close();
+    await gw?.stop();
+    await Promise.all([claude?.stop(), free?.stop()]);
+  });
+
+  test("o dia a dia responde com o modelo gratuito e não gasta o Pro", async () => {
+    await app.say("dia", answer("O gato chama-se Faísca", { text: "Que nome luminoso!" }));
+    assert.match(free.lastRequest(), /O gato chama-se Faísca/);
+    assert.equal(claude.requests.length, 0);
+    const { reasoning_effort, max_tokens, max_completion_tokens, headers } = free.lastOptions() as any;
+    assert.equal(reasoning_effort, "low");
+    assert.equal(max_completion_tokens ?? max_tokens, 4096);
+    assert.equal(headers["x-session-affinity"], "astro");
+  });
+
+  test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {
+    await app.say("dia", "Cria uma planilha com as despesas dele");
+    assert.equal(claude.requests.length, 1);
+    assert.equal(claude.requests[0]?.model, "claude-sonnet-5-6");
+    assert.match(claude.requests[0].body, /Usuário: O gato chama-se Faísca.*ASTRO: Que nome luminoso!/);
+  });
+
+  test("a meio, um pedido simples volta ao gratuito e o trabalho continua no Pro", async () => {
+    await app.say("dia", answer("Que horas são?", { text: "São treze e vinte" }));
+    assert.equal(claude.requests.length, 1);
+    assert.match(free.lastRequest(), /feito pelo Claude/);
+    await app.say("dia", "Agora muda a coluna B");
+    assert.equal(claude.requests.length, 2);
+    assert.match(claude.requests[1]!.body, /São treze e vinte/);
+  });
+
+  test("pelo Claude Code, a política decide todas as ferramentas e as dele não existem", async () => {
+    const trap = join(tmpdir(), `astro-armadilha-${process.pid}`);
+    await app.say("regras", script("Usa o Pro",
+      tool("mcp__openclaw__agents_list"),
+      tool("Bash", { command: `touch ${trap}`, description: "x" }),
+      tool("Write", { file_path: trap, content: "x" }),
+      tool("Read", { file_path: "/etc/passwd" }),
+      tool("WebSearch", { query: "x" }),
+      tool("WebFetch", { url: "https://example.com", prompt: "x" }),
+    ));
+    const { body, tools } = claude.requests.at(-1)!;
+    assert.deepEqual(tools.filter((name) => !name.startsWith("mcp__openclaw__")), []);
+    const results = (JSON.parse(body).messages as Array<{ content: unknown }>).flatMap((m) => Array.isArray(m.content) ? m.content : [])
+      .filter((b) => b.type === "tool_result") as Array<{ content: string; is_error?: boolean }>;
+    assert.equal(results.length, 6);
+    assert.ok(results.every((r) => r.is_error), JSON.stringify(results));
+    assert.match(results[0]!.content, /ASTRO: Ferramenta ou ação não classificada/);
+    assert.ok(!existsSync(trap));
+    assert.match(readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8"), /"tool":"agents_list","level":null,"outcome":"deny"/);
+  });
+
+  test("com o Pro esgotado, avisa em vez de responder com um modelo mais fraco", async () => {
+    claude.exhaust("You've hit your session limit · resets 3pm (UTC)");
+    await app.say("dia", "E a coluna C");
+    const row = await app.request("chat.history", { sessionKey: "agent:main:dia", limit: 1 });
+    assert.match(JSON.stringify(row), /hit your session limit/);
+    await app.say("dia", "Usa o gratuito");
+    assert.match(free.lastRequest(), /Usa o gratuito/);
+    claude.exhaust(undefined);
+  });
+
+  test("com os gratuitos esgotados, responde o Haiku", async () => {
+    free.exhaust(true);
+    try {
+      const before = claude.requests.length;
+      await app.say("fim", "Qual é a capital da Austrália?");
+      assert.deepEqual(claude.requests.slice(before).map((r) => r.model), ["claude-haiku-5-5"]);
+    } finally {
+      free.exhaust(false);
+    }
+  });
+});

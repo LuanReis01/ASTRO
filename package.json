@@ -26,5 +26,9 @@
     "openclaw": "2026.11.35",
     "playwright-core": "1.63.0",
     "typescript": "7.1.2"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-code-linux-arm64": "2.1.358",
+    "@anthropic-ai/claude-code-linux-x64": "2.1.358"
   }
 }

@@ -1,0 +1,19 @@
+{
+  "id": "astro-models",
+  "name": "ASTRO Models",
+  "description": "Escolhe o modelo de cada pedido: gratuito no dia a dia, plano Pro quando exige raciocínio",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["complex"],
+    "properties": {
+      "complex": {
+        "type": "string",
+        "pattern": "^[a-z0-9-]+/.+$",
+        "description": "Modelo dos pedidos que exigem raciocínio, no formato fornecedor/modelo"
+      }
+    }
+  }
+}

@@ -24,6 +24,8 @@
 - **Plugin de autorização em falta:** o serviço recusa arrancar.
 - **Base de dados da memória em baixo:** o ASTRO continua a conversar, sem se lembrar de nada, e avisa.
 - **Serviço de voz em baixo:** volta sozinho. Entretanto o ASTRO funciona por texto, e avisa.
+- **IA gratuita esgotada:** responde a seguinte da lista e, no fim, o Claude Pro.
+- **Claude Pro no limite:** o ASTRO avisa e não troca sozinho para um modelo mais fraco. Espera, ou escreve "usa o gratuito".
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
 - **Avisos:** aparecem em `sudo astro estado` e quando entras por SSH. Para os receberes no telemóvel falta escolher um serviço e indicá-lo com `sudo astro alertas`.
@@ -36,10 +38,10 @@ A monitorização corre dentro da VM. Se a VM inteira parar, não chega nenhum a
 2. Copiar do PC a cópia mais recente: `scp -i "$HOME\.ssh\astro_oci" "$HOME\ASTRO-copias\FICHEIRO" ubuntu@astro:`
 3. Na VM: `sudo astro copia repor ~/FICHEIRO`, com a chave das cópias.
 
-Voltam a memória, as conversas, os dispositivos, o token, o modelo e o registo de decisões. A rede privada liga-se de novo no passo 2 do guia.
+Voltam a memória, as conversas, os dispositivos, o token, as contas de IA e o registo de decisões. A conta Claude é a exceção: entra-se outra vez com `sudo astro modelo claude`. A rede privada liga-se de novo no passo 2 do guia.
 
 ## Atualizar
 
 Correr o instalador novo por cima do antigo. Antes de trocar o OpenClaw, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia.
 
-Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-web/package.json` e `infra/host/runtime/`. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.
+Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.

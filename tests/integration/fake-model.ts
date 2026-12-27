@@ -36,12 +36,21 @@ export function answer(text: string, reply: Spoken): string {
  */
 export async function startFakeModel() {
   const requests: Message[][] = [];
+  let last: Record<string, unknown> = {};
   let calls = 0;
+  let exhausted = false;
   const server = createServer((req, res) => {
     let body = "";
     req.on("data", (d) => (body += d)).on("end", () => {
-      const { messages } = JSON.parse(body) as { messages: Message[] };
+      const { messages, ...options } = JSON.parse(body) as { messages: Message[] };
+      last = { ...options, headers: req.headers };
       requests.push(messages);
+      if (exhausted) {
+        // O que a Cloudflare responde quando acabam os pedidos gratuitos do dia.
+        res.writeHead(429, { "content-type": "application/json" });
+        res.end(JSON.stringify({ errors: [{ code: 3036, message: "You have used up your daily free allocation of 10,000 neurons." }], success: false }));
+        return;
+      }
       const asked = messages.findLastIndex((m) => m.role === "user" && plain(m.content).includes(MARK));
       const lastUser = messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool");
       const steps: Step[] = asked < 0 ? [] : JSON.parse(plain(messages[asked]!.content).split(MARK)[1]!);
@@ -55,8 +64,8 @@ export async function startFakeModel() {
       const chunk = (choice: object) =>
         `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
-      const last = messages.slice(lastUser + 1).map((m) => plain(m.content ?? "")).join("\n");
-      const question = [...spoken.keys()].find((text) => last.includes(text));
+      const latest = messages.slice(lastUser + 1).map((m) => plain(m.content ?? "")).join("\n");
+      const question = [...spoken.keys()].find((text) => latest.includes(text));
       if (question) {
         // Fora da conversa, o OpenClaw cita a mensagem para pedir um título.
         const talking = messages.some((m) => plain(m.content ?? "").includes("# Project Context"));
@@ -78,6 +87,9 @@ export async function startFakeModel() {
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`,
+    exhaust(value: boolean) { exhausted = value; },
+    /** Os parâmetros do último pedido, sem as mensagens. */
+    lastOptions: () => last,
     /** Tudo o que o último pedido enviou ao modelo. */
     lastRequest: () => (requests.at(-1) ?? []).map((m) => plain(m.content ?? "")).join("\n"),
     stop: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),
