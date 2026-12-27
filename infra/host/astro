@@ -172,7 +172,7 @@ modelo_mudar() (
   cp -a "$CFG/openclaw/modelo.json5" "$copia/"
   if [[ -f $CFG/modelo.env ]]; then cp -a "$CFG/modelo.env" "$copia/"; fi
   parado=
-  # shellcheck disable=SC2329 # Corre pelo trap.
+  # shellcheck disable=SC2317,SC2329 # Corre pelo trap; as duas versões do aviso.
   repor() {
     rm -f "$CFG/modelo.env"
     cp -a "$copia/modelo.json5" "$CFG/openclaw/modelo.json5"
