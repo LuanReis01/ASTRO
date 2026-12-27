@@ -46,6 +46,8 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.equal(headers["x-session-affinity"], "astro");
     // As horas vão na mensagem. Com esta ferramenta, o modelo fazia uma segunda volta para as dizer.
     assert.ok(!free.lastTools().includes("session_status"), free.lastTools().join(", "));
+    // A página não mostra as perguntas desta: o ASTRO pergunta por escrito, na resposta.
+    assert.ok(!free.lastTools().includes("ask_user"), free.lastTools().join(", "));
   });
 
   test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {

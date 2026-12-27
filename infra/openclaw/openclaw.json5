@@ -36,6 +36,7 @@
   tools: {
     // O modelo lê a descrição de cada uma em todos os pedidos, por isso só ficam as que o ASTRO usa.
     // Sem "session_status": as horas já vão na mensagem, e consultá-lo somava uns dez segundos.
+    // Sem "ask_user": a página do ASTRO não mostra essas perguntas, e a resposta ficava presa à espera.
     allow: [
       "web_search",
       "astro_memory_search",
@@ -52,7 +53,6 @@
       "sessions_list",
       "sessions_history",
       "sessions_search",
-      "ask_user",
     ],
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
     // Sem isto, o modelo só chega às ferramentas por "dispatch_action", que a política recusa.
