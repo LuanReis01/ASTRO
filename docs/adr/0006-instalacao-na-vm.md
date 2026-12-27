@@ -1,6 +1,6 @@
-# 5. Instalação reproduzível, sem Docker e sem acesso ao GitHub
+# 6. Instalação reproduzível, sem Docker e sem acesso ao GitHub
 
-**Estado:** proposta (2026-12-26)
+**Estado:** aceite (2026-12-27)
 
 ## Decisão
 

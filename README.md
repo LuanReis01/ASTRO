@@ -4,11 +4,12 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem a base de autorização e o instalador da VM, testados com o OpenClaw 2026.11.35. Ainda não há servidor, modelo de IA, memória própria nem interface.
+Existem, testados com o OpenClaw 2026.11.35, a base de autorização e o instalador da VM. A memória própria está testada com PostgreSQL, mas ainda sem ligação ao OpenClaw nem ao instalador. Ainda não há servidor, modelo de IA nem interface.
 
 | Pasta | Conteúdo |
 | --- | --- |
 | `packages/policy` | Níveis de autorização, travão de emergência e registo |
+| `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw; é o único código que o conhece |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
@@ -30,6 +31,8 @@ pnpm check:secrets
 pnpm test:host          # instala tudo num contentor Ubuntu; precisa de Docker
 scripts/empacotar.sh    # cria dist/astro-instalador.tar.gz, para copiar para a VM
 ```
+
+Os testes da memória precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
 
 ## Níveis de autorização
 
