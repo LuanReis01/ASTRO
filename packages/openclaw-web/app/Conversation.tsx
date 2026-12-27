@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } fr
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Approvals } from "./Approvals.tsx";
+import { Mark } from "./Logo.tsx";
 import type { State, Store } from "./store.ts";
 import type { Entry } from "./transcript.ts";
 
@@ -68,6 +69,7 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
         {loading && link.kind !== "offline" && <p className="quiet" role="status">Carregando a conversa…</p>}
         {empty && !current && (
           <div className="welcome">
+            <Mark />
             <h2>No que posso ajudar?</h2>
             <p>O que você contar aqui continua disponível nos seus outros dispositivos.</p>
           </div>

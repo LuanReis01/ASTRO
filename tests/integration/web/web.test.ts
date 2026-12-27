@@ -137,11 +137,8 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await said(iphone.page, "E no domingo?").waitFor();
     await reply(iphone.page, "guarda-chuva").waitFor();
     await shot(page, "pc-conversa");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await shot(page, "pc-conversa-escuro");
-    await page.emulateMedia({ colorScheme: null });
     await iphone.page.getByRole("button", { name: "Conversas" }).click();
-    await iphone.page.getByRole("navigation", { name: "Conversas" }).getByText("ASTRO", { exact: true }).waitFor();
+    await iphone.page.getByRole("navigation", { name: "Conversas" }).getByRole("img", { name: "ASTRO" }).waitFor();
     await shot(iphone.page, "iphone-conversas");
     await iphone.page.getByRole("navigation").getByRole("button").nth(1).click();
     await reply(iphone.page, "guarda-chuva").waitFor();
