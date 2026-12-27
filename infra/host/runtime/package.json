@@ -1,6 +1,10 @@
 {
   "name": "astro-runtime",
   "private": true,
-  "description": "Só o OpenClaw, na versão exata que corre na VM",
-  "dependencies": { "openclaw": "2026.11.35" }
+  "description": "O OpenClaw e os módulos da memória, nas versões exatas que correm na VM",
+  "dependencies": {
+    "onnxruntime-node": "1.31.1",
+    "openclaw": "2026.11.35",
+    "pg": "8.23.1"
+  }
 }

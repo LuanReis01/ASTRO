@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Corre tests/host/instalacao.sh num contentor com systemd. Precisa de Docker.
 # TESTE_CA, opcional: certificado extra, para redes com proxy.
+# TESTE_MODELOS, opcional: pasta com os modelos da memória já descarregados. O instalador verifica-os.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -15,6 +16,10 @@ docker cp -q tests/host/instalacao.sh astro-teste:/root/
 if [[ -n ${TESTE_CA:-} ]]; then
   docker cp -q "$TESTE_CA" astro-teste:/usr/local/share/ca-certificates/teste.crt
   docker exec astro-teste update-ca-certificates >/dev/null 2>&1
+fi
+if [[ -n ${TESTE_MODELOS:-} ]]; then
+  docker exec astro-teste mkdir -p /opt/astro/modelos
+  tar -C "$TESTE_MODELOS" -ch . | docker exec -i astro-teste tar -C /opt/astro/modelos -x --no-same-owner
 fi
 docker exec -e ASTRO_MAQUINA_DESCARTAVEL=1 -e ASTRO_SEM_TAILSCALE="${ASTRO_SEM_TAILSCALE:-}" \
   -e NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \

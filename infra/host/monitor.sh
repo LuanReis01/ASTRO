@@ -24,6 +24,11 @@ else
 fi
 echo "$falhas" >"$estado/falhas"
 
+# --- Memória ---
+# shellcheck source=memoria.sh
+. /opt/astro/host/memoria.sh
+[[ -n $(memoria_factos) ]] || problemas+=("A memória não responde. O ASTRO conversa, mas não se lembra de nada.")
+
 # --- Rede privada ---
 if [[ -e /etc/astro/tailscale-ligado ]]; then
   ts=$(timeout 10 tailscale status --json 2>/dev/null || echo '{}')
@@ -38,7 +43,7 @@ fi
 disco=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 ((disco >= 85)) && problemas+=("Disco acima de 85%.")
 livre=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int(a*100/t)}' /proc/meminfo)
-((livre < 10)) && problemas+=("Memória quase esgotada.")
+((livre < 10)) && problemas+=("RAM quase esgotada.")
 
 # --- Cópias de segurança ---
 if [[ ! -s /etc/astro/copia.pub ]]; then

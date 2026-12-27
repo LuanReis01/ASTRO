@@ -12,7 +12,14 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   assert.match(tested, /^\d+\.\d+\.\d+$/);
   assert.equal(json("infra/host/runtime/package.json").dependencies.openclaw, tested);
   assert.equal(json("infra/host/runtime/package-lock.json").packages["node_modules/openclaw"].version, tested);
-  assert.equal(json("packages/openclaw-plugin/package.json").peerDependencies.openclaw, tested);
+  for (const name of ["openclaw-plugin", "openclaw-memory"]) {
+    assert.equal(json(`packages/${name}/package.json`).peerDependencies.openclaw, tested);
+  }
+});
+
+test("a VM instala os módulos nativos da memória nas versões testadas", () => {
+  const { openclaw: _, ...native } = json("infra/host/runtime/package.json").dependencies;
+  assert.deepEqual(native, json("packages/openclaw-memory/package.json").dependencies);
 });
 
 test("todos os pacotes da VM vêm do npm e têm soma de verificação", () => {

@@ -40,6 +40,8 @@ if (!command) {
 try {
   console.log(await command());
 } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  // O fetch só diz "fetch failed"; o motivo vem na causa.
+  const cause = error instanceof Error && error.cause instanceof Error ? ` (${error.cause.message})` : "";
+  console.error(error instanceof Error ? error.message + cause : error);
   process.exitCode = 1;
 }

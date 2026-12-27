@@ -16,6 +16,13 @@ A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode
 - **Aprovação de uso único:** a ferramenta só escreve em nome do utilizador, ou apaga, com a prova da aprovação daquela chamada.
 - **Sem base de dados, o ASTRO responde na mesma**, sem recordar, e o erro fica registado.
 
+## Na VM
+
+- **PostgreSQL 16 do Ubuntu**, com correções de segurança automáticas. Não abre portas: o acesso é por socket local e pelo utilizador do sistema, sem palavras-passe.
+- **Os modelos e a identidade são do `root`.** O serviço lê-os e não os altera.
+- **A memória entra nas cópias cifradas.** Repor uma cópia enche primeiro uma base nova e só depois troca. Se algo falhar, fica a anterior.
+- **A pesquisa Web fica desligada** até se escolher um fornecedor que passe pelos plugins.
+
 ## O que os testes com um Gateway real mostraram
 
 - Um pedido de aprovação feito por uma política de confiança tem de indicar `pluginId`. Sem ele, o Gateway recusa-o e nada de nível 2 pode ser aprovado.
@@ -25,6 +32,6 @@ A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode
 
 ## Limitações
 
-- **A pesquisa Web nativa de alguns modelos não passa pelos plugins**, por isso não marca a conversa. A configuração tem de fixar um fornecedor de pesquisa do próprio OpenClaw.
+- **A pesquisa Web nativa de alguns modelos não passa pelos plugins**, por isso não marca a conversa. Por isso está desligada.
 - **Quando o OpenClaw resume uma conversa longa**, não há uma passagem extra para guardar factos. Conta o que o agente guardou durante a conversa.
 - **Falta validar na VM**, com o iPhone e o computador reais.

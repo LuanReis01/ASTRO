@@ -1,7 +1,9 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
-// Só abre ferramentas de nível 1. As de nível 2 entram quando o arranque
-// verificar que o plugin astro-policy está carregado (tarefa 1.6).
+// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto. O serviço não arranca sem o
+// plugin que pede a aprovação, e a memória não apaga nada sem prova dela.
 {
+  // A identidade do ASTRO, só de leitura.
+  agents: { defaults: { workspace: "/opt/astro/agents/astro", skipBootstrap: true } },
   gateway: {
     mode: "local",
     bind: "loopback",
@@ -21,8 +23,10 @@
   tools: {
     allow: [
       "web_search",
-      "memory_search",
-      "memory_get",
+      "astro_memory_search",
+      "astro_memory_save",
+      "astro_memory_correct",
+      "astro_memory_forget",
       "session_status",
       "sessions_list",
       "sessions_history",
@@ -36,16 +40,28 @@
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
     // Sem isto, o modelo só chega às ferramentas por "dispatch_action", que a política recusa.
     toolSearch: false,
+    // Desligada até se escolher um fornecedor. A pesquisa própria de alguns modelos não passa
+    // pelos plugins, e a memória não saberia que a conversa leu conteúdo externo.
+    web: { search: { enabled: false } },
     exec: { security: "deny", ask: "always" },
     elevated: { enabled: false },
     sessions: { visibility: "agent" },
     agentToAgent: { enabled: false },
   },
   plugins: {
-    allow: ["astro-policy", "memory-core"],
-    load: { paths: ["/opt/astro/packages/openclaw-plugin"] },
+    allow: ["astro-policy", "astro-memory"],
+    slots: { memory: "astro-memory" },
+    load: { paths: ["/opt/astro/packages/openclaw-plugin", "/opt/astro/packages/openclaw-memory"] },
     entries: {
       "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" } },
+      "astro-memory": {
+        enabled: true,
+        config: { modelDir: "/opt/astro/modelos" },
+        // Para recordar antes de cada resposta, o plugin tem de ler a mensagem.
+        hooks: { allowConversationAccess: true },
+      },
+      // Sem isto, a memória nativa continua a correr em segundo plano.
+      "memory-core": { enabled: false },
     },
   },
 }
