@@ -50,6 +50,11 @@ export interface Embedder {
   embed(texts: readonly string[], purpose: "document" | "query"): Promise<number[][]>;
 }
 
+/** Dá a cada texto uma nota conforme responde à pergunta. É mais certeiro do que comparar vetores, e mais lento. */
+export interface Reranker {
+  score(query: string, texts: readonly string[]): Promise<number[]>;
+}
+
 export interface Saved {
   readonly fact: Fact;
   /** false: guardado, mas por agora só aparece na pesquisa por texto. */
@@ -66,6 +71,8 @@ type Clean = Omit<NewFact, "confidence"> & { readonly confidence: number };
 
 const MAX_LENGTH = 2000;
 const INDEX_BATCH = 32;
+/** Factos que o modelo de reordenação lê em cada pesquisa. O tempo cresce com este número. */
+const RERANKED = 12;
 const TRUST: Readonly<Record<SourceType, number>> = { external: 0, assistant: 1, user: 2 };
 
 const toFact = (row: Row): Fact => ({
@@ -132,12 +139,20 @@ export class Memory {
 
   readonly #embedder: Embedder | undefined;
 
+  readonly #reranker: Reranker | undefined;
+
   readonly #onError: (error: unknown) => void;
 
-  constructor(options: { pool: Pool; embedder?: Embedder | undefined; onError?: (error: unknown) => void }) {
+  constructor(options: {
+    pool: Pool;
+    embedder?: Embedder | undefined;
+    reranker?: Reranker | undefined;
+    onError?: (error: unknown) => void;
+  }) {
     this.#pool = options.pool;
     this.#embedder = options.embedder;
-    this.#onError = options.onError ?? ((error) => console.error("astro-memory: modelo de significado:", error));
+    this.#reranker = options.reranker;
+    this.#onError = options.onError ?? ((error) => console.error("astro-memory: modelo indisponível:", error));
   }
 
   async remember(input: NewFact): Promise<Saved> {
@@ -186,12 +201,14 @@ export class Memory {
     options: { limit?: number | undefined; includeExternal?: boolean | undefined } = {},
   ): Promise<SearchReply> {
     const limit = options.limit ?? 5;
+    const candidates = this.#reranker ? Math.max(limit, RERANKED) : limit;
     const external = options.includeExternal ?? true;
     const vector = await this.#embed([query], "query");
     const { rows } = vector
-      ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, limit, external, this.#embedder!.id, JSON.stringify(vector[0])])
-      : await this.#pool.query<Row>(TEXT_SEARCH, [query, limit, external]);
-    return { mode: vector ? "hybrid" : "text", results: rows.map((row) => ({ fact: toFact(row) })) };
+      ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, candidates, external, this.#embedder!.id, JSON.stringify(vector[0])])
+      : await this.#pool.query<Row>(TEXT_SEARCH, [query, candidates, external]);
+    const best = (await this.#rerank(query, rows)).slice(0, limit);
+    return { mode: vector ? "hybrid" : "text", results: best.map((row) => ({ fact: toFact(row) })) };
   }
 
   /** As preferências contam em qualquer conversa, mesmo quando a pergunta não tem nada a ver com elas. */
@@ -253,6 +270,17 @@ export class Memory {
       }
     });
     return true;
+  }
+
+  async #rerank(query: string, rows: Row[]): Promise<Row[]> {
+    if (!this.#reranker || rows.length < 2) return rows;
+    try {
+      const scores = await this.#reranker.score(query, rows.map((r) => r.content));
+      return rows.map((row, i) => ({ row, score: scores[i]! })).sort((a, b) => b.score - a.score).map((r) => r.row);
+    } catch (error) {
+      this.#onError(error);
+      return rows;
+    }
   }
 
   /** Uma falha do modelo não pode impedir o ASTRO de guardar nem de procurar por texto. */

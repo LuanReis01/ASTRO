@@ -117,3 +117,32 @@ test("cada resultado traz a origem", async () => {
   await memory.remember({ content: "A loja fecha ao domingo", source });
   assert.deepEqual((await memory.search("loja")).results[0]?.fact.source, source);
 });
+
+test("reordenação: os candidatos são ordenados pela resposta que dão, e só depois se corta", async () => {
+  const asked: string[] = [];
+  const memory = new Memory({
+    pool: db.pool,
+    reranker: {
+      async score(query, texts) {
+        asked.push(query);
+        return texts.map((t) => (t.includes("certa") ? 1 : 0));
+      },
+    },
+  });
+  await fill(memory, "Reunião certa", "Reunião reunião um", "Reunião reunião dois");
+  assert.deepEqual(await found(memory, "reunião", 1), ["Reunião certa"]);
+  assert.deepEqual(asked, ["reunião"]);
+});
+
+test("reordenação: uma falha mantém a ordem da pesquisa e é comunicada", async () => {
+  const errors: unknown[] = [];
+  const plain = new Memory({ pool: db.pool });
+  const memory = new Memory({
+    pool: db.pool,
+    reranker: { score: async () => { throw new Error("sem modelo"); } },
+    onError: (error) => errors.push(error),
+  });
+  await fill(plain, "Reunião um", "Reunião reunião dois", "Reunião três");
+  assert.deepEqual(await found(memory, "reunião", 2), await found(plain, "reunião", 2));
+  assert.equal(errors.length, 1);
+});

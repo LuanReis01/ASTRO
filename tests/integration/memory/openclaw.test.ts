@@ -147,3 +147,22 @@ test("sem base de dados, o ASTRO continua a responder", async () => {
     await model.stop();
   }
 });
+
+test("com os modelos locais, recorda pelo significado", async () => {
+  const modelDir = process.env["ASTRO_MODEL_DIR"];
+  assert.ok(modelDir, "Falta ASTRO_MODEL_DIR (ver packages/memory/README.md)");
+  const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+  const gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl, modelDir } });
+  try {
+    await gw.say("m1", script("Coisas minhas",
+      save("O carro é um Renault Clio"), save("Joga futebol às quintas")));
+    // Nenhuma palavra em comum com o facto: só o significado o encontra.
+    await gw.say("m2", "Que automóvel conduzo?");
+    assert.match(model.lastRequest(), /Renault Clio.*futebol/s);
+    assert.doesNotMatch(gw.log(), /modelo indisponível/);
+  } finally {
+    await gw.stop();
+    await model.stop();
+    await db.drop();
+  }
+});
