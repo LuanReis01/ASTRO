@@ -101,7 +101,7 @@ O comando aceita Anthropic, OpenAI, Google e OpenRouter. A chave não aparece no
 Faz isto uma vez em cada dispositivo, com o Tailscale ligado.
 
 1. **No PC**, abre o endereço do ASTRO no navegador e clica em **Pedir código**.
-2. **Na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. A página abre a conversa sozinha.
+2. **Na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. O comando mostra os dados do pedido, em inglês. Confirma que o código é o mesmo e responde `y`. A página abre a conversa sozinha.
 3. **No iPhone**, abre o mesmo endereço no Safari e repete.
 
 Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o ASTRO como se fosses tu.

@@ -76,7 +76,7 @@ ligar_navegador() {
   /opt/astro/node/bin/node "$aqui/navegador.mjs" >"$trabalho/navegador" &
   local pedido=$!
   esperar 20 test -s "$trabalho/navegador" || return 1
-  astro aprovar "$(head -1 "$trabalho/navegador")" || return 1
+  astro aprovar "$(head -1 "$trabalho/navegador")" --yes || return 1
   wait "$pedido" && tail -1 "$trabalho/navegador" | grep -w operator.admin
 }
 teste "um código aprovado liga um navegador, com acesso de dono" ligar_navegador

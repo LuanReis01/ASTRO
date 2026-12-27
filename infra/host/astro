@@ -358,8 +358,8 @@ cmd_aprovar() {
   local pedido=${1:?Uso: sudo astro aprovar CÓDIGO}
   # A página do ASTRO mostra um código curto. As aplicações do OpenClaw usam um identificador longo.
   if [[ ${pedido^^} =~ ^[A-Z0-9]{4}-?[A-Z0-9]{4}$ ]]; then
-    oc pair "$pedido"
-  else oc devices approve "$pedido"; fi
+    oc pair "$@"
+  else oc devices approve "$@"; fi
 }
 
 cmd_telemovel() {

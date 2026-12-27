@@ -10,7 +10,7 @@ async function ask(action, requestId) {
   const signature = sign(null, Buffer.from(["openclaw-browser-pair-v1", action, deviceId, requestId ?? ""].join("\n")), keys.privateKey);
   const response = await fetch(`http://127.0.0.1:18789/__openclaw__/browser-pair/${action}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: "http://127.0.0.1:18789" },
     body: JSON.stringify({ deviceId, publicKey: raw.toString("base64url"), signature: signature.toString("base64url"), requestId }),
   });
   return response.json();
