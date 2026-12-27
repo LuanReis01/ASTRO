@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
+import { InputError, RATE, split } from "../src/audio.ts";
+import type { Engine } from "../src/engine.ts";
+import { download, voiceId, VOICES } from "../src/models.ts";
+import { ask, createVoiceServer } from "../src/server.ts";
+
+const dir = mkdtempSync(join(tmpdir(), "astro-voz-teste-"));
+after(() => rmSync(dir, { recursive: true, force: true }));
+
+test("áudio curto não é cortado", () => {
+  assert.equal(split(new Float32Array(20 * RATE)).length, 1);
+});
+
+test("áudio longo é cortado nas pausas, sem perder amostras", () => {
+  const samples = new Float32Array(70 * RATE).fill(0.5);
+  samples.fill(0, 22 * RATE, 22.5 * RATE);
+  samples.fill(0, 45 * RATE, 45.5 * RATE);
+  const parts = split(samples);
+  assert.equal(parts.reduce((total, part) => total + part.length, 0), samples.length);
+  const cut = parts[0]!.length / RATE;
+  assert.ok(cut > 22 && cut < 22.5, `cortou aos ${cut} s`);
+  assert.ok(parts.every((part) => part.length <= 30 * RATE));
+});
+
+test("uma voz desconhecida é recusada", () => {
+  assert.throws(() => voiceId("toString"), /Voz desconhecida/);
+  assert.equal(voiceId(""), "cadu");
+});
+
+test("os modelos vêm de versões fixas", () => {
+  for (const voice of Object.values(VOICES)) {
+    for (const file of voice.files) assert.match(file.url, /\/resolve\/[0-9a-f]{40}\//);
+  }
+});
+
+test("um modelo com conteúdo diferente do esperado não fica instalado", async () => {
+  const good = Buffer.from("modelo");
+  const file = { name: "a/modelo.onnx", url: "https://exemplo/x", sha256: createHash("sha256").update(good).digest("hex") };
+  const get = (body: string) => async () => new Response(body);
+  await assert.rejects(download(dir, [file], get("outro")), /checksum/);
+  assert.equal(existsSync(join(dir, file.name)), false);
+  await download(dir, [file], get("modelo"));
+  assert.deepEqual(readFileSync(join(dir, file.name)), good);
+  await download(dir, [file], async () => assert.fail("voltou a descarregar"));
+});
+
+test("o serviço responde, e distingue um áudio estragado de uma falha interna", async (t) => {
+  const logged: string[] = [];
+  const engine: Engine = {
+    voice: "cadu",
+    async transcribe(audio) {
+      if (audio.length === 0) throw new InputError("sem áudio");
+      if (audio.length > 5) throw new Error("rebentou");
+      return "Olá, João.";
+    },
+    speak: async (text, format) => Buffer.from(`${format}:${text}`),
+  };
+  const server = createVoiceServer(engine, (message) => logged.push(message));
+  const path = join(dir, "voz.sock");
+  await new Promise<void>((ok) => server.listen(path, ok));
+  t.after(() => server.close());
+
+  assert.equal(String(await ask(path, "/estado")), "cadu");
+  assert.equal(String(await ask(path, "/transcrever", Buffer.from("abc"))), "Olá, João.");
+  assert.equal(String(await ask(path, "/falar?formato=ogg", Buffer.from("Não é"))), "ogg:Não é");
+  await assert.rejects(ask(path, "/falar?formato=exe", Buffer.from("x")), /Formato desconhecido/);
+  await assert.rejects(ask(path, "/transcrever", Buffer.alloc(0)), /sem áudio/);
+  assert.deepEqual(logged, []);
+  await assert.rejects(ask(path, "/transcrever", Buffer.from("segredo")), /A voz falhou/);
+  assert.deepEqual(logged, ["/transcrever: rebentou"]);
+  await assert.rejects(ask(path, "/transcrever", Buffer.alloc(26 * 1024 * 1024)), /demasiado grande|não responde/);
+});

@@ -10,6 +10,7 @@ on:
       - "packages/openclaw-memory/**"
       - "packages/openclaw-web/**"
       - "packages/memory/**"
+      - "packages/voice/**"
       - "agents/**"
       - "packages/policy/**"
       - "scripts/empacotar.sh"

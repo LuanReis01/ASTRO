@@ -42,6 +42,7 @@ export interface GatewayOptions {
   /** O endereço que "sudo astro rede" configura na VM. */
   readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
+  readonly voiceSocket?: string;
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
 }
 
@@ -72,6 +73,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)
     .replace('"astro-policy": { enabled: true', `"astro-policy": { enabled: ${options.plugin}`);
+  config = config.replaceAll("/opt/astro/node/bin/node", process.execPath)
+    .replaceAll("/opt/astro/packages/voice", join(ROOT, "packages/voice"));
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
@@ -92,6 +95,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     OPENCLAW_SKIP_CHANNELS: "1",
     OPENCLAW_NO_RESPAWN: "1",
     ASTRO_DATABASE_URL: options.memory?.databaseUrl ?? "postgres://ninguem@127.0.0.1:1/nada",
+    ASTRO_VOICE_SOCKET: options.voiceSocket ?? join(home, "sem-voz.sock"),
   };
   const child: ChildProcess = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], {
     env,

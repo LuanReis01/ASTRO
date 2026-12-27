@@ -18,6 +18,8 @@ erro() { echo "ERRO: $*" >&2; exit 1; }
 . "$ORIGEM/versoes.env"
 # shellcheck source=memoria.sh
 . "$ORIGEM/memoria.sh"
+# shellcheck source=voz.sh
+. "$ORIGEM/voz.sh"
 
 verificar_maquina() {
   passo "Verificar a máquina"
@@ -29,7 +31,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -40,7 +42,7 @@ instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
   apt-get update -q
   apt-get -qy -o Dpkg::Options::=--force-confold upgrade
-  apt-get -qy install --no-install-recommends acl age ca-certificates curl gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
+  apt-get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
   timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
 }
 
@@ -154,8 +156,9 @@ instalar_astro() {
   mv /opt/astro/host.novo /opt/astro/host
   rm -rf /opt/astro/packages /opt/astro/agents
   cp -r "$PACOTE/packages" "$PACOTE/agents" /opt/astro/
-  # A memória usa módulos nativos, instalados com o OpenClaw.
+  # A memória e a voz usam módulos nativos, instalados com o OpenClaw.
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-memory/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
   install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
   chown -R root:root /opt/astro
   chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages /opt/astro/agents
@@ -174,6 +177,9 @@ instalar_astro() {
   if [[ ! -s $CFG/gateway.env ]]; then
     (umask 077; printf 'OPENCLAW_GATEWAY_TOKEN=%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >"$CFG/gateway.env")
   fi
+
+  # Vazio quer dizer a voz por omissão do pacote.
+  [[ -f $CFG/voz.env ]] || echo 'ASTRO_VOICE=' >"$CFG/voz.env"
 
   install -m 644 "$ORIGEM/sistema/logrotate.conf" /etc/logrotate.d/astro
   install -m 644 "$ORIGEM"/systemd/* /etc/systemd/system/
@@ -210,10 +216,24 @@ instalar_memoria() {
   memoria_atualizar astro
 }
 
+instalar_voz() {
+  passo "Voz: modelos (cerca de 740 MB na primeira vez)"
+  local tentativa
+  for tentativa in 1 2 3; do
+    voz_descarregar "" && break
+    ((tentativa < 3)) || erro "Não foi possível descarregar os modelos da voz. Corre o instalador outra vez."
+    sleep 20
+  done
+}
+
 arrancar() {
   passo "Arrancar"
-  systemctl enable --quiet astro-firewall astro-gateway astro-backup.timer astro-monitor.timer
+  systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-backup.timer astro-monitor.timer
   systemctl restart astro-firewall
+  systemctl stop astro-voz.service
+  systemctl restart astro-voz.socket
+  systemctl start astro-voz.service
+  voz_esperar || echo "Aviso: a voz não respondeu. O resto do ASTRO funciona sem ela."
   if [[ -e $DADOS/policy/brake ]]; then
     echo "O travão está puxado: o ASTRO fica parado."
   elif ! systemctl restart astro-gateway; then
@@ -233,6 +253,7 @@ instalar_node
 instalar_openclaw
 instalar_astro
 instalar_memoria
+instalar_voz
 arrancar
 
 passo "Instalação concluída"

@@ -17,9 +17,12 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   }
 });
 
-test("a VM instala os módulos nativos da memória nas versões testadas", () => {
+test("a VM instala os módulos nativos da memória e da voz nas versões testadas", () => {
   const { openclaw: _, ...native } = json("infra/host/runtime/package.json").dependencies;
-  assert.deepEqual(native, json("packages/openclaw-memory/package.json").dependencies);
+  assert.deepEqual(native, {
+    ...json("packages/openclaw-memory/package.json").dependencies,
+    ...json("packages/voice/package.json").dependencies,
+  });
 });
 
 test("todos os pacotes da VM vêm do npm e têm soma de verificação", () => {

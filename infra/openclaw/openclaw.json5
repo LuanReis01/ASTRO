@@ -43,13 +43,56 @@
     // Desligada até se escolher um fornecedor. A pesquisa própria de alguns modelos não passa
     // pelos plugins, e a memória não saberia que a conversa leu conteúdo externo.
     web: { search: { enabled: false } },
+    // As mensagens de voz são transcritas na própria VM, pelo serviço astro-voz.
+    media: {
+      models: [
+        {
+          type: "cli",
+          command: "/opt/astro/node/bin/node",
+          args: ["/opt/astro/packages/voice/dist/cli.js", "transcribe", "{{AttachmentPath}}"],
+          timeoutSeconds: 180,
+          capabilities: ["audio"],
+        },
+      ],
+      // echoTranscript tem de ficar desligado: nesta versão do OpenClaw, mostra o texto na
+      // conversa das aplicações mas deixa de o entregar ao modelo.
+      audio: { enabled: true, echoTranscript: false },
+    },
     exec: { security: "deny", ask: "always" },
     elevated: { enabled: false },
     sessions: { visibility: "agent" },
     agentToAgent: { enabled: false },
   },
+  // As aplicações pedem a voz por tts.speak ou talk.speak. Anexá-la sozinha à resposta exigiria
+  // deixar o modelo ler ficheiros (ver docs/adr/0008-voz-na-vm.md).
+  tts: {
+    auto: "off",
+    provider: "tts-local-cli",
+    modelOverrides: { enabled: false },
+    providers: {
+      "tts-local-cli": {
+        command: "/opt/astro/node/bin/node",
+        args: ["/opt/astro/packages/voice/dist/cli.js", "speak", "{{OutputPath}}"],
+        outputFormat: "mp3",
+        timeoutMs: 120000,
+      },
+    },
+  },
+  // Conversa por voz nas aplicações: o telemóvel reconhece a fala e o ASTRO responde com a sua voz.
+  talk: {
+    provider: "tts-local-cli",
+    speechLocale: "pt-BR",
+    providers: {
+      "tts-local-cli": {
+        command: "/opt/astro/node/bin/node",
+        args: ["/opt/astro/packages/voice/dist/cli.js", "speak", "{{OutputPath}}"],
+        outputFormat: "mp3",
+        timeoutMs: 120000,
+      },
+    },
+  },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-web"],
+    allow: ["astro-policy", "astro-memory", "astro-web", "tts-local-cli"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [

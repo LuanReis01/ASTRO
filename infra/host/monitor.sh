@@ -29,6 +29,11 @@ echo "$falhas" >"$estado/falhas"
 . /opt/astro/host/memoria.sh
 [[ -n $(memoria_factos) ]] || problemas+=("A memória não responde. O ASTRO conversa, mas não se lembra de nada.")
 
+# --- Voz ---
+# shellcheck source=voz.sh
+. /opt/astro/host/voz.sh
+voz_estado >/dev/null || problemas+=("A voz não responde. O ASTRO continua a funcionar por texto.")
+
 # --- Rede privada ---
 if [[ -e /etc/astro/tailscale-ligado ]]; then
   ts=$(timeout 10 tailscale status --json 2>/dev/null || echo '{}')

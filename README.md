@@ -4,7 +4,7 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM e a memória própria. O instalador inclui a memória, a sua base de dados e a identidade. A página para conversar com o ASTRO, no PC e no telemóvel, funciona com um Gateway de teste. Ainda não há servidor nem modelo de IA escolhido.
+Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM, a memória própria e a voz. O instalador inclui tudo isto e a identidade. A página para conversar com o ASTRO por escrito, no PC e no telemóvel, funciona com um Gateway de teste. Ainda não há servidor nem modelo de IA escolhido.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -12,7 +12,8 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw |
 | `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)) |
-| `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0008-interface-web.md)) |
+| `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)) |
+| `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
 | `agents/astro` | Identidade: quem o ASTRO é, como fala e como trabalha |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
@@ -35,6 +36,8 @@ pnpm check:secrets
 pnpm test:host          # instala tudo num contentor Ubuntu; precisa de Docker
 scripts/empacotar.sh    # cria dist/astro-instalador.tar.gz, para copiar para a VM
 ```
+
+Os testes da voz com um Gateway real correm com `pnpm test:integration:voice` e precisam dos modelos: ver [packages/voice](packages/voice/README.md).
 
 Os testes da memória, incluindo `pnpm test:integration:memory`, precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
 

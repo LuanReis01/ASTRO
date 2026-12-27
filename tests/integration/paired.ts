@@ -10,12 +10,21 @@ export interface Approval {
   readonly description: string;
 }
 
+export interface Attachment {
+  readonly type: "file";
+  readonly mimeType: string;
+  readonly fileName: string;
+  /** Em base64. */
+  readonly content: string;
+}
+
 export interface Paired {
   /** Envia uma mensagem e espera pelo fim da resposta. */
-  say(session: string, message: string): Promise<void>;
+  say(session: string, message: string, attachments?: readonly Attachment[]): Promise<void>;
+  /** Um pedido direto ao Gateway. */
+  request(method: string, params: Record<string, unknown>): Promise<unknown>;
   /** Pedidos de aprovação mostrados neste dispositivo. */
   readonly approvals: Approval[];
-  request(method: string, params: object): Promise<unknown>;
   close(): void;
 }
 
@@ -24,7 +33,7 @@ const LIMITED = ["operator.read", "operator.write", "operator.approvals"];
 /** Liga-se ao Gateway como uma aplicação, com acesso total ou limitado, e responde sempre o mesmo às aprovações. */
 export async function pair(
   gw: Gateway,
-  options: { readonly limited?: boolean; readonly answer?: "allow-once" | "deny" } = {},
+  options: { readonly limited?: boolean; readonly answer?: "allow-once" | "deny"; readonly phone?: boolean } = {},
 ): Promise<Paired> {
   const home = mkdtempSync(join(tmpdir(), "astro-app-"));
   const approvals: Approval[] = [];
@@ -38,8 +47,8 @@ export async function pair(
       token: gw.token,
       role: "operator",
       scopes: options.limited ? LIMITED : [...LIMITED, "operator.admin"],
-      clientName: "cli",
-      mode: "cli",
+      clientName: options.phone ? "openclaw-ios" : "cli",
+      mode: options.phone ? "ui" : "cli",
       caps: ["approvals"],
       env: { ...process.env, HOME: home, OPENCLAW_STATE_DIR: join(home, "state") },
       onHelloOk: () => ok(connection),
@@ -60,13 +69,13 @@ export async function pair(
   return {
     approvals,
     request: (method, params) => client.request(method, params),
-    async say(session, message) {
+    async say(session, message, attachments = []) {
       const runId = `turno-${process.pid}-${++turns}-${session}`;
       const done = new Promise<void>((ok, fail) => {
         const timer = setTimeout(() => fail(new Error("o agente não respondeu a tempo")), 40_000);
         finished.set(runId, () => { clearTimeout(timer); ok(); });
       });
-      await client.request("chat.send", { sessionKey: `agent:main:${session}`, idempotencyKey: runId, message });
+      await client.request("chat.send", { sessionKey: `agent:main:${session}`, idempotencyKey: runId, message, ...(attachments.length ? { attachments } : {}) });
       await done;
       if (failure) throw failure;
     },
