@@ -18,23 +18,26 @@ const VOICE = 0.5;
 const VOICE_OVER = 0.7;
 
 export type TurnEvent =
-  /** Disse a palavra, ou começou a falar por cima do ASTRO. */
-  | { readonly kind: "woke"; readonly named: boolean }
+  /** Disse a palavra, ou começou a falar por cima do ASTRO. `sure`: não é preciso esperar pela transcrição. */
+  | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
   /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. */
   | { readonly kind: "said"; readonly named: boolean; readonly audio: Float32Array };
 
 /** Decide quando a pessoa começa e acaba um pedido. */
 export class Turn {
   readonly #threshold: number;
+  readonly #sure: number;
   #kept: Float32Array[] = [];
   /** Se havia voz em cada passo guardado, enquanto espera pela palavra. */
   #voiced: boolean[] = [];
-  #recording: { readonly named: boolean; length: number; spoke: number; silence: number } | undefined;
-  #hits = 0;
+  #recording: { readonly named: boolean; sure: boolean; length: number; spoke: number; silence: number } | undefined;
+  #last = 0;
   #over = 0;
 
-  constructor(threshold: number) {
+  /** A partir de `threshold` pode ser a palavra; a partir de `sure` é quase certo. */
+  constructor(threshold: number, sure: number) {
     this.#threshold = threshold;
+    this.#sure = sure;
   }
 
   get listening(): boolean { return this.#recording !== undefined; }
@@ -59,14 +62,16 @@ export class Turn {
   /** Ouve já, sem esperar pela palavra. */
   begin(): TurnEvent {
     this.#kept = [];
-    this.#recording = { named: false, length: TAIL, spoke: 0, silence: 0 };
-    return { kind: "woke", named: false };
+    this.#recording = { named: false, sure: true, length: TAIL, spoke: 0, silence: 0 };
+    return { kind: "woke", named: false, sure: true };
   }
 
   /** `interruptible`: o ASTRO está a falar e o som dele não volta pelo microfone. */
   hear(step: Float32Array, { wake, voice }: Heard, interruptible: boolean): TurnEvent | undefined {
     this.#kept.push(step);
-    this.#hits = wake >= this.#threshold ? this.#hits + 1 : 0;
+    // Um passo sozinho costuma ser engano: contam dois seguidos.
+    const score = Math.min(wake, this.#last);
+    this.#last = wake;
     const talk = this.#recording;
     if (!talk) {
       this.#voiced.push(voice >= VOICE);
@@ -75,13 +80,14 @@ export class Turn {
         this.#voiced.shift();
       }
       this.#over = interruptible && voice >= VOICE_OVER ? this.#over + 1 : 0;
-      const named = this.#hits >= 2;
+      const named = score >= this.#threshold;
       if (!named && this.#over < OVER) return undefined;
-      this.#recording = { named, length: 0, spoke: named ? 0 : this.#over, silence: 0 };
+      const sure = !named || score >= this.#sure;
+      this.#recording = { named, sure, length: 0, spoke: named ? 0 : this.#over, silence: 0 };
       this.#over = 0;
       // Por cima do ASTRO, o que está antes é a voz dele.
       this.#kept = this.#kept.slice(named ? this.#start() : -OVER - TAIL);
-      return { kind: "woke", named };
+      return { kind: "woke", named, sure };
     }
 
     talk.length += 1;
@@ -89,6 +95,10 @@ export class Turn {
       talk.silence = 0;
       if (talk.length > TAIL) talk.spoke += 1;
     } else talk.silence += 1;
+    if (!talk.sure && score >= this.#sure) {
+      talk.sure = true;
+      return { kind: "woke", named: true, sure: true };
+    }
     const finished = talk.spoke >= SPOKE && talk.silence >= SILENCE;
     if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) return undefined;
 

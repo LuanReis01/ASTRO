@@ -5,17 +5,38 @@ const tokens = (text: string) => flat(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Como o reconhecimento escreve "ASTRO". Em gravações saiu também "lastro", "mastro", "pastro", "astor", "aston" e "astu". */
 const NAME = /^\p{L}?ast(?:r[oua]s?|or|on|u)$/u;
+/**
+ * O detetor já ouviu a palavra, por isso a transcrição pode só começar por algo parecido. Em testes, "ASTRO" saiu
+ * escrito como "aço", "acho", "asto", "hasta", "basta", "a sua" e "as tu".
+ */
+const ALIKE = /^\p{L}?a(?:ss?[aou]|s?ch?[aou]?|st[aou]?)$/u;
+/** As mesmas trocas, partidas em duas palavras. */
+const SPLIT = /^(?:h?as? (?:s?tu?|sua?|to)|h?ast (?:tu|du))$/u;
+/** O nome colado à palavra seguinte: "Astroabre o calendário". */
+const GLUED = /^astr[ou](?!n|log)(?=\p{L}{2})/u;
+const CALL = /^(?:o|oi|ei|e|ey|ola)$/u;
 /** A palavra pode vir depois de um "ó" ou de um "ei", mas não a meio de uma frase. */
 const LEAD = 3;
 
 /** Tira o nome do princípio do pedido. Sem o nome, o pedido não era para o ASTRO. */
 export function afterName(heard: string): string | undefined {
   const words = [...heard.matchAll(/[\p{L}\p{N}]+/gu)];
+  const after = (index: number) => {
+    const rest = heard.slice(index).replace(/^[\s\p{P}]+/u, "");
+    return rest && rest[0]!.toUpperCase() + rest.slice(1);
+  };
+  const end = (at: number) => words[at]!.index + words[at]![0].length;
   const at = words.slice(0, LEAD).findIndex(([word]) => NAME.test(flat(word)));
-  const name = words[at];
-  if (!name) return undefined;
-  const rest = heard.slice(name.index + name[0].length).replace(/^[\s\p{P}]+/u, "");
-  return rest && rest[0]!.toUpperCase() + rest.slice(1);
+  if (at >= 0) return after(end(at));
+  if (!words[0]) return undefined;
+
+  const first = words.length > 1 && CALL.test(flat(words[0][0])) ? 1 : 0;
+  const word = words[first]!;
+  const next = words[first + 1];
+  if (next && SPLIT.test(`${flat(word[0])} ${flat(next[0])}`)) return after(end(first + 1));
+  if (ALIKE.test(flat(word[0]))) return after(end(first));
+  const glued = GLUED.exec(flat(word[0]));
+  return glued ? after(word.index + glued[0].length) : undefined;
 }
 
 const HUSH = new Set([

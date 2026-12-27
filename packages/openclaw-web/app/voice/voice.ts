@@ -20,8 +20,12 @@ export interface VoiceState {
   readonly problem: string | undefined;
 }
 
-/** A partir daqui, a palavra conta como dita. Ver docs/adr/0011-palavra-astro.md. */
-export const THRESHOLD = 0.5;
+/**
+ * A partir de MAYBE pode ter sido a palavra: grava calado e a transcrição decide. A partir de SURE
+ * reage logo. Ver docs/adr/0011-palavra-astro.md.
+ */
+export const MAYBE = 0.2;
+export const SURE = 0.6;
 /** Sem resposta ao fim deste tempo, avisa que está a tratar do pedido. */
 const PATIENCE_MS = 4000;
 const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
@@ -43,7 +47,7 @@ export class Voice {
   #context: AudioContext | undefined;
   #mouth: Mouth | undefined;
   #analyser: AnalyserNode | undefined;
-  #turn = new Turn(THRESHOLD);
+  #turn = new Turn(MAYBE, SURE);
   #cancelsEcho = false;
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
@@ -129,7 +133,7 @@ export class Voice {
     this.#forget();
     this.#mouth?.quiet();
     this.#mouth = undefined;
-    this.#turn = new Turn(THRESHOLD);
+    this.#turn = new Turn(MAYBE, SURE);
     this.#listeningTo = 0;
     this.#transcribing = false;
     this.#request += 1;
@@ -256,9 +260,11 @@ export class Voice {
 
   #take(event: TurnEvent): void {
     if (event.kind === "said") return void this.#understand(event);
-    this.#mouth?.pause();
-    this.#set({ problem: undefined });
-    if (event.named) this.#chime();
+    if (event.sure) {
+      this.#mouth?.pause();
+      this.#set({ problem: undefined });
+      if (event.named) this.#chime();
+    }
     this.#settle();
   }
 

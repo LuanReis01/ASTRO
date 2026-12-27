@@ -97,7 +97,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     assert.equal(await page.locator(".said").innerText(), "Que horas são?", "o nome não faz parte do pedido");
     await mode(page, "speaking");
     await shot(page, "pc-voz-falar");
-    assert.ok(voice.spoken.includes("Já são quase três da tarde."), voice.spoken.join(" | "));
+    // Numa máquina lenta, o "um instante" pode vir antes.
+    while (!voice.spoken.includes("Já são quase três da tarde.")) await page.waitForTimeout(100);
     const seconds = voice.heard[0]!.length / RATE;
     assert.ok(seconds > 2 && seconds < 7, `gravou ${seconds} s`);
   });

@@ -7,4 +7,4 @@ Correm no navegador. A página não os vai buscar a mais lado nenhum.
 | `mel.onnx` | Som em espectrograma | openWakeWord 0.4.0, `melspectrogram.onnx` | Apache 2.0 |
 | `features.onnx` | Espectrograma em características de fala | openWakeWord 0.4.0, `embedding_model.onnx`, do modelo público de fala da Google | Apache 2.0 |
 | `voice.onnx` | Há alguém a falar | Silero VAD, incluído no openWakeWord 0.4.0 | MIT |
-| `astro.onnx` | Foi dita a palavra "ASTRO" | Treinado para este projeto, ver [treino](../wake-word/README.md) | A do projeto |
+| `astro.onnx` | Foi dita a palavra "ASTRO" | Treinado para este projeto, ver [treino](../../wake-word/README.md) | A do projeto |
