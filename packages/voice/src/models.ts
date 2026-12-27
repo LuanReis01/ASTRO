@@ -1,13 +1,17 @@
+import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
 
 interface ModelFile {
   readonly name: string;
   readonly url: string;
   readonly sha256: string;
+  /** Um .tar.gz com uma pasta dentro, para abrir no sítio onde fica. */
+  readonly unpack?: boolean;
 }
 
 /** Ficheiros de uma versão fixa de um repositório do Hugging Face, guardados em `dir`. */
@@ -41,14 +45,42 @@ const PRONUNCIATION = files(
 );
 
 const piper = (id: string, from: string, model: string, modelSum: string, tokensSum: string) => ({
+  engine: "piper" as const,
   model,
   files: [...PRONUNCIATION, ...files(id, from, { [model]: modelSum, "tokens.txt": tokensSum })],
 });
 
 const PIPER_TOKENS = "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd";
 
+/** Pocket TTS, da Kyutai: o programa oficial (MIT) e o modelo português sem clonagem de voz (CC BY 4.0). */
+const POCKET_SUMS: Readonly<Record<string, readonly [target: string, sha256: string]>> = {
+  arm64: ["aarch64", "2b9a727bffd86ea6d73370d675cbd91a7db118f11b7f5a60343c2d5da12b187a"],
+  x64: ["x86_64", "9abff0aa138a804e44052952d8c3bdaae247fb267ca8f4b83fe178897d1a0559"],
+};
+function pocketProgram(dir: string): ModelFile[] {
+  const [target, sha256] = POCKET_SUMS[process.arch] ?? [];
+  if (!target || !sha256) return [];
+  // A versão publicada é a v4.0.1, embora os ficheiros tenham 3.3.0 no nome.
+  const url = `https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-${target}-unknown-linux-gnu.tar.gz`;
+  return [{ name: `${dir}/pocket-tts.tar.gz`, url, sha256, unpack: true }];
+}
+const POCKET_MODEL = "kyutai/pocket-tts-without-voice-cloning/resolve";
+
 /** Vozes em português do Brasil. A dii tem licença só para uso não comercial. */
 export const VOICES = {
+  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa.
+  astro: {
+    engine: "pocket" as const,
+    files: [
+      ...pocketProgram("astro"),
+      ...files("astro", `${POCKET_MODEL}/1e08e6a23401048648a9fdcfde2f89348215c2a7/languages/portuguese`, {
+        "model.safetensors": "28e20f32515ba8bd0eaec69671f11f8921414fcdc375aa072fa09f46cc1057c5",
+      }),
+      ...files("astro", `${POCKET_MODEL}/4e1e0a3e611c51c0b4ed8174fc10f32a54644303/languages/portuguese`, {
+        "tokenizer.json": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
+      }),
+    ],
+  },
   cadu: piper("cadu", "csukuangfj/vits-piper-pt_BR-cadu-medium/resolve/eb2a3d3b4184b5aa21dd5bfd9216225e6946284f",
     "pt_BR-cadu-medium.onnx", "b6318f52e2c7ed8a9ac90caec529180aad581958b31e90f99cf3690a830a8ed7", PIPER_TOKENS),
   faber: piper("faber", "csukuangfj/vits-piper-pt_BR-faber-medium/resolve/4f385076a8f9d5bc7b4cd9fea4dc77e6e8ca8167",
@@ -62,7 +94,7 @@ export const VOICES = {
 } as const;
 
 export type VoiceId = keyof typeof VOICES;
-export const DEFAULT_VOICE: VoiceId = "cadu";
+export const DEFAULT_VOICE: VoiceId = "astro";
 
 export function voiceId(name: string | undefined): VoiceId {
   if (!name) return DEFAULT_VOICE;
@@ -76,6 +108,10 @@ async function sha256(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
+async function unpack(file: ModelFile, target: string): Promise<void> {
+  if (file.unpack) await promisify(execFile)("tar", ["-xzf", target, "-C", dirname(target), "--strip-components=1", "--no-same-owner"]);
+}
+
 /** Descarrega o que faltar e só deixa no lugar ficheiros com o conteúdo esperado. */
 export async function download(
   dir: string,
@@ -84,7 +120,10 @@ export async function download(
 ): Promise<void> {
   for (const file of wanted) {
     const target = join(dir, file.name);
-    if (existsSync(target) && (await sha256(target)) === file.sha256) continue;
+    if (existsSync(target) && (await sha256(target)) === file.sha256) {
+      await unpack(file, target);
+      continue;
+    }
     const response = await get(file.url);
     if (!response.ok || !response.body) throw new Error(`Não foi possível descarregar ${file.name}: HTTP ${response.status}`);
     mkdirSync(dirname(target), { recursive: true });
@@ -98,5 +137,6 @@ export async function download(
     await pipeline(response.body as AsyncIterable<Uint8Array>, check, createWriteStream(`${target}.tmp`));
     if (hash.digest("hex") !== file.sha256) throw new Error(`O checksum de ${file.name} não é o esperado.`);
     renameSync(`${target}.tmp`, target);
+    await unpack(file, target);
   }
 }

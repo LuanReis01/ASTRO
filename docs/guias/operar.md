@@ -12,7 +12,7 @@
 | Ligar um navegador novo | Clicar em **Pedir código** na página e correr na VM o comando que aparece |
 | Perdi um dispositivo | `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
-| Mudar a voz do ASTRO | `sudo astro voz faber`. As vozes são `cadu`, `faber`, `jeff` e `dii` |
+| Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |
 | Voltar aos dados de uma cópia | `sudo astro copia repor /var/backups/astro/FICHEIRO` |
 | O Tailscale falhou e não consigo entrar | Consola da Oracle, na página da VM: **Console connection > Launch Cloud Shell connection**. Entrar com `ubuntu` e a palavra-passe do guia, e correr `sudo astro ssh abrir` |
