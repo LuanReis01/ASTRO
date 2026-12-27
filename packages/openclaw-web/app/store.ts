@@ -3,7 +3,6 @@ import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
-import { fromBase64 } from "./voice/sound.ts";
 import { FAILURE, FAILURES } from "./words.ts";
 
 export type Link =
@@ -427,9 +426,13 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
   }
 
-  /** O ASTRO a dizer este texto. */
-  async speak(text: string): Promise<ArrayBuffer> {
-    return fromBase64((await this.#connection.request<{ audioBase64: string }>("tts.speak", { text }, 120_000)).audioBase64);
+  /** O ASTRO a dizer este texto. O som vai chegando. */
+  async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
+    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
+    const response = await fetch(`voz/${ticket}`, { signal });
+    if (!response.ok || !response.body) throw new Error(`a voz respondeu ${response.status}`);
+    return response.body;
   }
 
   // --- Autorizações ---

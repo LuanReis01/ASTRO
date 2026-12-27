@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import { createServer, type Server } from "node:http";
 import { InputError, isFormat, type Format } from "./audio.ts";
 import type { Engine } from "./engine.ts";
@@ -7,7 +8,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_PENDING = 8;
 const TYPES: Readonly<Record<Format, string>> = { wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg" };
 
-/** Serviço local: /transcrever recebe áudio e devolve texto; /falar recebe texto e devolve áudio. */
+/** Serviço local: /transcrever recebe áudio e devolve texto; /falar recebe texto e devolve áudio, inteiro ou, com `formato=corrente`, à medida que é dito. */
 export function createVoiceServer(engine: Engine, log: (message: string) => void = console.error): Server {
   let pending = 0;
   return createServer(async (req, res) => {
@@ -19,7 +20,8 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
     if (req.method === "GET" && url.pathname === "/estado") return text(200, engine.voice);
     const format = url.searchParams.get("formato") ?? "mp3";
     if (req.method !== "POST" || !["/transcrever", "/falar"].includes(url.pathname)) return text(404, "Pedido desconhecido.");
-    if (!isFormat(format)) return text(400, `Formato desconhecido: ${format}`);
+    const live = format === "corrente" && url.pathname === "/falar";
+    if (!live && !isFormat(format)) return text(400, `Formato desconhecido: ${format}`);
     if (pending >= MAX_PENDING) return text(503, "Há demasiados pedidos de voz à espera.");
 
     pending++;
@@ -36,12 +38,24 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
       }
       const body = Buffer.concat(chunks);
       if (url.pathname === "/transcrever") text(200, await engine.transcribe(body));
-      else reply(200, TYPES[format], await engine.speak(body.toString("utf8"), format));
+      else if (live) {
+        const gone = new AbortController();
+        res.once("close", () => gone.abort());
+        for await (const part of engine.stream(body.toString("utf8"), gone.signal)) {
+          if (res.destroyed) break;
+          if (!res.headersSent) res.writeHead(200, { "content-type": TYPES.wav });
+          if (!res.write(part)) await Promise.race([once(res, "drain"), once(res, "close")]);
+        }
+        res.end();
+      } else reply(200, TYPES[format as Format], await engine.speak(body.toString("utf8"), format as Format));
     } catch (error) {
       if (error instanceof InputError) return text(422, error.message);
+      // Quem pediu já se calou ou fechou a página.
+      if (res.destroyed) return;
       // O registo não leva o que foi dito.
       log(`${url.pathname}: ${error instanceof Error ? error.message : String(error)}`);
-      if (!res.headersSent && !res.destroyed) text(500, "A voz falhou. O motivo está no registo do serviço.");
+      if (res.headersSent) res.destroy();
+      else text(500, "A voz falhou. O motivo está no registo do serviço.");
     } finally {
       pending--;
     }

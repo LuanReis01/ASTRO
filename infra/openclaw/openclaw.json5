@@ -34,6 +34,8 @@
   },
   update: { channel: "extended-stable", checkOnStart: false },
   tools: {
+    // O modelo lê a descrição de cada uma em todos os pedidos, por isso só ficam as que o ASTRO usa.
+    // Sem "session_status": as horas já vão na mensagem, e consultá-lo somava uns dez segundos.
     allow: [
       "web_search",
       "astro_memory_search",
@@ -47,14 +49,9 @@
       "astro_agenda_list",
       "astro_agenda_cancel",
       "astro_screen_look",
-      "session_status",
       "sessions_list",
       "sessions_history",
       "sessions_search",
-      "get_goal",
-      "create_goal",
-      "update_goal",
-      "progress_card",
       "ask_user",
     ],
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],

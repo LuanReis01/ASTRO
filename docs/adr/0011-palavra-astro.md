@@ -13,7 +13,9 @@ O utilizador quer falar com o ASTRO sem carregar em botões: diz "ASTRO", como �
 - **Duas confirmações.** O modelo do aparelho é pequeno e engana-se. Quando acha que ouviu a palavra, grava até haver silêncio e envia à VM, onde o Parakeet transcreve. Se a frase não começar por "ASTRO", ou por algo que o Parakeet confunda com isso, é deitada fora sem ninguém dar por nada.
 - **Sinal sonoro só com quase certeza** (0,6). Entre 0,2 e 0,6 grava calado, para não tocar à toa.
 - **Falar por cima cala o ASTRO**, sem precisar do nome. Depende de o navegador retirar o som do altifalante do que o microfone ouve; se não o fizer, só o nome o interrompe.
-- **A resposta é dita frase a frase**, à medida que chega. Se demorar mais de 4 segundos, diz "Um instante.".
+- **A resposta é dita frase a frase**, à medida que chega. O som de cada frase toca enquanto ainda está a ser criado. Se demorar mais de 2,5 segundos, diz "Um instante.".
+- **A transcrição começa ao fim de 0,3 segundos de silêncio,** enquanto se espera pelos 0,8 que dão o pedido por acabado. Se a pessoa continuar a falar, deita-se fora.
+- **O som vai por HTTP,** porque o WebSocket do OpenClaw só entrega respostas inteiras. A página pede-o pela ligação autenticada e recebe um endereço ao acaso, que serve uma vez.
 - **O modelo sabe que o pedido foi falado**, e que a transcrição pode ter erros.
 - **Autorizações só no ecrã.** Por voz, qualquer pessoa na sala podia aprovar. O ASTRO avisa que precisa delas.
 - **No PC, uma janela que abre com o Windows** ([guia](../../infra/windows/ouvir-sempre.md)). No iPhone, a página aberta, ou um atalho que a abre com `?ouvir`.

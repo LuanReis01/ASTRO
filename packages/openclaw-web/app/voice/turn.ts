@@ -9,6 +9,8 @@ const GAP = 2;
 /** A própria palavra ainda está a acabar quando é reconhecida. */
 const TAIL = steps(0.24);
 const SILENCE = steps(0.8);
+/** Com este silêncio já se adianta a transcrição. Se a pessoa continuar a falar, deita-se fora. */
+const LULL = steps(0.32);
 const PATIENCE = steps(6);
 const LONGEST = steps(30);
 const SPOKE = steps(0.24);
@@ -20,6 +22,10 @@ const VOICE_OVER = 0.7;
 export type TurnEvent =
   /** Disse a palavra, ou começou a falar por cima do ASTRO. `sure`: não é preciso esperar pela transcrição. */
   | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
+  /** Pode ter acabado de falar: é o que disse até aqui. */
+  | { readonly kind: "lull"; readonly audio: Float32Array }
+  /** Continuou a falar depois de um "lull". */
+  | { readonly kind: "resumed" }
   /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. */
   | { readonly kind: "said"; readonly named: boolean; readonly audio: Float32Array };
 
@@ -91,6 +97,7 @@ export class Turn {
     }
 
     talk.length += 1;
+    const lulled = talk.spoke >= SPOKE && talk.silence >= LULL;
     if (voice >= VOICE) {
       talk.silence = 0;
       if (talk.length > TAIL) talk.spoke += 1;
@@ -100,11 +107,19 @@ export class Turn {
       return { kind: "woke", named: true, sure: true };
     }
     const finished = talk.spoke >= SPOKE && talk.silence >= SILENCE;
-    if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) return undefined;
+    if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {
+      if (lulled && talk.silence === 0) return { kind: "resumed" };
+      return talk.spoke >= SPOKE && talk.silence === LULL ? { kind: "lull", audio: this.#audio() } : undefined;
+    }
 
-    const audio = new Float32Array(this.#kept.length * STEP);
-    this.#kept.forEach((part, i) => audio.set(part, i * STEP));
+    const audio = this.#audio();
     this.cancel();
     return { kind: "said", named: talk.named, audio };
+  }
+
+  #audio(): Float32Array {
+    const audio = new Float32Array(this.#kept.length * STEP);
+    this.#kept.forEach((part, i) => audio.set(part, i * STEP));
+    return audio;
   }
 }

@@ -19,7 +19,7 @@ export default definePluginEntry({
     // Sem Tailscale nesta máquina, a página continua a ligar-se por código.
     registerEntry(api, "/astro/entrar", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
     const socket = process.env["ASTRO_VOICE_SOCKET"];
-    if (socket) registerVoice(api, socket);
+    if (socket) registerVoice(api, "/astro/voz", socket);
     else api.logger.warn("astro-web: falta ASTRO_VOICE_SOCKET, a página fica sem voz");
   },
 });

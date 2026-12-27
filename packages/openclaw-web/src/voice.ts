@@ -1,16 +1,25 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { ask } from "@astro/voice/client";
+import { randomBytes } from "node:crypto";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { pipeline } from "node:stream/promises";
+import { ask, open } from "@astro/voice/client";
 
 /** Um minuto de áudio em WAV, mono a 16 kHz, com folga. A página corta aos 30 segundos. */
 const MAX_BYTES = 2 * 1024 * 1024;
 /** Os identificadores só servem até o pedido chegar ao modelo. */
 const MAX_REMEMBERED = 50;
 
+const MAX_TEXT = 5000;
+/** Um bilhete de fala dura o suficiente para a página o ir buscar. */
+const TICKET_MS = 30_000;
+const MAX_TICKETS = 50;
+
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento. "
   + "A resposta vai ser ouvida: siga as regras de “Quando a conversa é por voz”.";
 
-/** Dá ouvidos à página: transcreve na própria VM e avisa o modelo de que a conversa é falada. */
-export function registerVoice(api: OpenClawPluginApi, socket: string): void {
+/** Dá ouvidos e voz à página, na própria VM, e avisa o modelo de que a conversa é falada. */
+export function registerVoice(api: OpenClawPluginApi, path: string, socket: string): void {
+  registerSpeech(api, path, socket);
   const spoken = new Set<string>();
 
   api.registerGatewayMethod("astro.voice.hear", async ({ params, respond }) => {
@@ -36,4 +45,50 @@ export function registerVoice(api: OpenClawPluginApi, socket: string): void {
   // O identificador do envio é também o da resposta que ele desencadeia.
   api.on("before_prompt_build", (_event, { runId }) =>
     runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN } : undefined);
+}
+
+/**
+ * A fala chega à página à medida que é criada, e por isso vai por HTTP e não pelo WebSocket. O texto
+ * pede-se pela ligação autenticada, que devolve um bilhete ao acaso; só ele abre o som, e uma vez.
+ */
+function registerSpeech(api: OpenClawPluginApi, path: string, socket: string): void {
+  const tickets = new Map<string, { readonly text: string; readonly until: number }>();
+
+  api.registerGatewayMethod("astro.voice.say", ({ params, respond }) => {
+    const { text } = params;
+    if (typeof text !== "string" || !text.trim() || text.length > MAX_TEXT) {
+      return respond(false, undefined, { code: "INVALID_REQUEST", message: "Texto vazio ou longo demais." });
+    }
+    for (const [ticket, { until }] of tickets) if (until < Date.now() || tickets.size >= MAX_TICKETS) tickets.delete(ticket);
+    const ticket = randomBytes(24).toString("base64url");
+    tickets.set(ticket, { text, until: Date.now() + TICKET_MS });
+    respond(true, { ticket });
+  }, { scope: "operator.write" });
+
+  api.registerHttpRoute({
+    path, match: "prefix", auth: "plugin",
+    handler: async (req: IncomingMessage, res: ServerResponse) => {
+      const ticket = new URL(req.url ?? "/", "http://astro.invalid").pathname.slice(path.length + 1);
+      const wanted = req.method === "GET" ? tickets.get(ticket) : undefined;
+      tickets.delete(ticket);
+      if (!wanted || wanted.until < Date.now()) {
+        res.writeHead(404, { "cache-control": "no-store" }).end();
+        return true;
+      }
+      const gone = new AbortController();
+      res.once("close", () => gone.abort());
+      try {
+        const sound = await open(socket, "/falar?formato=corrente", Buffer.from(wanted.text), gone.signal);
+        res.writeHead(200, { "content-type": "audio/wav", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+        await pipeline(sound, res);
+      } catch (error) {
+        if (gone.signal.aborted) return true;
+        // O registo não leva o que se ia dizer.
+        api.logger.warn(`astro-web: ${error instanceof Error ? error.message : String(error)}`);
+        if (res.headersSent) res.destroy();
+        else res.writeHead(502).end();
+      }
+      return true;
+    },
+  });
 }
