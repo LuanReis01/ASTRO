@@ -103,6 +103,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     await pair(page);
     await listen(page);
     await mode(page, "waiting", 10_000);
+    assert.equal(await page.locator(".orb canvas").count(), 1, "o eclipse é desenhado, e não substituído pela imagem parada");
     await shot(page, "pc-voz-espera");
     // Os avisos já foram pedidos; a resposta demora, para se poder falar por cima.
     await until("pedir os avisos", () => voice.spoken.length >= 4);

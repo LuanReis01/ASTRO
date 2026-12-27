@@ -3,6 +3,7 @@ import type { Alerts } from "./alerts.ts";
 import { AlertsSwitch } from "./AlertsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
+import { Logo, Mark } from "./Logo.tsx";
 import { Pairing } from "./Pairing.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
@@ -43,20 +44,15 @@ function Refused({ reason }: { reason: string }) {
   );
 }
 
-export const Mark = () => (
-  <svg className="mark" viewBox="0 0 48 48" aria-hidden="true">
-    <ellipse cx="24" cy="24" rx="21" ry="8" transform="rotate(-28 24 24)" />
-    <circle className="body" cx="24" cy="24" r="8.5" />
-    <circle className="moon" cx="41.4" cy="12.2" r="2.8" />
-  </svg>
-);
-
 function Talk({ store, voice, training, alerts, state }: Parts & { state: State }) {
   const [lesson, setLesson] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const { link, chats, current } = state;
   const online = link.kind === "online";
   const title = current ? chats.find((c) => c.key === current)?.title ?? "Conversa" : "Nova conversa";
+
+  // Sem conversa aberta, o ASTRO ocupa o centro.
+  const fresh = !current && !state.loading && !state.entries.length && !state.outgoing.length && !state.run;
 
   const go = (key: string | undefined) => {
     store.open(key);
@@ -79,7 +75,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
         <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
-      <main>
+      <main className={fresh ? "fresh" : undefined}>
         <header>
           <button className="icon only-narrow" aria-label="Conversas" onClick={() => setListOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
@@ -120,7 +116,7 @@ function ChatList({ chats, current, open, onClose, onOpen, children }: {
     <>
       {open && <div className="veil" onClick={onClose} />}
       <nav ref={nav} tabIndex={-1} className={open ? "chats open" : "chats"} aria-label="Conversas">
-        <div className="brand"><Mark /><span>ASTRO</span></div>
+        <div className="brand"><Logo /></div>
         <button className="new" onClick={() => onOpen(undefined)}>Nova conversa</button>
         <ul>
           {chats.map((chat) => (

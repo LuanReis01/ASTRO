@@ -15,7 +15,8 @@ const phone = devices["iPhone 15"]!;
 const executablePath = process.env["ASTRO_CHROMIUM"];
 const openChromium = (...more: string[]) => chromium.launch({
   ...(executablePath ? { executablePath } : { channel: "chrome" }),
-  args: ["--no-proxy-server", `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, ...more],
+  // Sem placa gráfica, o Chrome só desenha o eclipse se se pedir.
+  args: ["--no-proxy-server", "--enable-unsafe-swiftshader", `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, ...more],
 });
 
 export const PC: Screen = {

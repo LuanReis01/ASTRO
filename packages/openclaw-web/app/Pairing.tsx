@@ -1,4 +1,4 @@
-import { Mark } from "./App.tsx";
+import { Mark } from "./Logo.tsx";
 import type { PairingFailure } from "./pairing.ts";
 import type { Link } from "./store.ts";
 

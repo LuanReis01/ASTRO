@@ -79,7 +79,7 @@ export class Voice {
     return () => { this.#watchers.delete(watcher); };
   };
 
-  /** Volume da pessoa e do ASTRO agora, para a esfera. */
+  /** Volume da pessoa e do ASTRO agora, para a animação. */
   levels(): { readonly person: number; readonly astro: number } {
     const analyser = this.#analyser;
     if (!analyser || !this.#mouth?.audible) return { person: this.#listeningTo, astro: 0 };
