@@ -5,6 +5,7 @@ set -uo pipefail
 
 [[ ${ASTRO_MAQUINA_DESCARTAVEL:-} == 1 && $EUID == 0 ]] || { echo "Só como root e numa máquina descartável." >&2; exit 2; }
 pacote=$(readlink -f "$1")
+aqui=$(dirname "$(readlink -f "$0")")
 trabalho=$(mktemp -d)
 falhas=0
 
@@ -67,6 +68,18 @@ teste "SSH sem palavras-passe nem root" bash -c 'c=$(sshd -T); grep -qx "passwor
 teste "a auditoria do OpenClaw não tem problemas críticos" bash -c 'astro auditoria | grep "0 critical"'
 teste "ferramenta de nível 1 funciona" bash -c "$(declare -f invocar token); invocar sessions_list | grep '\"ok\":true'"
 teste "ferramenta fora da lista é recusada" bash -c "$(declare -f invocar token); ! invocar exec | grep '\"ok\":true'"
+
+# --- Página ---
+pagina() { curl -fsS -D "$trabalho/pagina" http://127.0.0.1:18789/astro/ | grep -F '<title>ASTRO</title>' && grep -i '^content-security-policy:' "$trabalho/pagina"; }
+teste "a página do ASTRO abre" pagina
+ligar_navegador() {
+  /opt/astro/node/bin/node "$aqui/navegador.mjs" >"$trabalho/navegador" &
+  local pedido=$!
+  esperar 20 test -s "$trabalho/navegador" || return 1
+  astro aprovar "$(head -1 "$trabalho/navegador")" --yes || return 1
+  wait "$pedido" && tail -1 "$trabalho/navegador" | grep -w operator.admin
+}
+teste "um código aprovado liga um navegador, com acesso de dono" ligar_navegador
 
 # --- Memória ---
 guardar() { invocar astro_memory_save "{\"content\":\"$1\",\"kind\":\"fact\",\"origin\":\"external\"}" | grep -F '"ok":true'; }

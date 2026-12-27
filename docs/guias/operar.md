@@ -8,8 +8,11 @@
 | O ASTRO fez algo que não devia | `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
 | Voltar a ligar | `sudo astro soltar` |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
+| Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |
+| Ligar um navegador novo | Clicar em **Pedir código** na página e correr na VM o comando que aparece |
+| Perdi um dispositivo | `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
+| Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. As vozes são `cadu`, `faber`, `jeff` e `dii` |
-| Ligar o telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |
 | Voltar aos dados de uma cópia | `sudo astro copia repor /var/backups/astro/FICHEIRO` |
 | O Tailscale falhou e não consigo entrar | Consola da Oracle, na página da VM: **Console connection > Launch Cloud Shell connection**. Entrar com `ubuntu` e a palavra-passe do guia, e correr `sudo astro ssh abrir` |
@@ -39,4 +42,4 @@ Voltam a memória, as conversas, os dispositivos, o token, o modelo e o registo 
 
 Correr o instalador novo por cima do antigo. Antes de trocar o OpenClaw, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia.
 
-Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json` e `infra/host/runtime/`. Um teste confirma que coincidem.
+Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-web/package.json` e `infra/host/runtime/`. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.

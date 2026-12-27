@@ -44,7 +44,7 @@ sudo astro rede
 
 1. Aparece um endereço `https://login.tailscale.com/...`. Abre-o no PC e aceita a máquina.
 2. Se aparecer outro endereço a pedir para ativar o **HTTPS** ou o **Serve**, abre-o e aceita. Não ligues o **Funnel**, que publica na Internet.
-3. No fim aparece o endereço do ASTRO, parecido com `https://astro.exemplo.ts.net`.
+3. No fim aparece o endereço do ASTRO, parecido com `https://astro.exemplo.ts.net/astro/`. Guarda-o: é a página onde vais conversar com ele.
 4. Na [lista de máquinas do Tailscale](https://login.tailscale.com/admin/machines), abre o menu **...** da máquina `astro` e escolhe **Disable key expiry**. Sem isto, a VM sai da rede ao fim de alguns meses.
 
 ## 3. Fechar a porta SSH pública
@@ -96,7 +96,19 @@ sudo astro openclaw agent --message "Olá, quem és tu?"
 
 O comando aceita Anthropic, OpenAI, Google e OpenRouter. A chave não aparece no ecrã. Podes trocar de fornecedor quando quiseres com o mesmo comando.
 
-## 6. Confirmar
+## 6. Conversar
+
+Faz isto uma vez em cada dispositivo, com o Tailscale ligado.
+
+1. **No PC**, abre o endereço do ASTRO no navegador e clica em **Pedir código**.
+2. **Na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. O comando mostra os dados do pedido, em inglês. Confirma que o código é o mesmo e responde `y`. A página abre a conversa sozinha.
+3. **No iPhone**, abre o mesmo endereço no Safari e repete.
+
+Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o ASTRO como se fosses tu.
+
+Se adicionares a página ao ecrã principal do iPhone, ela pode pedir um código novo, porque o iOS separa os dados dessa versão dos do Safari.
+
+## 7. Confirmar
 
 **Na VM**:
 

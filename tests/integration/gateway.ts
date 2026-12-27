@@ -39,6 +39,8 @@ export interface Gateway {
 export interface GatewayOptions {
   readonly plugin: boolean;
   readonly extraAllow?: string[];
+  /** O endereço que "sudo astro rede" configura na VM. */
+  readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly voiceSocket?: string;
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
@@ -66,6 +68,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   let config = readFileSync(join(ROOT, "infra/openclaw/openclaw.json5"), "utf8")
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
+    .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
     .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)
@@ -73,6 +76,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   config = config.replaceAll("/opt/astro/node/bin/node", process.execPath)
     .replaceAll("/opt/astro/packages/voice", join(ROOT, "packages/voice"));
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
+  if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");
   writeFileSync(configPath, config, { mode: 0o600 });

@@ -8,10 +8,11 @@ versao=$(git rev-parse --short=12 HEAD)
 [[ -z $(git status --porcelain) ]] || versao="$versao-alterado"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,voice} "$tmp/astro/infra/openclaw" dist
+mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,openclaw-web,voice} "$tmp/astro/infra/openclaw" dist
 cp -r infra/host "$tmp/astro/infra/"
 cp infra/openclaw/openclaw.json5 "$tmp/astro/infra/openclaw/"
 cp -r packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-plugin/"
+cp -r packages/openclaw-web/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-web/"
 cp -r packages/openclaw-memory/{package.json,openclaw.plugin.json,dist} packages/memory/migrations "$tmp/astro/packages/openclaw-memory/"
 cp -r packages/voice/{package.json,dist} "$tmp/astro/packages/voice/"
 cp -r agents "$tmp/astro/"

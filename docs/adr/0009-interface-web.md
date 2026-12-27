@@ -1,0 +1,25 @@
+# 9. Interface web
+
+**Estado:** aceite (2026-12-27)
+
+## Contexto
+
+O ASTRO precisa de uma página própria, igual no PC e no iPhone, com histórico comum. A página de controlo do OpenClaw existe, mas é administrativa e não tem a identidade do ASTRO.
+
+## Decisão
+
+- **Página estática servida pelo próprio Gateway**, em `/astro/`, pelo plugin `astro-web`. Não há outro serviço, outra porta nem outro login, e fica só na rede privada. Um servidor Next.js gastaria memória na VM sem trazer nada a esta página.
+- **Cliente oficial do OpenClaw** (`@openclaw/gateway-client`), na versão do Gateway.
+- **O histórico é o do Gateway.** A página não guarda conversas; por isso todos os dispositivos veem o mesmo.
+- **Ligação por código curto.** A página mostra um código e o dono aprova-o na VM. O token do Gateway nunca passa pelo navegador.
+- **Chave por dispositivo**, criada no navegador e que não se consegue exportar. Retirar um dispositivo na VM corta-lhe o acesso.
+- **Acesso completo.** O Gateway só reconhece o dono, e só lhe dá a memória, com acesso de administrador.
+- **Nada de fora.** A página recusa código, imagens e ligações de outros sítios. Um texto malicioso podia levar o modelo a mostrar uma imagem cujo endereço contivesse dados pessoais; aqui aparece só como ligação.
+- **Um texto começado por `/` é uma mensagem.** Os comandos do OpenClaw não passam pela política do ASTRO.
+
+## Limitações
+
+- **A ligação por código usa um endereço do OpenClaw não documentado**, o mesmo da página de controlo. A versão está fixa e os testes confirmam-no; uma atualização pode obrigar a mudá-lo.
+- **O título de cada conversa é escrito pelo modelo**, com um pequeno pedido extra por conversa nova. É o comportamento do OpenClaw.
+- **Ainda não tem** anexos, voz, nem apagar ou mudar o nome de conversas.
+- **Os testes usam o motor do Safari, não um iPhone.** Falta validar na VM, com o iPhone e o PC reais.
