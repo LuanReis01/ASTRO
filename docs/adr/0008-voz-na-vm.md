@@ -10,7 +10,7 @@ O OpenClaw já trata do resto: recebe mensagens de voz, tem o modo de conversa p
 
 ## Medições
 
-Máquina ARM64 do GitHub com 2 processadores Neoverse N2. Os da Oracle (Neoverse N1) são de uma geração anterior e serão mais lentos; a vantagem do Parakeet pode encolher, porque aproveita instruções que eles não têm. "Tempo" é o tempo de cálculo por segundo de áudio: acima de 1, não acompanha a fala.
+Máquina ARM64 do GitHub com 2 processadores Neoverse N2. Os da Oracle (Neoverse N1) são de uma geração anterior e serão mais lentos; a diferença entre modelos também pode mudar. Falta repetir a medição na VM. "Tempo" é o tempo de cálculo por segundo de áudio: acima de 1, não acompanha a fala.
 
 **Reconhecimento**, com 40 frases (7,6 minutos) de brasileiros do conjunto FLEURS:
 
@@ -20,7 +20,8 @@ Máquina ARM64 do GitHub com 2 processadores Neoverse N2. Os da Oracle (Neoverse
 | Parakeet v3 0.6B, int8 | 5,0% | 0,05 | 1,5 GB |
 | Whisper base, q5 | 13,5% | 0,30 | 0,2 GB |
 | Whisper small, q5 | 7,9% | 1,06 | 0,5 GB |
-| Whisper large-v3-turbo, q5 | por medir | por medir | 0,8 GB |
+
+O Whisper large-v3-turbo fica fora da tabela: a medição foi iniciada, mas não havia resultado quando esta decisão foi escrita. A escolha não depende dele.
 
 Num ficheiro em silêncio, o Whisper small escreveu "[MÚSICA DE FUNDO]". O Parakeet não escreveu nada. Num assistente, texto inventado torna-se um pedido.
 
