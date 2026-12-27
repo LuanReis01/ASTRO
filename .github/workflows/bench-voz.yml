@@ -1,0 +1,51 @@
+# Temporário: medições da voz em ARM64. Sai antes do pull request.
+name: Medir voz
+on:
+  push:
+    branches: [claude/project-thread-y4zt63]
+    paths: [".bench/**"]
+permissions:
+  contents: read
+jobs:
+  medir:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        alvo: [parakeet, whisper-pequenos, whisper-turbo, tts]
+    env:
+      H: https://huggingface.co
+      R: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24.24.0 }
+      - run: |
+          lscpu; nproc
+          mkdir -p /tmp/v/{b,wav,m/ggml,m/supertonic,s1,fleurs}; cp .bench/* /tmp/v/b/
+          cd /tmp/v/s1; npm init -y >/dev/null; npm i sherpa-onnx-node@1.13.8; ln -s /tmp/v/s1 /tmp/v/s
+          sudo apt-get install -y -q ffmpeg time >/dev/null
+      - if: matrix.alvo != 'tts'
+        run: |
+          cd /tmp/v/fleurs; curl -sfL $H/datasets/google/fleurs/resolve/main/data/pt_br/test.tsv -o test.tsv
+          curl -sfL $H/datasets/google/fleurs/resolve/main/data/pt_br/audio/test.tar.gz | tar xz
+          python3 /tmp/v/b/prep.py
+      - if: matrix.alvo == 'parakeet'
+        run: |
+          cd /tmp/v
+          for x in ultra v3; do for f in encoder.int8.onnx decoder.int8.onnx joiner.int8.onnx tokens.txt; do curl -sfL --create-dirs -o m/$x/$f $H/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-$x-int8/resolve/main/$f; done; done
+          for x in ultra v3; do taskset -c 0,1 node b/para.mjs $x; done
+      - if: startsWith(matrix.alvo, 'whisper')
+        run: |
+          cd /tmp/v; git clone -q --depth 1 -b v1.9.6 https://github.com/ggml-org/whisper.cpp
+          cd whisper.cpp; cmake -B build -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 >/dev/null; cmake --build build -j4 --target whisper-cli >/dev/null 2>&1; cd ..
+          L="base-q5_1 small-q5_1"; [ ${{ matrix.alvo }} = whisper-turbo ] && L=large-v3-turbo-q5_0
+          for x in $L; do curl -sfL -o m/ggml/ggml-$x.bin $H/ggerganov/whisper.cpp/resolve/main/ggml-$x.bin; taskset -c 0,1 node b/wh.mjs $x; done
+      - if: matrix.alvo == 'tts'
+        run: |
+          cd /tmp/v
+          for x in vits-piper-pt_BR-{faber,cadu,jeff}-medium vits-piper-pt_BR-{miro,dii}-high kokoro-int8-multi-lang-v1_0; do curl -sfL $R/$x.tar.bz2 | tar xj -C m; done
+          for f in duration_predictor.int8.onnx text_encoder.int8.onnx tts.json unicode_indexer.bin vector_estimator.int8.onnx vocoder.int8.onnx voice.bin; do curl -sfL -o m/supertonic/$f $H/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/main/$f; done
+          for k in faber-medium cadu-medium jeff-medium miro-high dii-high "supertonic 0 5" "kokoro 42 43"; do taskset -c 0,1 timeout 400 node b/tts.mjs $k 2>&1 | tail -20; done
