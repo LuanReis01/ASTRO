@@ -26,6 +26,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   const browsers: Browser[] = [];
   const errors: string[] = [];
+  const logs: string[] = [];
   let gw: Gateway;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let voice: Awaited<ReturnType<typeof startFakeVoice>>;
@@ -56,13 +57,29 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     await target.getByLabel("Mensagem", { exact: true }).waitFor();
   }
   const listen = (target: Page) => target.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
-  const mode = (target: Page, name: string, timeout = 30_000) => target.locator(`.ear.${name}`).waitFor({ timeout });
+  const mode = async (target: Page, name: string, timeout = 30_000) => {
+    try {
+      await target.locator(`.ear.${name}`).waitFor({ timeout });
+    } catch {
+      const now = await target.locator("main").innerText().catch(() => "sem página");
+      assert.fail(`não chegou a "${name}". No ecrã: ${now}. Falas: ${voice.spoken.join(" | ")}. Gravações: ${voice.heard.map((h) => h.length / RATE).join(", ")}. Consola: ${logs.join(" | ")}`);
+    }
+  };
   const shot = async (target: Page, name: string) => {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
     await target.screenshot({ path: join(SHOTS, `${name}.png`) });
   };
+  /** Espera sem ficar preso para sempre. */
+  const until = async (what: string, ready: () => boolean, seconds = 30) => {
+    for (let i = 0; i < seconds * 10; i++) {
+      if (ready()) return;
+      await new Promise((ok) => setTimeout(ok, 100));
+    }
+    assert.fail(`${what}: não aconteceu em ${seconds} s. Falas: ${voice.spoken.join(" | ")}. Gravações: ${voice.heard.length}`);
+  };
   const watchErrors = (target: Page, origin: string) => {
+    target.on("console", (message) => logs.push(message.text()));
     target.on("pageerror", (e) => errors.push(String(e)));
     target.on("request", (r) => { if (new URL(r.url()).origin !== origin && !r.url().startsWith("blob:")) errors.push(r.url()); });
   };
@@ -88,7 +105,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     await mode(page, "waiting", 10_000);
     await shot(page, "pc-voz-espera");
     // Os avisos já foram pedidos; a resposta demora, para se poder falar por cima.
-    while (voice.spoken.length < 4) await page.waitForTimeout(100);
+    await until("pedir os avisos", () => voice.spoken.length >= 4);
     voice.speakFor(20);
 
     await mode(page, "hearing");
@@ -98,7 +115,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     await mode(page, "speaking");
     await shot(page, "pc-voz-falar");
     // Numa máquina lenta, o "um instante" pode vir antes.
-    while (!voice.spoken.includes("Já são quase três da tarde.")) await page.waitForTimeout(100);
+    await until("dizer a resposta", () => voice.spoken.includes("Já são quase três da tarde."));
     const seconds = voice.heard[0]!.length / RATE;
     assert.ok(seconds > 2 && seconds < 7, `gravou ${seconds} s`);
   });
@@ -115,7 +132,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
   });
 
   test("se a transcrição não tiver a palavra, o que se ouviu é deitado fora", async () => {
-    while (voice.heard.length < 3) await page.waitForTimeout(100);
+    await until("ouvir pela terceira vez", () => voice.heard.length >= 3);
     await page.waitForTimeout(1500);
     assert.equal(await page.locator(".said").count(), 2);
     assert.equal(await page.locator(".ear.hearing").count(), 0);
