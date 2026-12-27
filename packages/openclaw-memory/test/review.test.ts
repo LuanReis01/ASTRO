@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFacts } from "../src/review.ts";
+
+const said = ["A minha irmã chama-se  Rita e vive em Braga", "a senha do wifi é gato123"];
+const answer = (...facts: object[]) => `Aqui está:\n\`\`\`json\n${JSON.stringify({ facts })}\n\`\`\``;
+
+test("aceita só o que a pessoa disse mesmo", () => {
+  const rita = { content: "A irmã chama-se Rita", kind: "fact", quote: "a minha irmã chama-se Rita" };
+  assert.deepEqual(readFacts(answer(rita), said), [{ content: "A irmã chama-se Rita", kind: "fact" }]);
+  for (const bad of [
+    { ...rita, quote: "O meu irmão chama-se Rui" }, { ...rita, quote: "a" }, { ...rita, quote: undefined },
+    { ...rita, content: "" }, { ...rita, content: 3 }, { ...rita, content: "x".repeat(501) },
+    { content: "A senha do Wi-Fi é gato123", kind: "fact", quote: "senha do wifi é gato123" },
+  ]) assert.deepEqual(readFacts(answer(bad), said), [], JSON.stringify(bad));
+  assert.equal(readFacts(answer({ ...rita, kind: "ordem" }), said)[0]!.kind, "fact");
+  assert.equal(readFacts(answer(...Array(9).fill(rita)), said).length, 5);
+});
+
+test("uma resposta sem JSON é um erro, e uma lista vazia não", () => {
+  assert.deepEqual(readFacts('{"facts":[]}', said), []);
+  for (const bad of ["não sei", "{}", '{"facts":1}']) assert.throws(() => readFacts(bad, said), bad);
+});

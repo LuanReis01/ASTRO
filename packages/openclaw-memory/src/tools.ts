@@ -7,6 +7,8 @@ export interface ToolSession {
   readonly runId?: string | undefined;
   /** Lança se a chamada já não for válida. */
   readonly assertCurrent: () => void;
+  /** Corre depois de apagar um facto. */
+  readonly forgotten?: () => Promise<void>;
 }
 
 const text = (description: string) => ({ type: "string", description });
@@ -108,7 +110,9 @@ export function createTools(memory: Memory, exposure: Exposure, session: ToolSes
         const [fact] = await memory.history(String(id));
         // O utilizador aprovou um texto: não se apaga outro.
         if (fact?.content !== content) throw new Error("O texto não corresponde ao fato guardado. Procure de novo.");
-        return { forgotten: await memory.forget(String(id)) > 0 };
+        const forgotten = await memory.forget(String(id)) > 0;
+        await session.forgotten?.();
+        return { forgotten };
       }),
   ];
 }
