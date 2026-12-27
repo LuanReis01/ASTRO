@@ -1,6 +1,6 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -69,6 +69,10 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     cpSync(join(ROOT, "packages/openclaw-plugin", file), join(pluginDir, file));
   }
 
+  // O pnpm partilha ficheiros entre projetos e o OpenClaw recusa plugins assim. Na VM, o npm copia-os.
+  cpSync(join(ROOT, "node_modules/@openclaw/parallel-plugin"), join(home, "node_modules/@openclaw/parallel-plugin"), { recursive: true, dereference: true });
+  symlinkSync(join(ROOT, "node_modules/openclaw"), join(home, "node_modules/openclaw"));
+
   let config = readFileSync(join(ROOT, "infra/openclaw/openclaw.json5"), "utf8")
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
@@ -76,6 +80,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-screen", join(ROOT, "packages/openclaw-screen"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
+    .replace("/opt/astro/runtime/node_modules", join(home, "node_modules"))
     .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
     .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)

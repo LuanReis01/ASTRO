@@ -60,9 +60,10 @@
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
     // Sem isto, o modelo só chega às ferramentas por "dispatch_action", que a política recusa.
     toolSearch: false,
-    // Desligada até se escolher um fornecedor. A pesquisa própria de alguns modelos não passa
-    // pelos plugins, e a memória não saberia que a conversa leu conteúdo externo.
-    web: { search: { enabled: false } },
+    // Gratuita e sem conta (ver docs/adr/0017-pesquisa-na-internet.md). O fornecedor tem de estar
+    // escrito: sem ele, alguns modelos usam a sua própria pesquisa, que não passa pelos plugins, e
+    // a memória não saberia que a conversa leu conteúdo externo.
+    web: { search: { enabled: true, provider: "parallel-free", maxResults: 5 } },
     // As mensagens de voz são transcritas na própria VM, pelo serviço astro-voz.
     media: {
       models: [
@@ -112,7 +113,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-web", "tts-local-cli"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -122,6 +123,7 @@
         "/opt/astro/packages/openclaw-screen",
         "/opt/astro/packages/openclaw-web",
         "/opt/astro/packages/openclaw-models",
+        "/opt/astro/runtime/node_modules/@openclaw/parallel-plugin",
       ],
     },
     entries: {

@@ -21,6 +21,7 @@
     "check:secrets": "node scripts/check-secrets.ts"
   },
   "devDependencies": {
+    "@openclaw/parallel-plugin": "2026.11.35",
     "@types/node": "24.10.1",
     "esbuild": "0.28.2",
     "openclaw": "2026.11.35",

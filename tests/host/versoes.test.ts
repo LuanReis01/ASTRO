@@ -17,6 +17,12 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   }
 });
 
+test("a VM instala a pesquisa na Internet da mesma versão do OpenClaw", () => {
+  const { dependencies } = json("infra/host/runtime/package.json");
+  assert.equal(dependencies["@openclaw/parallel-plugin"], dependencies.openclaw);
+  assert.equal(json("package.json").devDependencies["@openclaw/parallel-plugin"], dependencies.openclaw);
+});
+
 test("a VM instala o Claude Code com que os testes correm", () => {
   const { optionalDependencies: tested } = json("package.json");
   assert.deepEqual(json("infra/host/runtime/package.json").optionalDependencies, tested);
@@ -25,7 +31,7 @@ test("a VM instala o Claude Code com que os testes correm", () => {
 });
 
 test("a VM instala os módulos nativos da memória e da voz nas versões testadas", () => {
-  const { openclaw: _, ...native } = json("infra/host/runtime/package.json").dependencies;
+  const { openclaw: _, "@openclaw/parallel-plugin": __, ...native } = json("infra/host/runtime/package.json").dependencies;
   assert.deepEqual(native, {
     ...json("packages/openclaw-memory/package.json").dependencies,
     ...json("packages/openclaw-agenda/package.json").dependencies,

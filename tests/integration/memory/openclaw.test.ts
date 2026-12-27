@@ -201,6 +201,20 @@ test("sem base de dados, o ASTRO continua a responder", async () => {
   }
 });
 
+test("os modelos ficam prontos no arranque, antes da primeira mensagem", async () => {
+  const modelDir = process.env["ASTRO_MODEL_DIR"];
+  assert.ok(modelDir, "Falta ASTRO_MODEL_DIR (ver packages/memory/README.md)");
+  const db = await createTestDatabase();
+  const gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: "http://127.0.0.1:1/v1", modelDir } });
+  try {
+    for (let i = 0; i < 300 && !/astro-memory: modelos prontos/.test(gw.log()); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(gw.log(), /astro-memory: modelos prontos/);
+  } finally {
+    await gw.stop();
+    await db.drop();
+  }
+});
+
 test("com os modelos locais, recorda pelo significado", async () => {
   const modelDir = process.env["ASTRO_MODEL_DIR"];
   assert.ok(modelDir, "Falta ASTRO_MODEL_DIR (ver packages/memory/README.md)");

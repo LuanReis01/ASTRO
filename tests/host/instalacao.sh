@@ -83,6 +83,14 @@ ligar_navegador() {
 }
 teste "um código aprovado liga um navegador, com acesso de dono" ligar_navegador
 
+# --- Pesquisa na Internet ---
+# Sem o plugin do fornecedor, o Gateway arranca na mesma e só deixa um aviso no registo.
+pesquisa_pronta() {
+  [[ $(jq -r .version /opt/astro/runtime/node_modules/@openclaw/parallel-plugin/package.json) == "$(jq -r .version /opt/astro/runtime/node_modules/openclaw/package.json)" ]] &&
+    ! journalctl -u astro-gateway -o cat --no-pager | grep -E "web_search provider is not available|WEB_SEARCH_PROVIDER_INVALID"
+}
+teste "pesquisa na Internet: o fornecedor está instalado e aceite" pesquisa_pronta
+
 # --- Memória ---
 guardar() { invocar astro_memory_save "{\"content\":\"$1\",\"kind\":\"fact\",\"origin\":\"external\"}" | grep -F '"ok":true'; }
 # Sem palavras em comum: só os modelos de significado podem encontrar o facto.

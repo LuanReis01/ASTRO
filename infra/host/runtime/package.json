@@ -3,6 +3,7 @@
   "private": true,
   "description": "O OpenClaw e os módulos da memória, nas versões exatas que correm na VM",
   "dependencies": {
+    "@openclaw/parallel-plugin": "2026.11.35",
     "onnxruntime-node": "1.31.1",
     "openclaw": "2026.11.35",
     "pg": "8.23.1",
