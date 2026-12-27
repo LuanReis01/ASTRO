@@ -39,26 +39,17 @@ export interface Gateway {
 export interface GatewayOptions {
   readonly plugin: boolean;
   readonly extraAllow?: string[];
-  /** Troca a memória nativa pela do ASTRO e liga um modelo. */
+  /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
 }
 
-const MEMORY_TOOLS = ["astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget"];
-
-function withMemory(config: string, { modelBaseUrl, modelDir }: NonNullable<GatewayOptions["memory"]>, workspace: string): string {
-  const provider = { baseUrl: modelBaseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text"] }] };
+/** Acrescenta à configuração-base um modelo e o acesso por HTTP à conversa. */
+function withModel(config: string, baseUrl: string): string {
+  const provider = { baseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text"] }] };
   return config
-    .replace('"memory_search",', MEMORY_TOOLS.map((t) => `"${t}",`).join(" "))
-    .replace('"memory_get",', "")
-    .replace('allow: ["astro-policy", "memory-core"],', 'allow: ["astro-policy", "astro-memory"], slots: { memory: "astro-memory" },')
-    // Sem isto, o modelo só chega às ferramentas por dispatch_action, que a política recusa.
-    .replace("tools: {", "tools: { toolSearch: false,")
-    .replace("paths: [", `paths: ["${join(ROOT, "packages/openclaw-memory")}", `)
-    .replace("entries: {", `entries: { "memory-core": { enabled: false }, "astro-memory": { enabled: true, config: ${JSON.stringify({ modelDir })}, hooks: { allowConversationAccess: true } },`)
-    .replace(/^\{/m, `{
-  agents: { defaults: { model: { primary: "falso/falso" }, workspace: "${workspace}", skipBootstrap: true } },
-  models: { mode: "merge", providers: { falso: ${JSON.stringify(provider)} } },`)
-    .replace("gateway: {", "gateway: { http: { endpoints: { chatCompletions: { enabled: true } } },");
+    .replace("defaults: {", 'defaults: { model: { primary: "falso/falso" },')
+    .replace("gateway: {", `models: { mode: "merge", providers: { falso: ${JSON.stringify(provider)} } },
+  gateway: { http: { endpoints: { chatCompletions: { enabled: true } } },`);
 }
 
 /** Arranca o OpenClaw real com a configuração do repositório, mudando só caminhos e porta. */
@@ -73,14 +64,13 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
 
   let config = readFileSync(join(ROOT, "infra/openclaw/openclaw.json5"), "utf8")
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
+    .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
+    .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
+    .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)
     .replace('"astro-policy": { enabled: true', `"astro-policy": { enabled: ${options.plugin}`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
-  if (options.memory) {
-    const workspace = join(home, "workspace");
-    cpSync(join(ROOT, "agents/astro"), workspace, { recursive: true });
-    config = withMemory(config, options.memory, workspace);
-  }
+  if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");
   writeFileSync(configPath, config, { mode: 0o600 });
 
@@ -97,7 +87,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     OPENCLAW_DISABLE_BONJOUR: "1",
     OPENCLAW_SKIP_CHANNELS: "1",
     OPENCLAW_NO_RESPAWN: "1",
-    ...(options.memory ? { ASTRO_DATABASE_URL: options.memory.databaseUrl } : {}),
+    ASTRO_DATABASE_URL: options.memory?.databaseUrl ?? "postgres://ninguem@127.0.0.1:1/nada",
   };
   const child: ChildProcess = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], {
     env,

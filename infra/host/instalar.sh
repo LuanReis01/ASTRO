@@ -16,6 +16,8 @@ erro() { echo "ERRO: $*" >&2; exit 1; }
 
 # shellcheck source=versoes.env
 . "$ORIGEM/versoes.env"
+# shellcheck source=memoria.sh
+. "$ORIGEM/memoria.sh"
 
 verificar_maquina() {
   passo "Verificar a máquina"
@@ -27,7 +29,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -38,7 +40,7 @@ instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
   apt-get update -q
   apt-get -qy -o Dpkg::Options::=--force-confold upgrade
-  apt-get -qy install --no-install-recommends acl age ca-certificates curl gpg jq logrotate nftables openssh-server unattended-upgrades xz-utils
+  apt-get -qy install --no-install-recommends acl age ca-certificates curl gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
   timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
 }
 
@@ -145,17 +147,18 @@ instalar_openclaw() {
 }
 
 instalar_astro() {
-  passo "ASTRO: serviço, plugin e configuração"
+  passo "ASTRO: serviço, plugins e configuração"
   rm -rf /opt/astro/host.novo
   cp -r "$ORIGEM" /opt/astro/host.novo
   rm -rf /opt/astro/host
   mv /opt/astro/host.novo /opt/astro/host
-  rm -rf /opt/astro/packages
-  install -d -m 755 /opt/astro/packages/openclaw-plugin
-  cp -r "$PACOTE"/packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} /opt/astro/packages/openclaw-plugin/
+  rm -rf /opt/astro/packages /opt/astro/agents
+  cp -r "$PACOTE/packages" "$PACOTE/agents" /opt/astro/
+  # A memória usa módulos nativos, instalados com o OpenClaw.
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-memory/node_modules
   install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
   chown -R root:root /opt/astro
-  chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages
+  chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages /opt/astro/agents
   install -m 755 "$ORIGEM/astro" /usr/local/bin/astro
 
   # A configuração é do root: o serviço lê-a, mas não a altera.
@@ -183,6 +186,30 @@ MOTD
   systemctl daemon-reload
 }
 
+instalar_memoria() {
+  passo "Memória: modelos de pesquisa (cerca de 900 MB na primeira vez)"
+  install -d -m 755 /opt/astro/modelos
+  setfacl -b -k /opt/astro/modelos
+  # Confirma a soma de cada ficheiro. Se a ligação falhar, continua no que faltava.
+  local tentativa
+  for tentativa in 1 2 3; do
+    ASTRO_MODEL_DIR=/opt/astro/modelos /opt/astro/node/bin/node /opt/astro/packages/openclaw-memory/dist/cli.js download-model && break
+    ((tentativa < 3)) || erro "Não foi possível descarregar os modelos da memória. Corre o instalador outra vez."
+    sleep 20
+  done
+  chmod -R u=rwX,go=rX /opt/astro/modelos
+
+  passo "Memória: base de dados"
+  local conf=/etc/postgresql/16/main/conf.d/astro.conf
+  if ! cmp -s "$ORIGEM/sistema/postgresql.conf" "$conf"; then
+    install -D -m 644 "$ORIGEM/sistema/postgresql.conf" "$conf"
+    systemctl restart postgresql@16-main
+  fi
+  systemctl enable --quiet --now postgresql
+  memoria_base astro
+  memoria_atualizar astro
+}
+
 arrancar() {
   passo "Arrancar"
   systemctl enable --quiet astro-firewall astro-gateway astro-backup.timer astro-monitor.timer
@@ -205,6 +232,7 @@ instalar_tailscale
 instalar_node
 instalar_openclaw
 instalar_astro
+instalar_memoria
 arrancar
 
 passo "Instalação concluída"

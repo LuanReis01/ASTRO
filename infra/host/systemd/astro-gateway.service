@@ -1,7 +1,7 @@
 [Unit]
 Description=ASTRO: Gateway OpenClaw com a política de autorização
-Wants=network-online.target
-After=network-online.target astro-firewall.service
+Wants=network-online.target postgresql.service
+After=network-online.target astro-firewall.service postgresql.service
 # Com o travão puxado, o serviço não arranca, nem depois de reiniciar a VM.
 ConditionPathExists=!/var/lib/astro/policy/brake
 # Nunca desistir: depois de várias falhas, os intervalos crescem até 2 minutos.

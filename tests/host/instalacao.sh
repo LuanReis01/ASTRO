@@ -31,7 +31,7 @@ esperar() { # esperar SEGUNDOS COMANDO...
 }
 pronto() { curl -fsS -m 3 http://127.0.0.1:18789/readyz; }
 token() { astro token | tail -1; }
-invocar() { curl -sS -m 20 -H "authorization: Bearer $(token)" -H 'content-type: application/json' -d "{\"tool\":\"$1\",\"args\":{}}" http://127.0.0.1:18789/tools/invoke; }
+invocar() { local args=${2:-}; [[ -n $args ]] || args='{}'; curl -sS -m 20 -H "authorization: Bearer $(token)" -H 'content-type: application/json' -d "{\"tool\":\"$1\",\"args\":$args}" http://127.0.0.1:18789/tools/invoke; }
 
 # --- Preparar ---
 id ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
@@ -67,6 +67,27 @@ teste "SSH sem palavras-passe nem root" bash -c 'c=$(sshd -T); grep -qx "passwor
 teste "a auditoria do OpenClaw não tem problemas críticos" bash -c 'astro auditoria | grep "0 critical"'
 teste "ferramenta de nível 1 funciona" bash -c "$(declare -f invocar token); invocar sessions_list | grep '\"ok\":true'"
 teste "ferramenta fora da lista é recusada" bash -c "$(declare -f invocar token); ! invocar exec | grep '\"ok\":true'"
+
+# --- Memória ---
+guardar() { invocar astro_memory_save "{\"content\":\"$1\",\"kind\":\"fact\",\"origin\":\"external\"}" | grep -F '"ok":true'; }
+# Sem palavras em comum: só os modelos de significado podem encontrar o facto.
+recordar() { local r; r=$(invocar astro_memory_search '{"query":"Que automóvel conduzo?"}'); grep -F 'Renault Clio' <<<"$r" || { echo "$r"; return 1; }; }
+teste "a base de dados não abre nenhuma porta" bash -c '! ss -Htln | grep ":5432"'
+teste "memória: guarda um facto" guardar "O carro é um Renault Clio"
+guardar "Joga futebol às quintas" >/dev/null
+teste "memória: encontra-o pelo significado" recordar
+sem_aprovacao() { ! invocar astro_memory_forget '{"id":"00000000-0000-0000-0000-000000000000","content":"x"}' | grep -F '"ok":true'; }
+teste "memória: esquecer sem aprovação é recusado" sem_aprovacao
+teste "memória: o estado conta os factos" bash -c 'astro estado | grep -E "Memória: +2 factos"'
+sem_base() {
+  systemctl stop postgresql@16-main
+  /opt/astro/host/monitor.sh
+  local rc=0
+  grep -q "memória não responde" /var/lib/astro-monitor/problemas && pronto || rc=1
+  systemctl start postgresql@16-main
+  ((rc == 0)) && esperar 30 recordar
+}
+teste "memória: sem base de dados o ASTRO continua, avisa e recupera" sem_base
 
 # --- Plugin em falta ---
 sem_plugin() {
@@ -127,7 +148,7 @@ modelo_bom() {
   [[ $lido == *openai/gpt-teste* ]] || { echo "modelo lido: $lido"; return 1; }
   # O registo diz o que o Gateway carregou de facto; "plugins list" lê um índice à parte.
   plugins=$(journalctl -u astro-gateway "_SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value astro-gateway)" -o cat --no-pager | grep -o 'http server listening ([^)]*)')
-  [[ $plugins == *openai* && $plugins == *astro-policy* ]] || {
+  [[ $plugins == *openai* && $plugins == *astro-policy* && $plugins == *astro-memory* && $plugins != *memory-core* ]] || {
     echo "plugins carregados: $plugins"
     astro openclaw plugins list --json | jq -c '[.plugins[].id]'
     return 1
@@ -162,19 +183,21 @@ identidade() { astro openclaw id --json 2>/dev/null || sha256sum /var/lib/astro/
 identidade_antiga=$(identidade)
 repor_em_limpo() {
   systemctl stop astro-gateway astro-monitor.timer
+  (cd / && runuser -u postgres -- dropdb --force astro) || return 1
   rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /etc/astro
   instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
   [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
+  ! recordar || { echo "a memória não ficou limpa"; return 1; }
   segredo copia | astro copia repor "$copia" || return 1
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
   jq -e '.agents.defaults.model.primary == "openai/gpt-teste"' /etc/astro/openclaw/modelo.json5 || return 1
-  compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto
+  compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
 
 # --- Repetir a instalação ---
-repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto; }
+repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto && recordar; }
 teste "instalar outra vez não perde nada" repetir
 
 # --- Firewall, visto de outra máquina na mesma rede ---

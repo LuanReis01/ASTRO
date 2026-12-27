@@ -1,6 +1,6 @@
 # Instalar o ASTRO na VM (tarefas 1.3 e 1.4)
 
-Para fazer depois de a VM existir. Demora cerca de 30 minutos, quase tudo à espera.
+Para fazer depois de a VM existir. Demora cerca de 40 minutos, quase tudo à espera.
 
 Cada bloco diz onde se escreve: **no PC**, no Windows Terminal (PowerShell), ou **na VM**, na mesma janela depois de entrares por SSH. SSH é a forma de escrever comandos noutra máquina.
 
@@ -30,7 +30,9 @@ tar xzf astro-instalador.tar.gz
 sudo ./astro/infra/host/instalar.sh
 ```
 
-No fim deve aparecer `Gateway: a funcionar, com o plugin de autorização confirmado`.
+Na primeira vez descarrega cerca de 900 MB para a memória do ASTRO. Se a ligação falhar a meio, corre o mesmo comando outra vez: continua de onde parou.
+
+No fim deve aparecer `Gateway: a funcionar, com o plugin de autorização confirmado` e `Memória: 0 factos guardados`.
 
 ## 2. Ligar a rede privada
 

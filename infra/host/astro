@@ -9,6 +9,9 @@ COPIAS=/var/backups/astro
 TRAVAO=$DADOS/policy/brake
 MANTER_COPIAS=14
 
+# shellcheck source=memoria.sh
+. "$HOST/memoria.sh"
+
 erro() { echo "ERRO: $*" >&2; exit 1; }
 ok() { echo "OK: $*"; }
 
@@ -50,7 +53,7 @@ versao_openclaw() { jq -r .version /opt/astro/runtime/node_modules/openclaw/pack
 # --- Estado -------------------------------------------------------------------
 
 cmd_estado() {
-  local ts mem ultima
+  local ts mem ultima factos
   echo "ASTRO $(cat /opt/astro/VERSAO 2>/dev/null || echo '?'), OpenClaw $(versao_openclaw)"
   if [[ -e $TRAVAO ]]; then echo "Gateway:       parado pelo travão de emergência"
   elif systemctl is-active --quiet astro-gateway; then echo "Gateway:       a funcionar, com o plugin de autorização confirmado"
@@ -69,8 +72,12 @@ cmd_estado() {
     echo "Modelo de IA:  $(jq -r '.agents.defaults.model.primary' "$CFG/openclaw/modelo.json5")"
   else echo "Modelo de IA:  por escolher (sudo astro modelo)"; fi
 
+  factos=$(memoria_factos || true)
+  if [[ -n $factos ]]; then echo "Memória:       $factos factos guardados"
+  else echo "Memória:       não responde"; fi
+
   mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int((t-a)*100/t)}' /proc/meminfo)
-  echo "Memória:       $mem% em uso"
+  echo "RAM:           $mem% em uso"
   if ((mem < 20)); then
     echo "               Abaixo de 20%, a Oracle pode recolher a VM se CPU e rede também estiverem baixas 7 dias."
   fi
@@ -240,6 +247,7 @@ copia_criar() (
   install -d -m 700 -o astro -g astro "$tmp/openclaw"
   oc backup create --verify --output "$tmp/openclaw/" >"$tmp/relatorio" 2>&1 || { cat "$tmp/relatorio" >&2; erro "O OpenClaw não conseguiu fazer a cópia."; }
   install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
+  memoria_guardar "$tmp/astro/memoria.dump" || erro "Não foi possível copiar a memória."
   find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
   for f in gateway.env modelo.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
@@ -270,15 +278,16 @@ copia_abrir() { # copia_abrir FICHEIRO PASTA
 
 copia_testar() (
   tmp=$(mktemp -d "$DADOS/tmp/teste.XXXXXX")
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "$tmp"; como_postgres dropdb --if-exists astro_teste 2>/dev/null' EXIT
   copia_abrir "${1:?Uso: sudo astro copia testar FICHEIRO}" "$tmp"
+  memoria_carregar "$tmp/astro/memoria.dump" astro_teste >"$tmp/relatorio" 2>&1 || { cat "$tmp/relatorio" >&2; erro "A memória da cópia está estragada."; }
   ok "A cópia abre e as bases de dados estão íntegras. Nada foi alterado."
 )
 
 copia_repor() (
   ficheiro=${1:?Uso: sudo astro copia repor FICHEIRO}
   tmp=$(mktemp -d "$DADOS/tmp/repor.XXXXXX")
-  trap 'rm -rf "$tmp"' EXIT
+  trap 'rm -rf "$tmp"; como_postgres dropdb --if-exists astro_reposta 2>/dev/null' EXIT
   copia_abrir "$ficheiro" "$tmp"
   na_copia=$(jq -r .openclaw "$tmp/astro/manifesto.json")
   [[ $na_copia == "$(versao_openclaw)" ]] || erro "A cópia é do OpenClaw $na_copia e aqui está o $(versao_openclaw). Instala primeiro essa versão."
@@ -286,12 +295,16 @@ copia_repor() (
   caminho=$(jq -r '.assets[] | select(.kind == "state") | .archivePath' "$raiz/manifest.json")
   estado=$tmp/aberto/copia/$caminho
   [[ -n $caminho && -d $estado ]] || erro "A cópia não tem o estado do OpenClaw."
+  memoria_carregar "$tmp/astro/memoria.dump" astro_reposta >"$tmp/relatorio" 2>&1 || { cat "$tmp/relatorio" >&2; erro "A memória da cópia está estragada. Nada foi alterado."; }
   if [[ -t 0 ]]; then confirmar repor "Os dados atuais do ASTRO vão ser trocados pelos da cópia. Os atuais ficam guardados à parte."; fi
 
   antes=$DADOS/antes-de-repor-$(date -u +%Y%m%dT%H%M%SZ)
   mkdir -m 700 "$antes"
   systemctl stop astro-gateway
   cp -a "$CFG" "$antes/etc"
+  memoria_guardar "$antes/memoria.dump" || { systemctl start astro-gateway || true; erro "Não foi possível guardar a memória atual. Nada foi alterado."; }
+  como_postgres dropdb --if-exists astro_anterior 2>/dev/null
+  memoria_trocar astro_reposta astro_anterior || { systemctl start astro-gateway || true; erro "Não foi possível trocar a memória. Nada foi alterado."; }
   mv "$DADOS/openclaw" "$antes/openclaw"
   mv "$estado" "$DADOS/openclaw"
   chown -R astro:astro "$DADOS/openclaw"
@@ -306,11 +319,14 @@ copia_repor() (
   done
 
   if [[ -e $TRAVAO ]]; then
+    como_postgres dropdb astro_anterior
     ok "Dados repostos. O travão está puxado, por isso o ASTRO continua parado."
   elif systemctl start astro-gateway; then
+    como_postgres dropdb astro_anterior
     ok "Dados repostos e ASTRO a funcionar. Os anteriores estão em $antes"
   else
     systemctl stop astro-gateway || true
+    memoria_trocar astro_anterior astro_reposta
     rm -rf "$DADOS/openclaw"
     mv "$antes/openclaw" "$DADOS/openclaw"
     rm -f "$CFG/modelo.env"

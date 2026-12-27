@@ -4,7 +4,7 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM e a memória própria. A memória já está ligada ao OpenClaw nos testes, mas ainda não na configuração-base nem no instalador. Ainda não há servidor, modelo de IA nem interface.
+Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM e a memória própria. O instalador inclui a memória, a sua base de dados e a identidade. Ainda não há servidor, modelo de IA nem interface.
 
 | Pasta | Conteúdo |
 | --- | --- |
