@@ -1,0 +1,170 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { answer, startFakeModel } from "../fake-model.ts";
+import { startGateway, type Gateway } from "../gateway.ts";
+import { hearing, IPHONE } from "./browser.ts";
+import { RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
+import { startServe } from "./serve.ts";
+
+const SHOTS = process.env["ASTRO_SHOTS"];
+const sound = (name: string) => readWav(readFileSync(join(import.meta.dirname, "som", `${name}.wav`)));
+const QUESTION = sound("astro-que-horas-sao");
+const OVER = sound("e-amanha-vai-chover");
+
+/** Um ficheiro de som com cada fala no seu segundo e um ruído de fundo muito baixo no resto. */
+function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, line: Float32Array]>): Buffer {
+  const out = Float32Array.from({ length: seconds * RATE }, () => (Math.random() - 0.5) * 0.002);
+  for (const [at, line] of lines) line.forEach((s, i) => { out[at * RATE + i]! += s; });
+  return wav(out);
+}
+
+describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
+  const browsers: Browser[] = [];
+  const errors: string[] = [];
+  let gw: Gateway;
+  let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let voice: Awaited<ReturnType<typeof startFakeVoice>>;
+  let serve: Awaited<ReturnType<typeof startServe>>;
+  let page: Page;
+
+  before(async () => {
+    [model, voice, serve] = await Promise.all([startFakeModel(), startFakeVoice(), startServe()]);
+    gw = await startGateway({
+      plugin: true, publicOrigin: serve.origin, voiceSocket: voice.socket,
+      memory: { databaseUrl: "postgres://ninguem@127.0.0.1:1/nada", modelBaseUrl: model.baseUrl },
+    });
+    serve.to(gw.port);
+  });
+  after(async () => {
+    await Promise.all(browsers.map((b) => b.close()));
+    await serve?.stop();
+    await gw?.stop();
+    await voice?.stop();
+    await model?.stop();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  async function pair(target: Page): Promise<void> {
+    await target.getByRole("button", { name: "Pedir código" }).click();
+    const code = (await target.locator(".command").innerText()).split(" ").at(-1)!;
+    await gw.cli("pair", code, "--yes");
+    await target.getByLabel("Mensagem", { exact: true }).waitFor();
+  }
+  const listen = (target: Page) => target.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
+  const mode = (target: Page, name: string, timeout = 30_000) => target.locator(`.ear.${name}`).waitFor({ timeout });
+  const shot = async (target: Page, name: string) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await target.screenshot({ path: join(SHOTS, `${name}.png`) });
+  };
+  const watchErrors = (target: Page, origin: string) => {
+    target.on("pageerror", (e) => errors.push(String(e)));
+    target.on("request", (r) => { if (new URL(r.url()).origin !== origin && !r.url().startsWith("blob:")) errors.push(r.url()); });
+  };
+
+  test("ouve a palavra, envia o pedido e diz a resposta, sem botões", async () => {
+    const file = join(dir, "pc.wav");
+    // A mesma fala volta aos 42 segundos, mas a transcrição combinada para essa vez não tem a palavra.
+    writeFileSync(file, scene(55, [10, QUESTION], [24, OVER], [42, QUESTION]));
+    voice.expect("Astro, que horas são?", "E amanhã, será que vai chover?", "Nosso outro carro.");
+    voice.speakFor(1);
+    answer("Que horas são?", { text: "Já são quase três da tarde. Ainda dá tempo de um café antes da reunião.", pauseMs: 30 });
+    answer("E amanhã, será que vai chover?", { text: "Amanhã não chove." });
+
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const context = await browser.newContext(screen.options);
+    page = await context.newPage();
+    watchErrors(page, serve.origin);
+    await page.goto(`${serve.origin}/astro/`);
+    await pair(page);
+    await listen(page);
+    await mode(page, "waiting", 10_000);
+    await shot(page, "pc-voz-espera");
+    // Os avisos já foram pedidos; a resposta demora, para se poder falar por cima.
+    while (voice.spoken.length < 4) await page.waitForTimeout(100);
+    voice.speakFor(20);
+
+    await mode(page, "hearing");
+    await shot(page, "pc-voz-ouvir");
+    await page.locator(".said", { hasText: "Que horas são?" }).waitFor();
+    assert.equal(await page.locator(".said").innerText(), "Que horas são?", "o nome não faz parte do pedido");
+    await mode(page, "speaking");
+    await shot(page, "pc-voz-falar");
+    assert.ok(voice.spoken.includes("Já são quase três da tarde."), voice.spoken.join(" | "));
+    const seconds = voice.heard[0]!.length / RATE;
+    assert.ok(seconds > 2 && seconds < 7, `gravou ${seconds} s`);
+  });
+
+  test("o modelo fica a saber que o pedido foi falado", () => {
+    assert.match(model.lastRequest(), /dita em voz alta e transcrita[\s\S]*Que horas são\?/);
+  });
+
+  test("cala-se quando se fala por cima, e responde ao que foi dito", async () => {
+    await mode(page, "hearing");
+    await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor();
+    await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor();
+    assert.equal(await page.locator(".said").count(), 2);
+  });
+
+  test("se a transcrição não tiver a palavra, o que se ouviu é deitado fora", async () => {
+    while (voice.heard.length < 3) await page.waitForTimeout(100);
+    await page.waitForTimeout(1500);
+    assert.equal(await page.locator(".said").count(), 2);
+    assert.equal(await page.locator(".ear.hearing").count(), 0);
+  });
+
+  test("ao recarregar volta a ouvir sozinho, e desligar larga o microfone", async () => {
+    await page.reload();
+    await page.locator(".ear.waiting, .ear.blocked").waitFor({ timeout: 15_000 });
+    await listen(page);
+    await page.locator(".ear").waitFor({ state: "detached" });
+    await page.reload();
+    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    assert.equal(await page.locator(".ear").count(), 0);
+  });
+
+  test(`a escuta também corre no ${IPHONE.name}`, async () => {
+    voice.expect("Astro, que horas são?");
+    voice.speakFor(1);
+    const browser = await IPHONE.launch();
+    browsers.push(browser);
+    const context = await browser.newContext(IPHONE.options);
+    const phone = await context.newPage();
+    const origin = `http://127.0.0.1:${gw.port}`;
+    watchErrors(phone, origin);
+    // Este motor de testes não tem microfone: o som entra por aqui, e o resto do caminho é o real.
+    await phone.addInitScript((audio) => {
+      const open = async () => {
+        const context = new AudioContext();
+        const source = context.createBufferSource();
+        source.buffer = await context.decodeAudioData(Uint8Array.from(atob(audio), (c) => c.charCodeAt(0)).buffer);
+        const out = context.createMediaStreamDestination();
+        source.connect(out);
+        source.start();
+        return out.stream;
+      };
+      if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {} });
+      navigator.mediaDevices.getUserMedia = open;
+    }, scene(20, [9, QUESTION]).toString("base64"));
+    await phone.goto(`${origin}/astro/`);
+    await pair(phone);
+    await phone.getByRole("button", { name: "Nova conversa" }).last().click();
+    await listen(phone);
+    await mode(phone, "waiting", 15_000);
+    await shot(phone, "iphone-voz-espera");
+    await mode(phone, "hearing");
+    await shot(phone, "iphone-voz-ouvir");
+    await phone.locator(".reply:not(.live)", { hasText: "Já são quase três da tarde." }).waitFor();
+  });
+
+  test("a página não fez pedidos para fora nem teve erros", () => {
+    assert.deepEqual(errors, []);
+  });
+});

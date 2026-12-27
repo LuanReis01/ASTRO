@@ -13,9 +13,9 @@ const phone = devices["iPhone 15"]!;
 
 /** `ASTRO_CHROMIUM` indica um Chrome já instalado. */
 const executablePath = process.env["ASTRO_CHROMIUM"];
-const openChromium = () => chromium.launch({
+const openChromium = (...more: string[]) => chromium.launch({
   ...(executablePath ? { executablePath } : { channel: "chrome" }),
-  args: ["--no-proxy-server", `--host-resolver-rules=MAP ${NAME} 127.0.0.1`],
+  args: ["--no-proxy-server", `--host-resolver-rules=MAP ${NAME} 127.0.0.1`, ...more],
 });
 
 export const PC: Screen = {
@@ -26,4 +26,10 @@ export const PC: Screen = {
 /** O motor do Safari só corre com `ASTRO_WEBKIT=1`. Sem ele, só se confirma o ecrã. */
 export const IPHONE: Screen = process.env["ASTRO_WEBKIT"] === "1"
   ? { name: "iPhone, WebKit", narrow: true, launch: () => webkit.launch(), options: { ...phone, ...LANGUAGE } }
-  : { name: "ecrã de iPhone, Chrome", narrow: true, launch: openChromium, options: { ...phone, ...LANGUAGE } };
+  : { name: "ecrã de iPhone, Chrome", narrow: true, launch: () => openChromium(), options: { ...phone, ...LANGUAGE } };
+
+/** O PC com um ficheiro de som no lugar do microfone. */
+export const hearing = (file: string): Screen => ({
+  ...PC, name: "PC, Chrome com microfone",
+  launch: () => openChromium("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${file}%noloop`),
+});
