@@ -181,13 +181,42 @@ export class Memory {
   }
 
   /** Procura por texto e, se houver modelo, também por significado. Só devolve factos ativos. */
-  async search(query: string, options: { limit?: number | undefined } = {}): Promise<SearchReply> {
+  async search(
+    query: string,
+    options: { limit?: number | undefined; includeExternal?: boolean | undefined } = {},
+  ): Promise<SearchReply> {
     const limit = options.limit ?? 5;
+    const external = options.includeExternal ?? true;
     const vector = await this.#embed([query], "query");
     const { rows } = vector
-      ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, limit, this.#embedder!.id, JSON.stringify(vector[0])])
-      : await this.#pool.query<Row>(TEXT_SEARCH, [query, limit]);
+      ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, limit, external, this.#embedder!.id, JSON.stringify(vector[0])])
+      : await this.#pool.query<Row>(TEXT_SEARCH, [query, limit, external]);
     return { mode: vector ? "hybrid" : "text", results: rows.map((row) => ({ fact: toFact(row) })) };
+  }
+
+  /** As preferências contam em qualquer conversa, mesmo quando a pergunta não tem nada a ver com elas. */
+  async preferences(limit = 30): Promise<Fact[]> {
+    const { rows } = await this.#pool.query<Row>(
+      "select * from memory.facts where kind = 'preference' and superseded_at is null order by created_at desc limit $1",
+      [limit]);
+    return rows.map(toFact);
+  }
+
+  /** Regista que a conversa leu conteúdo externo. */
+  async markExposed(sessionId: string): Promise<void> {
+    await this.#pool.query(
+      "insert into memory.exposed_sessions (session_id) values ($1) on conflict do nothing", [sessionId]);
+  }
+
+  async isExposed(sessionId: string): Promise<boolean> {
+    const { rowCount } = await this.#pool.query(
+      "select 1 from memory.exposed_sessions where session_id = $1", [sessionId]);
+    return rowCount !== 0;
+  }
+
+  /** Para quando a conversa recomeça sem o contexto anterior. */
+  async clearExposed(sessionId: string): Promise<void> {
+    await this.#pool.query("delete from memory.exposed_sessions where session_id = $1", [sessionId]);
   }
 
   /** Calcula os vetores em falta, por exemplo depois de mudar de modelo. Devolve quantos calculou. */
