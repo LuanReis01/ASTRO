@@ -28,6 +28,15 @@ export interface Heard {
   readonly wake: number;
   /** De 0 a 1: há alguém a falar. */
   readonly voice: number;
+  /** As características deste passo, para aprender uma voz. */
+  readonly features: Float32Array;
+}
+
+/** O modelo de uma voz: um peso por característica, da mais antiga para a mais recente, e no fim um valor fixo. De 0 a 1. */
+export function match(weights: Float32Array, window: Float32Array): number {
+  let sum = weights[window.length]!;
+  for (let i = 0; i < window.length; i++) sum += weights[i]! * window[i]!;
+  return Math.max(0, Math.min(1, sum));
 }
 
 /** Junta ao fim e deita fora o que passar do tamanho. */
@@ -37,6 +46,8 @@ function slide(buffer: Float32Array, added: Float32Array): void {
 }
 
 export class Detector {
+  /** O que se aprendeu da voz do dono, se ele a treinou. */
+  personal: Float32Array | undefined;
   readonly #models: Models;
   readonly #audio = new Float32Array(OVERLAP + STEP);
   readonly #mels = new Float32Array(MEL_WINDOW * MELS).fill(1);
@@ -58,8 +69,9 @@ export class Detector {
     // Enquanto as janelas não se encherem de som real, o resultado não quer dizer nada.
     this.#seen += 1;
     const ready = this.#seen >= MEL_WINDOW / MEL_STEP + this.#models.wakeWindow;
-    const wake = await this.#models.wake(this.#features);
-    return { wake: ready ? wake : 0, voice: await this.#voice(step) };
+    const own = this.personal ? match(this.personal, this.#features) : 0;
+    const wake = Math.max(await this.#models.wake(this.#features), own);
+    return { wake: ready ? wake : 0, voice: await this.#voice(step), features: this.#features.slice(-FEATURES) };
   }
 
   async #voice(step: Float32Array): Promise<number> {

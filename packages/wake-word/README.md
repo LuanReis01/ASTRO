@@ -25,4 +25,5 @@ Correm numa pasta à parte, com cerca de 15 GB livres, Python 3.12 e `jax optax 
 6. `train2.py 8`, guardar o resultado como `feat/real12_a.npz`, `train2.py 6` e `train3.py`: exemplos com eco, ruído e volumes diferentes.
 7. `fit.py 11 a.pkl` e `fit.py 12 b.pkl`: treinam dois modelos, cerca de 6 minutos cada.
 8. `ens.py a.pkl b.pkl`: mede. `export.py astro.onnx a.pkl b.pkl`: junta os dois num ficheiro.
-9. `e2e.py`, `align.ts` e `answers.ts`: medem o caminho inteiro, com a transcrição.
+9. `pessoal.py personal.bin`: cria o ficheiro com que a página aprende a voz do dono ([decisão 19](../../docs/adr/0019-treinar-a-voz.md)).
+10. `e2e.py`, `align.ts` e `answers.ts`: medem o caminho inteiro, com a transcrição.

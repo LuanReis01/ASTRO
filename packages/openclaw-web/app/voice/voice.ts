@@ -1,6 +1,7 @@
 import type { Reply, Store } from "../store.ts";
-import type { EarMessage } from "./ear.worker.ts";
+import { openMicrophone, reason, type Microphone } from "./microphone.ts";
 import { Mouth, type Sound } from "./mouth.ts";
+import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type TurnEvent } from "./turn.ts";
 import { afterName, isEcho, isHush, Sentences } from "./words.ts";
@@ -32,23 +33,19 @@ const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
 const SETTING = "astro.voz";
 
-const REASONS: Readonly<Record<string, string>> = {
-  NotAllowedError: "O navegador não deixou usar o microfone. Autorize o microfone para esta página e tente de novo.",
-  NotFoundError: "Não encontrei nenhum microfone neste dispositivo.",
-  NotReadableError: "O microfone está sendo usado por outro programa.",
-};
-
 /** Conversa falada: ouve a palavra, envia o pedido, diz a resposta e cala-se quando a pessoa fala. */
 export class Voice {
   readonly #store: Store;
   readonly #watchers = new Set<() => void>();
+  readonly #windows = new BroadcastChannel("astro-voz");
   #state: VoiceState = { mode: "off", problem: undefined };
   #session: AbortController | undefined;
   #context: AudioContext | undefined;
   #mouth: Mouth | undefined;
   #analyser: AnalyserNode | undefined;
   #turn = new Turn(MAYBE, SURE);
-  #cancelsEcho = false;
+  #microphone: Microphone | undefined;
+  #personal: Personal | undefined;
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
   #asked: { readonly id: string; readonly sentences: Sentences } | undefined;
@@ -67,8 +64,13 @@ export class Voice {
 
   constructor(store: Store) {
     this.#store = store;
+    this.#windows.onmessage = ({ data }) => {
+      if (data === "pausa") return this.#suspend();
+      void this.#store.readPersonal();
+      this.restore();
+    };
     store.follow((reply) => this.#reply(reply));
-    store.watch(() => this.#moved());
+    store.watch(() => { this.#moved(); this.#learn(); });
   }
 
   readonly get = (): VoiceState => this.#state;
@@ -102,6 +104,21 @@ export class Voice {
 
   stop(): void {
     localStorage.removeItem(SETTING);
+    this.#suspend();
+  }
+
+  /** Enquanto se treina a voz, nenhuma janela deste navegador responde ao que se diz. */
+  pause(): void {
+    this.#windows.postMessage("pausa");
+    this.#suspend();
+  }
+
+  resume(): void {
+    this.#windows.postMessage("retoma");
+    this.restore();
+  }
+
+  #suspend(): void {
     this.#close();
     this.#set({ mode: "off", problem: undefined });
   }
@@ -119,8 +136,7 @@ export class Voice {
       if (signal.aborted) return;
       console.error(error);
       this.#close();
-      const name = error instanceof DOMException ? error.name : "";
-      this.#set({ mode: "off", problem: REASONS[name] ?? "Não consegui ligar a voz neste navegador." });
+      this.#set({ mode: "off", problem: reason(error) ?? "Não consegui ligar a voz neste navegador." });
     }
   }
 
@@ -146,6 +162,8 @@ export class Voice {
     this.#ready.clear();
     this.#analyser = undefined;
     this.#context = undefined;
+    this.#microphone = undefined;
+    this.#personal = undefined;
   }
 
   /** Duas janelas a ouvir responderiam as duas. Fica a primeira, e a outra espera pela vez. */
@@ -166,51 +184,20 @@ export class Voice {
   }
 
   async #open(signal: AbortSignal): Promise<void> {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    const microphone = await openMicrophone(signal, {
+      hear: (step) => this.#hear(step),
+      fail: (why) => this.#fail(why),
+      lost: () => void this.start(),
     });
-    const track = stream.getAudioTracks()[0]!;
-    signal.addEventListener("abort", () => track.stop(), { once: true });
-    if (signal.aborted) return track.stop();
-    this.#cancelsEcho = Boolean(track.getSettings().echoCancellation);
-
-    const context = (this.#context = new AudioContext());
-    signal.addEventListener("abort", () => void context.close(), { once: true });
+    if (!microphone) return;
+    const { context } = (this.#microphone = microphone);
+    this.#context = context;
+    this.#learn();
     const analyser = (this.#analyser = context.createAnalyser());
     analyser.fftSize = 1024;
     analyser.connect(context.destination);
     this.#mouth = new Mouth(context, analyser, (text, stop) => this.#store.speak(text, stop), () => this.#settle());
-
-    const ear = new Worker(new URL("ear.js", location.href), { type: "module" });
-    signal.addEventListener("abort", () => ear.terminate(), { once: true });
-    await context.audioWorklet.addModule(new URL("microphone.js", location.href));
-    await new Promise<void>((ok, fail) => {
-      ear.onmessage = ({ data }: MessageEvent<EarMessage>) => (data.kind === "ready" ? ok() : fail(new Error(data.kind)));
-      ear.onerror = (event) => fail(new Error(event.message));
-    });
-    if (signal.aborted) return;
-    ear.onmessage = ({ data }: MessageEvent<EarMessage>) => {
-      if (signal.aborted) return;
-      if (data.kind === "heard") return this.#hear(data);
-      if (data.kind === "failed") this.#fail(data.reason);
-    };
-    ear.onerror = (event) => this.#fail(event.message);
-
-    const microphone = new AudioWorkletNode(context, "microfone", { numberOfOutputs: 1 });
-    microphone.port.onmessage = ({ data }: MessageEvent<Float32Array>) => ear.postMessage(data, [data.buffer]);
-    // Sem ligação à saída, alguns navegadores não o deixam correr. Só envia silêncio.
-    context.createMediaStreamSource(stream).connect(microphone).connect(context.destination);
-
-    // O sistema tira o microfone numa chamada, ou quando se desliga o auricular.
-    track.addEventListener("ended", () => { if (!signal.aborted) void this.start(); }, { once: true });
-    const wake = () => { if (context.state !== "running") void context.resume(); };
-    const options = { signal };
-    addEventListener("pointerdown", wake, options);
-    addEventListener("keydown", wake, options);
-    document.addEventListener("visibilitychange", () => { wake(); void this.#keepScreen(signal); }, options);
-    context.addEventListener("statechange", () => this.#settle(), options);
-    void context.resume();
-    void this.#keepScreen(signal);
+    context.addEventListener("statechange", () => this.#settle(), { signal });
     if (this.#called) {
       this.#called = false;
       this.#chime();
@@ -220,12 +207,12 @@ export class Voice {
     void this.#prepare(signal);
   }
 
-  /** No telemóvel, o ecrã apagado corta o microfone. Enquanto a página está à vista, fica aceso. */
-  async #keepScreen(signal: AbortSignal): Promise<void> {
-    if (!matchMedia("(hover: none)").matches || document.visibilityState !== "visible") return;
-    const lock = await navigator.wakeLock?.request("screen").catch(() => undefined);
-    if (signal.aborted) void lock?.release();
-    else signal.addEventListener("abort", () => void lock?.release(), { once: true });
+  /** O que se aprendeu da voz do dono chega depois da ligação, e muda se ele a treinar noutro aparelho. */
+  #learn(): void {
+    const { personal } = this.#store.get();
+    if (!this.#microphone || personal === this.#personal) return;
+    this.#personal = personal;
+    this.#microphone.learn(personal?.weights);
   }
 
   #fail(reason: string): void {
@@ -264,9 +251,9 @@ export class Voice {
     this.#mouth?.say(announcement);
   }
 
-  #hear({ step, heard }: Extract<EarMessage, { kind: "heard" }>): void {
-    this.#listeningTo = loudness(step);
-    const event = this.#turn.hear(step, heard, this.#cancelsEcho && this.#mouth?.audible === true);
+  #hear({ audio, heard }: Step): void {
+    this.#listeningTo = loudness(audio);
+    const event = this.#turn.hear(audio, heard, this.#microphone?.cancelsEcho === true && this.#mouth?.audible === true);
     if (event) this.#take(event);
   }
 
@@ -279,6 +266,7 @@ export class Voice {
       this.#early = { id, text };
       return;
     }
+    if (event.kind === "named") return void this.#confirm(event.audio);
     if (event.kind === "resumed") return void (this.#early = undefined);
     if (event.kind === "said") return void this.#understand(event);
     if (event.sure) {
@@ -287,6 +275,13 @@ export class Voice {
       if (event.named) this.#chime();
     }
     this.#settle();
+  }
+
+  /** Disse só o nome, e o detetor ficou na dúvida: a transcrição confirma-o, para responder com o sinal sonoro. */
+  async #confirm(audio: Float32Array): Promise<void> {
+    const heard = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => "");
+    const event = afterName(heard, this.#personal?.names) === "" ? this.#turn.confirm(audio) : undefined;
+    if (event) this.#take(event);
   }
 
   async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
@@ -307,7 +302,7 @@ export class Voice {
     if (request !== this.#request) return;
     this.#transcribing = false;
 
-    const wanted = named ? afterName(heard) : isEcho(heard, this.#mouth?.saying ?? "") ? undefined : heard;
+    const wanted = named ? afterName(heard, this.#personal?.names) : isEcho(heard, this.#mouth?.saying ?? "") ? undefined : heard;
     if (!wanted) {
       // Não era para o ASTRO: continua o que estava a dizer.
       this.#mouth?.resume();

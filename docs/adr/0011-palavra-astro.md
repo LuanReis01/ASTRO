@@ -11,7 +11,7 @@ O utilizador quer falar com o ASTRO sem carregar em botões: diz "ASTRO", como �
 - **A palavra é reconhecida no próprio aparelho**, dentro da página. Enquanto não a ouve, o som não sai dali nem é guardado.
 - **Modelo próprio, treinado para "ASTRO"**, sobre as características de fala do openWakeWord (Apache 2.0). Os modelos já prontos do openWakeWord não têm esta palavra. Os do sherpa-onnx, em inglês e em espanhol, falharam demasiado em testes. O Porcupine exige conta e tem limites de uso.
 - **Duas confirmações.** O modelo do aparelho é pequeno e engana-se. Quando acha que ouviu a palavra, grava até haver silêncio e envia à VM, onde o Parakeet transcreve. Se a frase não começar por "ASTRO", ou por algo que o Parakeet confunda com isso, é deitada fora sem ninguém dar por nada.
-- **Sinal sonoro só com quase certeza** (0,6). Entre 0,2 e 0,6 grava calado, para não tocar à toa.
+- **Sinal sonoro só com quase certeza** (0,6). Entre 0,2 e 0,6 grava calado, para não tocar à toa. Se a pessoa só disse o nome, a transcrição confirma-o e o sinal toca então.
 - **Falar por cima cala o ASTRO**, sem precisar do nome. Depende de o navegador retirar o som do altifalante do que o microfone ouve; se não o fizer, só o nome o interrompe.
 - **A resposta é dita frase a frase**, à medida que chega. O som de cada frase toca enquanto ainda está a ser criado. Se demorar mais de 2,5 segundos, diz "Um instante.".
 - **A transcrição começa ao fim de 0,3 segundos de silêncio,** enquanto se espera pelos 0,8 que dão o pedido por acabado. Se a pessoa continuar a falar, deita-se fora.
@@ -36,7 +36,7 @@ Enganos, em fala contínua sem a palavra: cerca de 24 ativações por hora em 12
 
 ## Limitações
 
-- **Falta validar com a voz do utilizador**, o seu microfone, a sua sala e a VM real. Se falhar muito, o passo seguinte é juntar gravações dessa voz ao treino.
+- **Falta validar com a voz do utilizador**, o seu microfone, a sua sala e a VM real. Se falhar, há um treino da voz na página ([decisão 19](0019-treinar-a-voz.md)).
 - **Só ouve com a página aberta.** No PC pode estar minimizada. No iPhone tem de estar à vista e o ecrã aceso; bloqueado, não funciona, nem com os Atalhos Vocais.
 - **O PC e o telemóvel à escuta na mesma sala respondem os dois.**
 - **Cada engano envia à VM alguns segundos do que se disse.** São transcritos e deitados fora, sem ficarem em lado nenhum.

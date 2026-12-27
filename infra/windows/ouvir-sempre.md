@@ -41,6 +41,7 @@ powershell -ExecutionPolicy Bypass -File "$HOME\ASTRO\infra\windows\ouvir-sempre
 | O que acontece | O que fazer |
 | --- | --- |
 | "O navegador não deixou usar o microfone" | Clica no cadeado ao lado do endereço, ou no menu **...** da janela, e permite o microfone. Vê também **Definições do Windows > Privacidade > Microfone** |
+| Dizes "ASTRO" e muitas vezes ele não ouve | Na página, abre **Treinar a minha voz** e lê as 16 frases |
 | "Toque na página para eu começar a ouvir" | Clica uma vez em qualquer sítio da janela |
 | "Outra janela já está ouvindo" | O ASTRO já está aberto noutra janela do mesmo navegador. Fecha uma delas |
 | Responde o PC e o telemóvel ao mesmo tempo | Desliga o microfone da página num dos dois |
