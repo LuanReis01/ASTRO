@@ -44,7 +44,7 @@ export function createGuard(exposure: Exposure) {
         && (toolName === "astro_memory_save" || toolName === "astro_memory_correct");
       if (!inHisName && toolName !== "astro_memory_forget") return undefined;
       if (call.senderIsOwner !== true || toolCallId === undefined) {
-        return block("só um pedido do próprio utilizador pode fazer isto.");
+        return block("só um pedido do próprio usuário pode fazer isto.");
       }
       // A confirmação de esquecer é pedida pela política, que a classifica no nível 2.
       if (!inHisName) return undefined;
@@ -55,7 +55,7 @@ export function createGuard(exposure: Exposure) {
       }
       return {
         requireApproval: {
-          title: "ASTRO: guardar isto como dito por ti?",
+          title: "ASTRO: guardar isto como dito por você?",
           description: describe(params),
           severity: "warning",
           allowedDecisions: ["allow-once", "deny"],
