@@ -1,0 +1,70 @@
+import { describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+
+/** Conversas que já leram conteúdo externo. */
+export interface Exposure {
+  markExposed(sessionId: string): Promise<void>;
+  isExposed(sessionId: string): Promise<boolean>;
+  clearExposed(sessionId: string): Promise<void>;
+}
+
+export interface GuardCall {
+  readonly toolName: string;
+  readonly params: Readonly<Record<string, unknown>>;
+  readonly toolCallId?: string | undefined;
+  readonly runId?: string | undefined;
+  readonly sessionId?: string | undefined;
+  readonly senderIsOwner?: boolean | undefined;
+}
+
+export interface GuardResult {
+  block?: boolean;
+  blockReason?: string;
+  requireApproval?: ApprovalRequest;
+}
+
+/** Só devolvem estado do próprio ASTRO. Qualquer outra ferramenta conta como conteúdo externo. */
+const CLEAN_TOOLS: ReadonlySet<string> = new Set([
+  "astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget",
+  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
+]);
+
+const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
+
+export function createGuard(exposure: Exposure) {
+  return {
+    /** Corre antes de cada ferramenta. Uma exceção aqui bloqueia a chamada. */
+    async before(call: GuardCall): Promise<GuardResult | undefined> {
+      const { toolName, params, sessionId, runId, toolCallId } = call;
+      if (!CLEAN_TOOLS.has(toolName)) {
+        if (sessionId !== undefined) await exposure.markExposed(sessionId);
+        return undefined;
+      }
+
+      const inHisName = params["origin"] === "user"
+        && (toolName === "astro_memory_save" || toolName === "astro_memory_correct");
+      if (!inHisName && toolName !== "astro_memory_forget") return undefined;
+      if (call.senderIsOwner !== true || toolCallId === undefined) {
+        return block("só um pedido do próprio utilizador pode fazer isto.");
+      }
+      // A confirmação de esquecer é pedida pela política, que a classifica no nível 2.
+      if (!inHisName) return undefined;
+
+      if (sessionId !== undefined && !(await exposure.isExposed(sessionId))) {
+        recordApproval(runId, toolCallId);
+        return undefined;
+      }
+      return {
+        requireApproval: {
+          title: "ASTRO: guardar isto como dito por ti?",
+          description: describe(params),
+          severity: "warning",
+          allowedDecisions: ["allow-once", "deny"],
+          timeoutMs: 600_000,
+          onResolution: (decision) => {
+            if (decision === "allow-once") recordApproval(runId, toolCallId);
+          },
+        },
+      };
+    },
+  };
+}

@@ -4,6 +4,7 @@ import { migrate } from "../../src/index.ts";
 
 export interface TestDatabase {
   readonly pool: pg.Pool;
+  readonly url: string;
   drop(): Promise<void>;
 }
 
@@ -22,6 +23,7 @@ export async function createTestDatabase(options: { migrated?: boolean } = {}): 
   if (options.migrated ?? true) await migrate(pool);
   return {
     pool,
+    url: target.href,
     async drop() {
       await pool.end();
       // O pool dá-se por fechado antes de o servidor largar as ligações.

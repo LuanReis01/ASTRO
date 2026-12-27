@@ -4,13 +4,15 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem, testados com o OpenClaw 2026.11.35, a base de autorização e o instalador da VM. A memória própria está testada com PostgreSQL, mas ainda sem ligação ao OpenClaw nem ao instalador. Ainda não há servidor, modelo de IA nem interface.
+Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM e a memória própria. A memória já está ligada ao OpenClaw nos testes, mas ainda não na configuração-base nem no instalador. Ainda não há servidor, modelo de IA nem interface.
 
 | Pasta | Conteúdo |
 | --- | --- |
 | `packages/policy` | Níveis de autorização, travão de emergência e registo |
 | `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
-| `packages/openclaw-plugin` | Liga a política ao OpenClaw; é o único código que o conhece |
+| `packages/openclaw-plugin` | Liga a política ao OpenClaw |
+| `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)) |
+| `agents/astro` | Identidade: quem o ASTRO é, como fala e como trabalha |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
 | `infra/host` | Instalador da VM, serviço, cópias de segurança e monitorização |
@@ -32,7 +34,7 @@ pnpm test:host          # instala tudo num contentor Ubuntu; precisa de Docker
 scripts/empacotar.sh    # cria dist/astro-instalador.tar.gz, para copiar para a VM
 ```
 
-Os testes da memória precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
+Os testes da memória, incluindo `pnpm test:integration:memory`, precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
 
 ## Níveis de autorização
 
