@@ -117,7 +117,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     // Numa máquina lenta, o "um instante" pode vir antes.
     await until("dizer a resposta", () => voice.spoken.includes("Já são quase três da tarde."));
     const seconds = voice.heard[0]!.length / RATE;
-    assert.ok(seconds > 2 && seconds < 7, `gravou ${seconds} s`);
+    assert.ok(seconds > 1.4 && seconds < 7, `gravou ${seconds} s`);
   });
 
   test("o modelo fica a saber que o pedido foi falado", () => {

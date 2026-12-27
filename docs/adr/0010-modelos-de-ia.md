@@ -16,6 +16,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **O Claude Code não tem ferramentas próprias.** Só vê as do Gateway, que passam pela política, pela memória e pelas autorizações. Os testes pedem-lhe a consola, ficheiros e a Internet e confirmam que nada acontece.
 - **A conversa passa de um modelo para o outro.** O OpenClaw não entrega ao Claude o que se disse antes com outro fornecedor, por isso o plugin junta as últimas mensagens.
 - **Poupar o limite gratuito.** O Qwen pensa pouco e escreve até 4096 tokens por resposta, os pedidos vão para a mesma máquina da Cloudflare, onde a parte repetida sai mais barata, e os títulos das conversas deixam de ser escritos por um modelo.
+- **Responder depressa.** O Qwen continua a pensar um pouco: sem isso, na VM, respondeu cerca de 1 a 3 segundos mais cedo, mas errou uma conta de dias ("daqui a dez dias"). O que se tirou foram ferramentas que não fazem falta, porque o modelo lê a descrição de todas em cada pedido, e a de estado da sessão levava-o a uma segunda volta só para dizer as horas.
 
 ## Limitações
 

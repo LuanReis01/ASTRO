@@ -44,6 +44,8 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.equal(reasoning_effort, "low");
     assert.equal(max_completion_tokens ?? max_tokens, 4096);
     assert.equal(headers["x-session-affinity"], "astro");
+    // As horas vão na mensagem. Com esta ferramenta, o modelo fazia uma segunda volta para as dizer.
+    assert.ok(!free.lastTools().includes("session_status"), free.lastTools().join(", "));
   });
 
   test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {

@@ -1,6 +1,6 @@
 import type { Reply, Store } from "../store.ts";
 import type { EarMessage } from "./ear.worker.ts";
-import { Mouth } from "./mouth.ts";
+import { Mouth, type Sound } from "./mouth.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type TurnEvent } from "./turn.ts";
 import { afterName, isEcho, isHush, Sentences } from "./words.ts";
@@ -27,7 +27,7 @@ export interface VoiceState {
 export const MAYBE = 0.2;
 export const SURE = 0.6;
 /** Sem resposta ao fim deste tempo, avisa que está a tratar do pedido. */
-const PATIENCE_MS = 4000;
+const PATIENCE_MS = 2500;
 const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
 const SETTING = "astro.voz";
@@ -61,7 +61,9 @@ export class Voice {
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
   #patience: ReturnType<typeof setTimeout> | undefined;
-  readonly #ready = new Map<string, AudioBuffer>();
+  readonly #ready = new Map<string, Sound>();
+  /** A transcrição adiantada, feita enquanto se confirma que a pessoa acabou de falar. */
+  #early: { readonly id: string; readonly text: Promise<string> } | undefined;
 
   constructor(store: Store) {
     this.#store = store;
@@ -138,6 +140,7 @@ export class Voice {
     this.#turn = new Turn(MAYBE, SURE);
     this.#listeningTo = 0;
     this.#transcribing = false;
+    this.#early = undefined;
     this.#request += 1;
     this.#announcements = [];
     this.#ready.clear();
@@ -176,7 +179,7 @@ export class Voice {
     const analyser = (this.#analyser = context.createAnalyser());
     analyser.fftSize = 1024;
     analyser.connect(context.destination);
-    this.#mouth = new Mouth(context, analyser, (text) => this.#store.speak(text), () => this.#settle());
+    this.#mouth = new Mouth(context, analyser, (text, stop) => this.#store.speak(text, stop), () => this.#settle());
 
     const ear = new Worker(new URL("ear.js", location.href), { type: "module" });
     signal.addEventListener("abort", () => ear.terminate(), { once: true });
@@ -236,8 +239,8 @@ export class Voice {
     for (const text of [...WAIT, NEEDS_APPROVAL]) {
       if (signal.aborted || this.#ready.has(text)) continue;
       // Sem ligação, fica para o pedido seguinte.
-      const sound = await this.#mouth?.prepare(text).catch(() => undefined);
-      if (!sound || signal.aborted) return;
+      const sound = this.#mouth?.prepare(text);
+      if (!await sound?.whole || !sound || signal.aborted) return;
       this.#ready.set(text, sound);
     }
   }
@@ -268,6 +271,15 @@ export class Voice {
   }
 
   #take(event: TurnEvent): void {
+    if (event.kind === "lull") {
+      const id = crypto.randomUUID();
+      const text = this.#store.hear(toWavBase64(event.audio), id);
+      // Se falhar, tenta-se outra vez com a gravação completa.
+      text.catch(() => undefined);
+      this.#early = { id, text };
+      return;
+    }
+    if (event.kind === "resumed") return void (this.#early = undefined);
     if (event.kind === "said") return void this.#understand(event);
     if (event.sure) {
       this.#mouth?.pause();
@@ -279,12 +291,15 @@ export class Voice {
 
   async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
     const request = ++this.#request;
-    const id = crypto.randomUUID();
+    const early = this.#early;
+    this.#early = undefined;
+    const id = early?.id ?? crypto.randomUUID();
     this.#transcribing = true;
     this.#settle();
     let heard = "";
     try {
-      heard = await this.#store.hear(toWavBase64(audio), id);
+      const again = () => this.#store.hear(toWavBase64(audio), id);
+      heard = await (early ? early.text.catch(again) : again());
     } catch (error) {
       console.error(error);
       if (request === this.#request) this.#set({ problem: "Não consegui entender o áudio: o serviço de voz não respondeu." });

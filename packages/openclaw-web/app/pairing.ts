@@ -55,3 +55,9 @@ export async function pairBrowser(
   }
   return failed("unavailable");
 }
+
+/** O servidor só atende aqui os aparelhos da conta Tailscale do dono. Sem `code`, só diz se é o caso. */
+export async function enter(code?: string): Promise<boolean> {
+  const response = await fetch("entrar", { method: "POST", body: JSON.stringify({ code }), signal: AbortSignal.timeout(25_000) }).catch(() => undefined);
+  return response?.ok === true;
+}

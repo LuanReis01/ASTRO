@@ -1,9 +1,8 @@
 import { mergeChatStreamMessage, type EventFrame } from "@openclaw/gateway-client/browser";
 import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
-import { pairBrowser, type PairingFailure } from "./pairing.ts";
+import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
-import { fromBase64 } from "./voice/sound.ts";
 import { FAILURE, FAILURES } from "./words.ts";
 
 export type Link =
@@ -149,7 +148,7 @@ export class Store {
         const { kind } = this.#state.link;
         if (kind === "online" || kind === "starting") this.#set({ link: { kind: "offline" } });
       },
-      unpaired: () => { void saveToken(undefined); this.#set({ link: { kind: "unpaired" } }); },
+      unpaired: () => void saveToken(undefined).then(() => this.#enter()),
       refused: (reason) => this.#set({ link: { kind: "refused", reason } }),
       event: (frame) => this.#event(frame),
       gap: () => { this.#readSoon(); this.#listSoon(); },
@@ -184,7 +183,7 @@ export class Store {
     addEventListener("online", wake);
     try {
       if ((await loadDevice()).token) this.#connection.start();
-      else this.#set({ link: { kind: "unpaired" } });
+      else await this.#enter();
     } catch (error) {
       console.error(error);
       this.#set({ link: { kind: "refused", reason: "device" } });
@@ -193,17 +192,33 @@ export class Store {
 
   // --- Ligar este navegador ---
 
+  /** Entra sem código, se este aparelho for do dono. Se não for, ou se algum passo falhar, mostra o ecrã do código. */
+  async #enter(): Promise<void> {
+    if (!await enter()) return this.#set({ link: { kind: "unpaired" } });
+    this.#set({ link: { kind: "starting" } });
+    const cancel = new AbortController();
+    const result = await this.#collect((code) => void enter(code).then((approved) => { if (!approved) cancel.abort(); }), cancel.signal);
+    if (result !== "paired") this.#set({ link: { kind: "unpaired" } });
+  }
+
   async pair(): Promise<void> {
     this.#pairing?.abort();
     const { signal } = (this.#pairing = new AbortController());
     this.#set({ link: { kind: "pairing" } });
-    const result = await pairBrowser(asIdentity(await loadDevice()), (code) => this.#set({ link: { kind: "pairing", code } }), signal);
-    if (signal.aborted) return;
-    if (result.kind === "failed") return this.#set({ link: { kind: "unpaired", failure: result.reason } });
+    const result = await this.#collect((code) => this.#set({ link: { kind: "pairing", code } }), signal);
+    if (result !== "paired" && !signal.aborted) this.#set({ link: { kind: "unpaired", failure: result } });
+  }
+
+  /** Pede um código, espera que o aprovem e liga-se. */
+  async #collect(show: (code: string) => void, signal: AbortSignal): Promise<PairingFailure | "paired"> {
+    const result = await pairBrowser(asIdentity(await loadDevice()), show, signal);
+    if (result.kind === "failed") return result.reason;
+    if (signal.aborted) return "unavailable";
     const { token, scopes } = result.token;
     await saveToken({ token, scopes: scopes.filter((scope) => SCOPES.includes(scope)) });
     this.#set({ link: { kind: "starting" } });
     this.#connection.start();
+    return "paired";
   }
 
   // --- Ler ---
@@ -411,9 +426,13 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
   }
 
-  /** O ASTRO a dizer este texto. */
-  async speak(text: string): Promise<ArrayBuffer> {
-    return fromBase64((await this.#connection.request<{ audioBase64: string }>("tts.speak", { text }, 120_000)).audioBase64);
+  /** O ASTRO a dizer este texto. O som vai chegando. */
+  async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
+    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
+    const response = await fetch(`voz/${ticket}`, { signal });
+    if (!response.ok || !response.body) throw new Error(`a voz respondeu ${response.status}`);
+    return response.body;
   }
 
   // --- Autorizações ---

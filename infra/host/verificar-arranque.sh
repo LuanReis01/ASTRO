@@ -6,7 +6,7 @@ set -euo pipefail
 registo=/var/lib/astro/policy/audit.jsonl
 base=http://127.0.0.1:18789
 
-contar() { grep -c '"tool":"session_status"' "$registo" 2>/dev/null || true; }
+contar() { grep -c '"tool":"sessions_search"' "$registo" 2>/dev/null || true; }
 
 for ((i = 0; ; i++)); do
   curl -fsS -m 5 -o /dev/null "$base/readyz" 2>/dev/null && break
@@ -27,7 +27,7 @@ antes=$(contar)
 codigo=$(curl -sS -m 30 -o /dev/null -w '%{http_code}' \
   -H @<(printf 'authorization: Bearer %s\n' "$OPENCLAW_GATEWAY_TOKEN") \
   -H 'content-type: application/json' \
-  -d '{"tool":"session_status","args":{}}' "$base/tools/invoke")
+  -d '{"tool":"sessions_search","args":{"query":"astro"}}' "$base/tools/invoke")
 depois=$(contar)
 
 if ((${depois:-0} <= ${antes:-0})); then

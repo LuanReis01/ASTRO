@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { STEP } from "../app/voice/detector.ts";
+import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type TurnEvent } from "../app/voice/turn.ts";
 import { afterName, isEcho, isHush, Sentences } from "../app/voice/words.ts";
 
@@ -19,6 +20,18 @@ describe("o pedido começa pelo nome", () => {
   for (const heard of ["", "O barco deixou um rastro na água.", "Nosso outro carro.", "Vi a novela com o astro da Globo.", "O astronauta voltou.", "As plantas usam o sol.", "Eu acho que sim."]) {
     test(`ignora: ${heard}`, () => assert.equal(afterName(heard), undefined));
   }
+});
+
+test("o som que chega aos pedaços fica igual ao que chega inteiro", () => {
+  const samples = Float32Array.from({ length: 2400 }, (_, i) => 0.5 * Math.sin(i / 7));
+  const file = Uint8Array.from(atob(toWavBase64(samples)), (c) => c.charCodeAt(0));
+  const whole = new WavStream(48_000).push(file);
+  const stream = new WavStream(48_000);
+  const parts: number[] = [];
+  for (let at = 0, size = 1; at < file.length; at += size, size = (size * 7) % 311) parts.push(...stream.push(file.slice(at, at + size)));
+  assert.ok(Math.abs(whole.length - 7200) <= 12, `${whole.length} amostras`);
+  assert.equal(parts.length, whole.length);
+  whole.forEach((s, i) => assert.ok(Math.abs(s - parts[i]!) < 1e-4 && Math.abs(s - 0.5 * Math.sin((1 + i / 3) / 7)) < 2e-3, `amostra ${i}`));
 });
 
 test("pedidos para se calar não vão ao modelo, os outros vão", () => {
@@ -64,8 +77,8 @@ describe("frases de uma resposta a chegar", () => {
 
 describe("a vez de falar", () => {
   const step = new Float32Array(STEP);
-  const run = (turn: Turn, count: number, wake: number, voice: number, over = false): TurnEvent[] =>
-    Array.from({ length: count }, () => turn.hear(step, { wake, voice }, over)).filter((e) => e !== undefined);
+  const run = (turn: Turn, count: number, wake: number, voice: number, over = false, all = false): TurnEvent[] =>
+    Array.from({ length: count }, () => turn.hear(step, { wake, voice }, over)).flatMap((e) => e && (all || e.kind !== "lull") ? [e] : []);
 
   test("ouve depois da palavra e acaba com o silêncio", () => {
     const turn = new Turn(0.3, 0.6);
@@ -77,6 +90,16 @@ describe("a vez de falar", () => {
     assert.ok(said?.kind === "said" && said.named);
     assert.equal(said.audio.length, (25 + 25 + 10) * STEP, "leva dois segundos de antes");
     assert.equal(turn.listening, false);
+  });
+  test("adianta a transcrição numa pausa, e esquece-a se a pessoa continuar", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 1, 1);
+    run(turn, 10, 0, 1);
+    const [lull, ...more] = run(turn, 6, 0, 0, false, true);
+    assert.ok(lull?.kind === "lull" && more.length === 0);
+    assert.deepEqual(run(turn, 5, 0, 1, false, true), [{ kind: "resumed" }]);
+    const kinds = run(turn, 10, 0, 0, false, true).map((e) => e.kind);
+    assert.deepEqual(kinds, ["lull", "said"]);
   });
   test("na dúvida grava, mas diz que não tem a certeza", () => {
     const turn = new Turn(0.3, 0.6);

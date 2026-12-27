@@ -55,8 +55,6 @@ export async function encode(samples: Float32Array, sampleRate: number, format: 
   return ffmpeg(bytes, `saida.${format}`, ["-f", "f32le", "-ar", String(sampleRate), "-ac", "1"], ENCODERS[format]);
 }
 
-export const encodeWav = (wav: Uint8Array, format: Format): Promise<Buffer> => ffmpeg(wav, `saida.${format}`, ["-f", "wav"], ENCODERS[format]);
-
 /**
  * Corta áudio longo em partes de 15 a 30 segundos, no ponto mais silencioso de cada intervalo.
  * O modelo gasta muito mais memória com áudio seguido, e cortar numa pausa não parte palavras.

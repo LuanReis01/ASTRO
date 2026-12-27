@@ -41,7 +41,8 @@ Um classificador de sotaque deu todas estas vozes como brasileiras e a voz de co
 - **Reconhecer com o Parakeet Ultra em vez do Whisper.** É mais certeiro e cerca de 18 vezes mais rápido do que o Whisper small.
 - **Falar com uma voz original, a `astro`, no Pocket TTS da Kyutai.** O utilizador ouviu as quatro vozes do Piper e pediu uma mais limpa e educada, ao estilo do Jarvis. Escolheu-a entre três, criadas a partir de descrições com o Qwen3-TTS VoiceDesign, que é demasiado lento para a VM. Não imita nenhuma pessoa.
 - **Manter as vozes do Piper** como alternativa mais leve.
-- **Arrancar o Pocket TTS a cada fala,** com o executável oficial para ARM64. É simples, não ocupa memória em silêncio e uma falha não afeta a fala seguinte.
+- **O Pocket TTS fica carregado e entrega o som à medida que o cria.** Antes arrancava a cada fala e só entregava a frase completa: na VM, 3,3 segundos numa frase de 131 letras. Assim, na máquina de desenvolvimento, o primeiro som sai em 0,2 segundos em vez dos 2,3 da frase toda. Ocupa cerca de 700 MB em permanência. Se falhar, arranca outra vez na fala seguinte. Escuta numa rede fechada, que só o serviço de voz vê.
+- **Se a pessoa fala por cima, a fala em curso é cancelada,** e a transcrição não espera por ela.
 - **Escrever tudo por extenso antes de falar.** Com algarismos, o Pocket TTS disse outra coisa ("1250 reais" saiu "dois sobre reais"). O nosso código trata de números, valores, datas, horas, unidades e siglas.
 - **Não aumentar a expressividade do modelo.** A temperatura 0,6 e 0,8 não deu mais variação de tom do que a original, 0,3, e trouxe palavras repetidas. A naturalidade vem do texto: pausas, siglas e um modo de falar próprio para voz em `agents/astro/SOUL.md`.
 - **Correr o Parakeet e o Piper com o `sherpa-onnx`**, do npm, que tem versão ARM64. Fica na linha 1.x: a 2.x deixou de incluir as regras de pronúncia de que o Piper precisa.
@@ -56,6 +57,6 @@ Um classificador de sotaque deu todas estas vozes como brasileiras e a voz de co
 ## Limitações
 
 - Na conversa por voz das aplicações do OpenClaw, é o telemóvel que reconhece a fala. A Apple pode usar os servidores dela. A nossa transcrição serve as mensagens de voz.
-- A transcrição só começa no fim da gravação, e a fala só chega depois de toda sintetizada.
+- Nas aplicações do OpenClaw, a fala só chega depois de toda sintetizada. Na página, chega aos poucos ([decisão 11](0011-palavra-astro.md)).
 - Os géneros e as siglas seguem regras simples: uma palavra invulgar pode sair no género errado ou soletrada sem precisar.
 - Falta validar na VM e com a voz do utilizador, num telemóvel real.

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { setTimeout } from "node:timers/promises";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +9,7 @@ import { after, test } from "node:test";
 import { InputError, RATE, split } from "../src/audio.ts";
 import type { Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
-import { ask } from "../src/client.ts";
+import { ask, open } from "../src/client.ts";
 import { createVoiceServer } from "../src/server.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "astro-voz-teste-"));
@@ -52,6 +54,7 @@ test("um modelo com conteúdo diferente do esperado não fica instalado", async 
 
 test("o serviço responde, e distingue um áudio estragado de uma falha interna", async (t) => {
   const logged: string[] = [];
+  let stopped = false;
   const engine: Engine = {
     voice: "cadu",
     async transcribe(audio) {
@@ -60,6 +63,11 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
       return "Olá, João.";
     },
     speak: async (text, format) => Buffer.from(`${format}:${text}`),
+    async *stream(text, signal) {
+      yield Buffer.from("começo ");
+      await setTimeout(text === "longo" ? 60_000 : 1, undefined, { signal }).catch(() => { stopped = true; });
+      yield Buffer.from("fim");
+    },
   };
   const server = createVoiceServer(engine, (message) => logged.push(message));
   const path = join(dir, "voz.sock");
@@ -69,6 +77,13 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
   assert.equal(String(await ask(path, "/estado")), "cadu");
   assert.equal(String(await ask(path, "/transcrever", Buffer.from("abc"))), "Olá, João.");
   assert.equal(String(await ask(path, "/falar?formato=ogg", Buffer.from("Não é"))), "ogg:Não é");
+  assert.equal(String(await ask(path, "/falar?formato=corrente", Buffer.from("curto"))), "começo fim");
+  const long = await open(path, "/falar?formato=corrente", Buffer.from("longo"));
+  assert.equal(String((await once(long, "data"))[0]), "começo ", "o som chega antes de estar tudo dito");
+  long.on("error", () => undefined).destroy();
+  for (let i = 0; !stopped && i < 100; i++) await setTimeout(20);
+  assert.ok(stopped, "quando deixam de ouvir, a voz para");
+  await assert.rejects(ask(path, "/transcrever?formato=corrente", Buffer.from("x")), /Formato desconhecido/);
   await assert.rejects(ask(path, "/falar?formato=exe", Buffer.from("x")), /Formato desconhecido/);
   await assert.rejects(ask(path, "/transcrever", Buffer.alloc(0)), /sem áudio/);
   assert.deepEqual(logged, []);

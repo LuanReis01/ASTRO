@@ -15,7 +15,7 @@ Só ouve com o PC ligado, acordado e com a sessão iniciada. A palavra é reconh
    powershell -ExecutionPolicy Bypass -File "$HOME\ASTRO\infra\windows\ouvir-sempre.ps1" -Endereco https://astro.exemplo.ts.net/astro/
    ```
 
-3. Abre-se a janela do ASTRO. Carrega em **Pedir código** e corre na VM o comando que aparece.
+3. Abre-se a janela do ASTRO, já na conversa. Se aparecer **Pedir código**, confirma que o Tailscale do PC está ligado na tua conta.
 4. Em cima, carrega no **microfone**. Quando o Edge perguntar, escolhe **Permitir**.
 5. Quando aparecer **Diga "ASTRO" e faça o seu pedido**, experimenta: "ASTRO, que horas são?".
 

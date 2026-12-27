@@ -13,7 +13,8 @@ describe("OpenClaw real com a agenda do ASTRO", { timeout: 180_000 }, () => {
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let gw: Gateway;
   let app: Paired;
-  const start = () => startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+  // O ASTRO não oferece "create_goal". Entra aqui para haver, numa tarefa sozinha, algo que mexe e tem de ser recusado.
+  const start = () => startGateway({ plugin: true, extraAllow: ["create_goal"], memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
 
   before(async () => {
     [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);

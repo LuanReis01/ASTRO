@@ -22,7 +22,8 @@ TasksMax=128
 # Utilizador só deste serviço, sem rede: o que se diz ao ASTRO não sai da VM por aqui.
 DynamicUser=yes
 PrivateNetwork=yes
-RestrictAddressFamilies=AF_UNIX
+# O programa da voz fala com o serviço por TCP, dentro desta rede fechada, onde só eles existem.
+RestrictAddressFamilies=AF_UNIX AF_INET
 UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=
