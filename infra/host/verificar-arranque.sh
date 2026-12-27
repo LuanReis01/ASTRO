@@ -10,7 +10,8 @@ contar() { grep -c '"tool":"session_status"' "$registo" 2>/dev/null || true; }
 
 for ((i = 0; ; i++)); do
   curl -fsS -m 5 -o /dev/null "$base/readyz" 2>/dev/null && break
-  if [[ -n ${MAINPID:-} && ! -d /proc/$MAINPID ]]; then
+  # No primeiro instante o processo ainda é do root e o ProtectProc esconde-o.
+  if ((i >= 3)) && [[ -n ${MAINPID:-} && ! -d /proc/$MAINPID ]]; then
     echo "O Gateway terminou durante o arranque." >&2
     exit 1
   fi
