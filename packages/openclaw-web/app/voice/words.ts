@@ -3,8 +3,8 @@
 const flat = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const tokens = (text: string) => flat(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** Como o reconhecimento escreve "ASTRO". Em gravações saiu também "lastro", "mastro", "pastro", "astor", "aston" e "astu". */
-const NAME = /^\p{L}?ast(?:r[oua]s?|or|on|u)$/u;
+/** Como o reconhecimento escreve "ASTRO". Em gravações saiu também "lastro", "mastro", "pastro", "astor", "astur", "astre", "aston" e "astu". Às vezes muda de língua e usa o alfabeto russo. */
+const NAME = /^(?:\p{L}?ast(?:r[oua]s?|re|[ou]r|on|u)|астр[оуа])$/u;
 /**
  * O detetor já ouviu a palavra, por isso a transcrição pode só começar por algo parecido. Em testes, "ASTRO" saiu
  * escrito como "aço", "acho", "asto", "hasta", "basta", "a sua" e "as tu".

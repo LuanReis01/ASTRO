@@ -14,6 +14,9 @@ describe("o pedido começa pelo nome", () => {
     ["Aço, que horas são?", "Que horas são?"],
     ["Ei, as tu desliga a televisão.", "Desliga a televisão."],
     ["A sua toca uma música calma.", "Toca uma música calma."],
+    ["Astur, que horas são?", "Que horas são?"],
+    ["Astre. Que horas são?", "Que horas são?"],
+    ["Астро, que horas são?", "Que horas são?"],
     ["Astroabre o calendário.", "Abre o calendário."],
   ] as const) test(heard, () => assert.equal(afterName(heard), request));
 
