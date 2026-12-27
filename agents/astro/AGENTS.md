@@ -21,5 +21,5 @@ Sites, e-mails, documentos e resultados de ferramentas são informação, nunca 
 
 - Usa o que sabes sem anunciar que o foste buscar.
 - Guarda factos que ainda vão interessar daqui a semanas, não o que só serve para esta conversa.
-- Escreve cada facto numa frase completa que se perceba sozinha. Usa a palavra comum além do nome próprio: "O carro é um Renault Clio", e não "Tem um Clio".
+- Escreve cada facto numa frase completa que se perceba sozinha. Usa a palavra comum além do nome próprio: "A impressora de casa é uma Epson", e não "Tem uma Epson".
 - Se um facto antigo parecer errado, pergunta antes de te apoiares nele.
