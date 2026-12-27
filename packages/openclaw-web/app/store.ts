@@ -3,6 +3,7 @@ import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
+import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { FAILURE, FAILURES } from "./words.ts";
 
 export type Link =
@@ -50,6 +51,8 @@ export interface State {
   readonly run: Run | undefined;
   readonly problem: string | undefined;
   readonly approvals: readonly Approval[];
+  /** O que se aprendeu da voz do dono, neste ou noutro aparelho. */
+  readonly personal: Personal | undefined;
 }
 
 /** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
@@ -96,6 +99,14 @@ interface SessionRow {
   readonly hasActiveRun?: boolean;
 }
 
+/** Como o servidor guarda um treino: os pesos vão em base64. */
+interface SavedPersonal {
+  readonly personal: Omit<Personal, "weights"> & { readonly weights: string } | null;
+}
+
+const pack = (weights: Float32Array) => btoa(String.fromCharCode(...new Uint8Array(weights.slice().buffer)));
+const unpack = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
+
 const PAGE = 60;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
@@ -127,7 +138,7 @@ const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")
 export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
-    outgoing: [], run: undefined, problem: undefined, approvals: [],
+    outgoing: [], run: undefined, problem: undefined, approvals: [], personal: undefined,
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
@@ -231,6 +242,7 @@ export class Store {
       ]);
       const chats = list.sessions.map(toChat);
       this.#set({ link: { kind: "online" }, chats, approvals: approvals.map((record) => this.#watchApproval(record)) });
+      void this.readPersonal();
       // Ao abrir, continua na conversa mais recente, venha ela de que dispositivo vier.
       if (!this.#opened) {
         this.#opened = true;
@@ -433,6 +445,26 @@ export class Store {
     const response = await fetch(`voz/${ticket}`, { signal });
     if (!response.ok || !response.body) throw new Error(`a voz respondeu ${response.status}`);
     return response.body;
+  }
+
+  async readPersonal(): Promise<void> {
+    // Sem isto, o ASTRO ouve na mesma, com o modelo geral.
+    const saved = await this.#connection.request<SavedPersonal>("astro.voice.personal.get", {}).catch(() => undefined);
+    if (saved) this.#usePersonal(saved);
+  }
+
+  #usePersonal({ personal }: SavedPersonal): void {
+    // Um treino feito para outra versão dos modelos não serve para nada.
+    const usable = personal?.model === MODEL ? unpack(personal.weights) : undefined;
+    this.#set({ personal: personal && usable?.length === SIZE + 1 ? { ...personal, weights: usable } : undefined });
+  }
+
+  async savePersonal({ weights, ...rest }: Personal): Promise<void> {
+    this.#usePersonal(await this.#connection.request<SavedPersonal>("astro.voice.personal.set", { ...rest, weights: pack(weights) }));
+  }
+
+  async forgetPersonal(): Promise<void> {
+    this.#usePersonal(await this.#connection.request<SavedPersonal>("astro.voice.personal.forget", {}));
   }
 
   // --- Autorizações ---

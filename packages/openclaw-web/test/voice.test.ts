@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { STEP } from "../app/voice/detector.ts";
+import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type TurnEvent } from "../app/voice/turn.ts";
 import { afterName, isEcho, isHush, Sentences } from "../app/voice/words.ts";
@@ -78,7 +78,7 @@ describe("frases de uma resposta a chegar", () => {
 describe("a vez de falar", () => {
   const step = new Float32Array(STEP);
   const run = (turn: Turn, count: number, wake: number, voice: number, over = false, all = false): TurnEvent[] =>
-    Array.from({ length: count }, () => turn.hear(step, { wake, voice }, over)).flatMap((e) => e && (all || e.kind !== "lull") ? [e] : []);
+    Array.from({ length: count }, () => turn.hear(step, { wake, voice, features: new Float32Array(FEATURES) }, over)).flatMap((e) => e && (all || e.kind !== "lull") ? [e] : []);
 
   test("ouve depois da palavra e acaba com o silêncio", () => {
     const turn = new Turn(0.3, 0.6);
@@ -106,6 +106,26 @@ describe("a vez de falar", () => {
     run(turn, 1, 0.9, 1);
     assert.deepEqual(run(turn, 1, 0.4, 1), [{ kind: "woke", named: true, sure: false }]);
     assert.deepEqual(run(turn, 3, 0.8, 1), [{ kind: "woke", named: true, sure: true }], "avisa uma vez, quando passa a ter");
+  });
+  test("na dúvida, se a pessoa só disse o nome, pede confirmação e depois espera pelo pedido", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 0.4, 1);
+    const [asked, ...more] = run(turn, 8, 0, 0, false, true);
+    assert.ok(asked?.kind === "named" && more.length === 0);
+    assert.equal(turn.confirm(new Float32Array(1)), undefined, "outra gravação não a confirma");
+    run(turn, 50, 0, 0);
+    assert.deepEqual(turn.confirm(asked.audio), { kind: "woke", named: true, sure: true });
+    assert.equal(turn.confirm(asked.audio), undefined, "só uma vez");
+    assert.deepEqual(run(turn, 60, 0, 0), [], "o tempo para o pedido recomeça");
+    assert.ok(turn.listening);
+  });
+  test("com quase certeza, ou se a pessoa seguiu logo com o pedido, não pede confirmação", () => {
+    for (const [wake, spoken] of [[0.9, 0], [0.4, 10]] as const) {
+      const turn = new Turn(0.3, 0.6);
+      run(turn, 2, wake, 1);
+      run(turn, spoken, 0, 1);
+      assert.ok(run(turn, 8, 0, 0, false, true).every((event) => event.kind !== "named"));
+    }
   });
   test("deixa de fora a conversa que acabou antes da palavra", () => {
     const turn = new Turn(0.3, 0.6);

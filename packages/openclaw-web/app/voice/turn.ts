@@ -24,6 +24,8 @@ export type TurnEvent =
   | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
   /** Pode ter acabado de falar: é o que disse até aqui. */
   | { readonly kind: "lull"; readonly audio: Float32Array }
+  /** Pode ter dito só o nome, e está à espera de resposta. Só quando não é certo que o disse. */
+  | { readonly kind: "named"; readonly audio: Float32Array }
   /** Continuou a falar depois de um "lull". */
   | { readonly kind: "resumed" }
   /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. */
@@ -36,7 +38,7 @@ export class Turn {
   #kept: Float32Array[] = [];
   /** Se havia voz em cada passo guardado, enquanto espera pela palavra. */
   #voiced: boolean[] = [];
-  #recording: { readonly named: boolean; sure: boolean; length: number; spoke: number; silence: number } | undefined;
+  #recording: { readonly named: boolean; sure: boolean; length: number; spoke: number; silence: number; asking?: Float32Array } | undefined;
   #last = 0;
   #over = 0;
 
@@ -72,6 +74,16 @@ export class Turn {
     return { kind: "woke", named: false, sure: true };
   }
 
+  /** A gravação de um "named" tinha mesmo o nome. Não faz nada se entretanto ela acabou ou já era certa. */
+  confirm(audio: Float32Array): TurnEvent | undefined {
+    const talk = this.#recording;
+    if (!talk || talk.sure || talk.asking !== audio) return undefined;
+    talk.sure = true;
+    // Acabou agora de saber que está a ser ouvido: o tempo para fazer o pedido conta a partir daqui.
+    talk.length = TAIL;
+    return { kind: "woke", named: true, sure: true };
+  }
+
   /** `interruptible`: o ASTRO está a falar e o som dele não volta pelo microfone. */
   hear(step: Float32Array, { wake, voice }: Heard, interruptible: boolean): TurnEvent | undefined {
     this.#kept.push(step);
@@ -105,6 +117,10 @@ export class Turn {
     if (!talk.sure && score >= this.#sure) {
       talk.sure = true;
       return { kind: "woke", named: true, sure: true };
+    }
+    if (talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === LULL) {
+      talk.asking = this.#audio();
+      return { kind: "named", audio: talk.asking };
     }
     const finished = talk.spoke >= SPOKE && talk.silence >= SILENCE;
     if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {

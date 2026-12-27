@@ -18,8 +18,18 @@ const CALL = /^(?:o|oi|ei|e|ey|ola)$/u;
 /** A palavra pode vir depois de um "ó" ou de um "ei", mas não a meio de uma frase. */
 const LEAD = 3;
 
-/** Tira o nome do princípio do pedido. Sem o nome, o pedido não era para o ASTRO. */
-export function afterName(heard: string): string | undefined {
+/** Como se escreveu uma gravação que só tinha o nome, se não for das formas que já se conhecem. */
+export function spelling(heard: string): string | undefined {
+  const name = tokens(heard).join(" ");
+  // Uma forma mais curta ou mais comprida apanhava o princípio de outras frases.
+  return name.length >= 3 && name.split(" ").length <= 2 && afterName(heard) === undefined ? name : undefined;
+}
+
+/**
+ * Tira o nome do princípio do pedido. Sem o nome, o pedido não era para o ASTRO. `own` são as formas em que a
+ * transcrição escreve o nome quando é o dono a dizê-lo.
+ */
+export function afterName(heard: string, own: readonly string[] = []): string | undefined {
   const words = [...heard.matchAll(/[\p{L}\p{N}]+/gu)];
   const after = (index: number) => {
     const rest = heard.slice(index).replace(/^[\s\p{P}]+/u, "");
@@ -34,7 +44,8 @@ export function afterName(heard: string): string | undefined {
   const word = words[first]!;
   const next = words[first + 1];
   if (next && SPLIT.test(`${flat(word[0])} ${flat(next[0])}`)) return after(end(first + 1));
-  if (ALIKE.test(flat(word[0]))) return after(end(first));
+  if (ALIKE.test(flat(word[0])) || own.includes(flat(word[0]))) return after(end(first));
+  if (next && own.includes(`${flat(word[0])} ${flat(next[0])}`)) return after(end(first + 1));
   const glued = GLUED.exec(flat(word[0]));
   return glued ? after(word.index + glued[0].length) : undefined;
 }

@@ -21,6 +21,8 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
   "/features.onnx": ["features.onnx.gz", "application/octet-stream"],
   "/voice.onnx": ["voice.onnx.gz", "application/octet-stream"],
   "/astro.onnx": ["astro.onnx.gz", "application/octet-stream"],
+  // Só para o treino da voz.
+  "/personal.bin": ["personal.bin.gz", "application/octet-stream"],
 };
 
 /**

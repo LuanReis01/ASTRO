@@ -7,9 +7,12 @@ export type EarMessage =
   | { readonly kind: "failed"; readonly reason: string }
   | { readonly kind: "heard"; readonly step: Float32Array; readonly heard: Heard };
 
+/** Um passo de som, ou o que se aprendeu da voz do dono. */
+export type EarOrder = Float32Array | { readonly personal: Float32Array | undefined };
+
 /** Passos que podem ficar à espera. Mais do que isto, o aparelho não acompanha e o som é deitado fora. */
 const BACKLOG = 25;
-const scope = self as unknown as { postMessage(message: EarMessage, transfer?: Transferable[]): void; onmessage: ((event: MessageEvent<Float32Array>) => void) | null };
+const scope = self as unknown as { postMessage(message: EarMessage, transfer?: Transferable[]): void; onmessage: ((event: MessageEvent<EarOrder>) => void) | null };
 
 ort.env.wasm.numThreads = 1;
 ort.env.wasm.proxy = false;
@@ -55,6 +58,7 @@ load().then((detector) => {
   };
   const fail = (error: unknown) => scope.postMessage({ kind: "failed", reason: String(error) });
   scope.onmessage = ({ data }) => {
+    if (!(data instanceof Float32Array)) return void (detector.personal = data.personal);
     waiting.push(data);
     if (waiting.length > BACKLOG) waiting.shift();
     if (!busy) work().catch(fail);

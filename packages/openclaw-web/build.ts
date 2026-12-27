@@ -22,4 +22,4 @@ await build({
 for (const file of ["index.html", "manifest.webmanifest", "icon.svg", "icon-180.png"]) copyFileSync(join("app", file), join(OUT, file));
 const pack = (from: string, name: string) => writeFileSync(join(OUT, `${name}.gz`), gzipSync(readFileSync(from), { level: 9 }));
 pack(join(dirname(createRequire(import.meta.url).resolve("onnxruntime-web/wasm")), "ort-wasm-simd-threaded.wasm"), "ort.wasm");
-for (const model of ["mel.onnx", "features.onnx", "voice.onnx", "astro.onnx"]) pack(join("models", model), model);
+for (const model of ["mel.onnx", "features.onnx", "voice.onnx", "astro.onnx", "personal.bin"]) pack(join("models", model), model);

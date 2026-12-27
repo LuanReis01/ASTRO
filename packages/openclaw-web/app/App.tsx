@@ -6,15 +6,25 @@ import { Conversation } from "./Conversation.tsx";
 import { Pairing } from "./Pairing.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
+import type { Training } from "./voice/training.ts";
 import type { Voice } from "./voice/voice.ts";
+import { VoiceTraining } from "./VoiceTraining.tsx";
 import { when } from "./words.ts";
 
-export function App({ store, voice, alerts }: { store: Store; voice: Voice; alerts: Alerts }) {
+interface Parts {
+  readonly store: Store;
+  readonly voice: Voice;
+  readonly training: Training;
+  readonly alerts: Alerts;
+}
+
+export function App(parts: Parts) {
+  const { store } = parts;
   const state = useSyncExternalStore(store.watch, store.get);
   const { link } = state;
   if (link.kind === "unpaired" || link.kind === "pairing") return <Pairing link={link} onPair={() => void store.pair()} />;
   if (link.kind === "refused") return <Refused reason={link.reason} />;
-  return <Talk store={store} voice={voice} alerts={alerts} state={state} />;
+  return <Talk {...parts} state={state} />;
 }
 
 function Refused({ reason }: { reason: string }) {
@@ -41,7 +51,8 @@ export const Mark = () => (
   </svg>
 );
 
-function Talk({ store, voice, alerts, state }: { store: Store; voice: Voice; alerts: Alerts; state: State }) {
+function Talk({ store, voice, training, alerts, state }: Parts & { state: State }) {
+  const [lesson, setLesson] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const { link, chats, current } = state;
   const online = link.kind === "online";
@@ -52,9 +63,20 @@ function Talk({ store, voice, alerts, state }: { store: Store; voice: Voice; ale
     setListOpen(false);
   };
 
+  // Fechar a página a meio não pode deixar as outras janelas caladas.
+  useEffect(() => {
+    if (!lesson) return;
+    voice.pause();
+    const resume = () => voice.resume();
+    addEventListener("pagehide", resume);
+    return () => { removeEventListener("pagehide", resume); resume(); };
+  }, [lesson, voice]);
+  if (lesson) return <VoiceTraining store={store} training={training} onClose={() => setLesson(false)} />;
+
   return (
     <div className="talk">
       <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go}>
+        <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
       <main>
