@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair } from "../paired.ts";
+
+const IDENTITY = join(import.meta.dirname, "../../../agents/astro");
 
 const save = (content: string, over: object = {}) =>
   ({ tool: "astro_memory_save", args: { content, kind: "fact", origin: "user", ...over } });
@@ -27,6 +31,15 @@ describe("OpenClaw real com a memória do ASTRO", () => {
 
   const facts = async () =>
     (await db.pool.query("select id, content, kind, source_type from memory.facts where superseded_at is null")).rows;
+
+  test("o modelo recebe a identidade do ASTRO completa", async () => {
+    await gw.say("quem", "Quem és?");
+    const prompt = model.lastRequest();
+    for (const file of readdirSync(IDENTITY)) {
+      assert.ok(prompt.includes(readFileSync(join(IDENTITY, file), "utf8").trim()), `falta ${file}`);
+    }
+    assert.doesNotMatch(prompt, /\[MISSING\]/);
+  });
 
   test("um facto dito numa conversa é recordado noutra", async () => {
     await gw.say("iphone", script("O meu carro é um Clio", save("O carro é um Renault Clio")));
