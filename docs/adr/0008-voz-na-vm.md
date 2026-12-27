@@ -1,6 +1,6 @@
-# 8. Voz na própria VM, com Parakeet e Piper
+# 8. Voz na própria VM, com Parakeet e Pocket TTS
 
-**Estado:** aceite (2026-12-27). A voz por omissão muda quando o utilizador escolher outra.
+**Estado:** aceite (2026-12-27). Revista no mesmo dia: a voz `astro` substituiu as do Piper, de que o utilizador não gostou.
 
 ## Contexto
 
@@ -25,11 +25,12 @@ O Whisper large-v3-turbo fica fora da tabela: a medição foi iniciada, mas não
 
 Num ficheiro em silêncio, o Whisper small escreveu "[MÚSICA DE FUNDO]". O Parakeet não escreveu nada. Num assistente, texto inventado torna-se um pedido.
 
-**Fala**, com seis frases típicas do ASTRO:
+**Fala**, com seis frases típicas do ASTRO. O Pocket TTS foi medido depois, com outra frase de 13 segundos, e o tempo inclui o arranque do programa (663 MB de RAM enquanto fala):
 
 | Modelo | Tempo | Primeira frase | Observações |
 | --- | --- | --- | --- |
 | **Piper** (cadu, faber, jeff, dii, miro) | 0,09 a 0,11 | 0,4 a 0,6 s | Lê bem números |
+| **Pocket TTS**, 6 camadas (voz `astro`) | 0,31 | não medida; 0,5 s para dizer "Pronto." | Lê mal algarismos e siglas |
 | Supertonic 3 | 0,42 | 2,8 s | Troca valores: "R$ 1.250,00" sai como outro número |
 | Kokoro | 0,72 | 3,8 s | Demasiado lento para conversar |
 
@@ -38,8 +39,12 @@ Um classificador de sotaque deu todas estas vozes como brasileiras e a voz de co
 ## Decisão
 
 - **Reconhecer com o Parakeet Ultra em vez do Whisper.** É mais certeiro e cerca de 18 vezes mais rápido do que o Whisper small.
-- **Falar com o Piper.** Por omissão, a voz `cadu`, a que o reconhecimento percebeu melhor.
-- **Correr ambos com o `sherpa-onnx`**, do npm, que tem versão ARM64. Fica na linha 1.x: a 2.x deixou de incluir as regras de pronúncia de que o Piper precisa.
+- **Falar com uma voz original, a `astro`, no Pocket TTS da Kyutai.** O utilizador ouviu as quatro vozes do Piper e pediu uma mais limpa e educada, ao estilo do Jarvis. Escolheu-a entre três, criadas a partir de descrições com o Qwen3-TTS VoiceDesign, que é demasiado lento para a VM. Não imita nenhuma pessoa.
+- **Manter as vozes do Piper** como alternativa mais leve.
+- **Arrancar o Pocket TTS a cada fala,** com o executável oficial para ARM64. É simples, não ocupa memória em silêncio e uma falha não afeta a fala seguinte.
+- **Escrever tudo por extenso antes de falar.** Com algarismos, o Pocket TTS disse outra coisa ("1250 reais" saiu "dois sobre reais"). O nosso código trata de números, valores, datas, horas, unidades e siglas.
+- **Não aumentar a expressividade do modelo.** A temperatura 0,6 e 0,8 não deu mais variação de tom do que a original, 0,3, e trouxe palavras repetidas. A naturalidade vem do texto: pausas, siglas e um modo de falar próprio para voz em `agents/astro/SOUL.md`.
+- **Correr o Parakeet e o Piper com o `sherpa-onnx`**, do npm, que tem versão ARM64. Fica na linha 1.x: a 2.x deixou de incluir as regras de pronúncia de que o Piper precisa.
 - **Um serviço à parte, sempre carregado,** com utilizador próprio, sem rede e só acessível ao Gateway por um socket local. Uma falha na voz não derruba o ASTRO.
 - **Ligar ao OpenClaw só por configuração**, com o plugin `tts-local-cli` e um modelo de transcrição do tipo `cli`. Não há plugin próprio.
 
@@ -52,4 +57,5 @@ Um classificador de sotaque deu todas estas vozes como brasileiras e a voz de co
 
 - Na conversa por voz das aplicações do OpenClaw, é o telemóvel que reconhece a fala. A Apple pode usar os servidores dela. A nossa transcrição serve as mensagens de voz.
 - A transcrição só começa no fim da gravação, e a fala só chega depois de toda sintetizada.
+- Os géneros e as siglas seguem regras simples: uma palavra invulgar pode sair no género errado ou soletrada sem precisar.
 - Falta validar na VM e com a voz do utilizador, num telemóvel real.

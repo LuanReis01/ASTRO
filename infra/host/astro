@@ -154,7 +154,7 @@ cmd_modelo() {
 # --- Voz ----------------------------------------------------------------------
 
 cmd_voz() {
-  local nova=${1:?Uso: sudo astro voz cadu|faber|jeff|dii} antiga
+  local nova=${1:?Uso: sudo astro voz astro|cadu|faber|jeff|dii} antiga
   antiga=$(cat "$CFG/voz.env")
   voz_descarregar "$nova" || erro "A voz não mudou."
   echo "ASTRO_VOICE=$nova" >"$CFG/voz.env"
@@ -410,7 +410,7 @@ Uso: sudo astro COMANDO
   ssh fechar                 Fecha a porta SSH pública por 10 minutos, à experiência
   ssh confirmar | abrir      Fecha de vez | volta a abrir
   modelo                     Escolhe o fornecedor e o modelo de IA
-  voz NOME                   Muda a voz: cadu, faber, jeff ou dii
+  voz NOME                   Muda a voz: astro, cadu, faber, jeff ou dii
   token                      Mostra o token para ligar um dispositivo novo
   dispositivos               Lista os dispositivos e os pedidos de ligação
   aprovar CÓDIGO | ID        Aprova o navegador que mostra o código | outro dispositivo

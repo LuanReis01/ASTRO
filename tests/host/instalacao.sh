@@ -116,7 +116,7 @@ teste "voz: diz uma frase e reconhece o que disse" falar_e_ouvir
 teste "voz: só o Gateway chega ao serviço" falha_com "não responde" env ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=ubuntu --regid=ubuntu --clear-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js status
 voz_sem_rede() { ! nsenter -n -t "$(systemctl show -p MainPID --value astro-voz)" ip -o link | grep -v ' lo:'; }
 teste "voz: o serviço não tem rede" voz_sem_rede
-teste "voz: recupera de uma queda" bash -c 'kill -9 "$(systemctl show -p MainPID --value astro-voz)"; sleep 1; for i in {1..40}; do astro estado | grep -q "Voz: *cadu" && exit 0; sleep 1; done; exit 1'
+teste "voz: recupera de uma queda" bash -c 'kill -9 "$(systemctl show -p MainPID --value astro-voz)"; sleep 1; for i in {1..40}; do astro estado | grep -q "Voz: *astro" && exit 0; sleep 1; done; exit 1'
 teste "voz: recusa uma voz que não existe" falha_com "Voz desconhecida" astro voz inventada
 mudar_voz() { astro voz faber && astro estado | grep -E "Voz: +faber" && falar_e_ouvir; }
 teste "voz: muda de voz" mudar_voz

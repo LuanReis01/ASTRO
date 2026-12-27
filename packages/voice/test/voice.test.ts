@@ -29,12 +29,12 @@ test("áudio longo é cortado nas pausas, sem perder amostras", () => {
 
 test("uma voz desconhecida é recusada", () => {
   assert.throws(() => voiceId("toString"), /Voz desconhecida/);
-  assert.equal(voiceId(""), "cadu");
+  assert.equal(voiceId(""), "astro");
 });
 
 test("os modelos vêm de versões fixas", () => {
   for (const voice of Object.values(VOICES)) {
-    for (const file of voice.files) assert.match(file.url, /\/resolve\/[0-9a-f]{40}\//);
+    for (const file of voice.files) assert.match(file.url, /\/resolve\/[0-9a-f]{40}\/|\/releases\/download\/v[\d.]+\//);
   }
 });
 
