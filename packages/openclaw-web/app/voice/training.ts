@@ -184,7 +184,6 @@ export class Training {
       const recordings = await Promise.all(this.#recordings.map(async (r) => ({ ...r, heard: await r.heard })));
       if (session !== this.#session) return;
       const alone = recordings.filter(({ phrase }) => phrase.alone).map((r) => ({ ...r, windows: endings(r.steps) }));
-      const names = [...new Set(alone.flatMap(({ heard }) => spelling(heard ?? "") ?? []))];
       const weights = speech.learn(alone.flatMap(({ windows }) => windows));
 
       // Cada gravação é avaliada por um treino que não a ouviu. Senão, o resultado saía melhor do que é.
@@ -192,8 +191,14 @@ export class Training {
         ...r,
         by: r.phrase.alone ? speech.learn(alone.flatMap((o) => (o.steps === r.steps ? [] : o.windows))) : weights,
       }));
+      // Uma gravação que não soa às outras pode ter apanhado outra fala: o que lá se escreveu não é o nome.
+      const spelt = judged.filter((r) => r.phrase.alone && wakes(r.steps, MAYBE, r.by))
+        .map(({ steps, heard }) => ({ steps, name: spelling(heard ?? "") }));
+      const namesWithout = (steps?: readonly Step[]) =>
+        [...new Set(spelt.flatMap((s) => (s.steps === steps ? [] : s.name ?? [])))];
+      const names = namesWithout();
       const before = judged.filter((r) => answers(r, [])).length;
-      const now = judged.filter((r) => answers(r, names, r.by)).length;
+      const now = judged.filter((r) => answers(r, namesWithout(r.steps), r.by)).length;
       await this.#store.savePersonal({ model: MODEL, weights, names });
       if (session !== this.#session) return;
       this.#recordings = [];
