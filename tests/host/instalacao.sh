@@ -121,11 +121,14 @@ modelo_bom() {
   [[ $permissoes == "600 root" ]] || { echo "permissões: $permissoes"; return 1; }
   lido=$(astro openclaw config get agents.defaults.model.primary) || { echo "config get falhou: $lido"; return 1; }
   [[ $lido == *openai/gpt-teste* ]] || { echo "modelo lido: $lido"; return 1; }
-  plugins=$(astro openclaw plugins list --json) || { echo "plugins list falhou: $plugins"; return 1; }
-  jq -e '.plugins[] | select(.id == "openai" and .enabled)' <<<"$plugins" || {
-    echo "plugin openai: $(jq -c '.plugins[] | select(.id == "openai") | {enabled, status, error}' <<<"$plugins") de ${#plugins} caracteres"
+  # O registo diz o que o Gateway carregou de facto; "plugins list" lê um índice à parte.
+  plugins=$(journalctl -u astro-gateway "_SYSTEMD_INVOCATION_ID=$(systemctl show -p InvocationID --value astro-gateway)" -o cat --no-pager | grep -o 'http server listening ([^)]*)')
+  [[ $plugins == *openai* && $plugins == *astro-policy* ]] || {
+    echo "plugins carregados: $plugins"
+    astro openclaw plugins list --json | jq -c '[.plugins[].id]'
     return 1
   }
+  echo "$plugins"
 }
 teste "modelo: fornecedor configurável, com a chave protegida" modelo_bom
 
