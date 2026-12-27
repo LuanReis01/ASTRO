@@ -8,7 +8,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_PENDING = 8;
 const TYPES: Readonly<Record<Format, string>> = { wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg" };
 
-/** Serviço local: /transcrever recebe áudio e devolve texto; /falar recebe texto e devolve áudio, inteiro ou, com `formato=corrente`, à medida que é dito. */
+/** Serviço local: /transcrever recebe áudio e devolve texto, com `chamada` se deve começar pelo nome do ASTRO; /falar recebe texto e devolve áudio, inteiro ou, com `formato=corrente`, à medida que é dito. */
 export function createVoiceServer(engine: Engine, log: (message: string) => void = console.error): Server {
   let pending = 0;
   return createServer(async (req, res) => {
@@ -37,7 +37,7 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
         chunks.push(chunk);
       }
       const body = Buffer.concat(chunks);
-      if (url.pathname === "/transcrever") text(200, await engine.transcribe(body));
+      if (url.pathname === "/transcrever") text(200, await engine.transcribe(body, url.searchParams.has("chamada")));
       else if (live) {
         const gone = new AbortController();
         res.once("close", () => gone.abort());
