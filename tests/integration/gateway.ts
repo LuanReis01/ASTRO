@@ -45,7 +45,7 @@ export interface GatewayOptions {
 
 const MEMORY_TOOLS = ["astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget"];
 
-function withMemory(config: string, modelBaseUrl: string): string {
+function withMemory(config: string, modelBaseUrl: string, workspace: string): string {
   const provider = { baseUrl: modelBaseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text"] }] };
   return config
     .replace('"memory_search",', MEMORY_TOOLS.map((t) => `"${t}",`).join(" "))
@@ -56,7 +56,7 @@ function withMemory(config: string, modelBaseUrl: string): string {
     .replace("paths: [", `paths: ["${join(ROOT, "packages/openclaw-memory")}", `)
     .replace("entries: {", 'entries: { "memory-core": { enabled: false }, "astro-memory": { enabled: true, hooks: { allowConversationAccess: true } },')
     .replace(/^\{/m, `{
-  agents: { defaults: { model: { primary: "falso/falso" }, skipBootstrap: true } },
+  agents: { defaults: { model: { primary: "falso/falso" }, workspace: "${workspace}", skipBootstrap: true } },
   models: { mode: "merge", providers: { falso: ${JSON.stringify(provider)} } },`)
     .replace("gateway: {", "gateway: { http: { endpoints: { chatCompletions: { enabled: true } } },");
 }
@@ -76,7 +76,11 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/var/lib/astro/policy", dataDir)
     .replace('"astro-policy": { enabled: true', `"astro-policy": { enabled: ${options.plugin}`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
-  if (options.memory) config = withMemory(config, options.memory.modelBaseUrl);
+  if (options.memory) {
+    const workspace = join(home, "workspace");
+    cpSync(join(ROOT, "agents/astro"), workspace, { recursive: true });
+    config = withMemory(config, options.memory.modelBaseUrl, workspace);
+  }
   const configPath = join(home, "openclaw.json");
   writeFileSync(configPath, config, { mode: 0o600 });
 
