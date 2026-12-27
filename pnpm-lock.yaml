@@ -47,6 +47,25 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  packages/openclaw-agenda:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@astro/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
   packages/openclaw-memory:
     dependencies:
       onnxruntime-node:

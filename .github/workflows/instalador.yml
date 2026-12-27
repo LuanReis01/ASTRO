@@ -8,6 +8,7 @@ on:
       - "infra/openclaw/**"
       - "packages/openclaw-plugin/**"
       - "packages/openclaw-memory/**"
+      - "packages/openclaw-agenda/**"
       - "packages/openclaw-web/**"
       - "packages/openclaw-models/**"
       - "packages/memory/**"

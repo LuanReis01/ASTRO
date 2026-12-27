@@ -25,6 +25,7 @@ export interface GuardResult {
 /** Só devolvem estado do próprio ASTRO. Qualquer outra ferramenta conta como conteúdo externo. */
 const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget",
+  "astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel",
   "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
 ]);
 

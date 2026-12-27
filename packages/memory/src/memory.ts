@@ -219,23 +219,6 @@ export class Memory {
     return rows.map(toFact);
   }
 
-  /** Regista que a conversa leu conteúdo externo. */
-  async markExposed(sessionId: string): Promise<void> {
-    await this.#pool.query(
-      "insert into memory.exposed_sessions (session_id) values ($1) on conflict do nothing", [sessionId]);
-  }
-
-  async isExposed(sessionId: string): Promise<boolean> {
-    const { rowCount } = await this.#pool.query(
-      "select 1 from memory.exposed_sessions where session_id = $1", [sessionId]);
-    return rowCount !== 0;
-  }
-
-  /** Para quando a conversa recomeça sem o contexto anterior. */
-  async clearExposed(sessionId: string): Promise<void> {
-    await this.#pool.query("delete from memory.exposed_sessions where session_id = $1", [sessionId]);
-  }
-
   /** Calcula os vetores em falta, por exemplo depois de mudar de modelo. Devolve quantos calculou. */
   async indexPending(): Promise<number> {
     if (!this.#embedder) return 0;

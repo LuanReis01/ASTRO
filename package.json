@@ -17,7 +17,7 @@
     "memory": "node packages/memory/src/cli.ts",
     "voice": "node packages/voice/src/cli.ts",
     "test:oci": "node --test \"tests/oci/*.test.ts\"",
-    "test:memory": "node --test \"packages/memory/test/db/*.test.ts\"",
+    "test:memory": "node --test \"packages/*/test/db/*.test.ts\"",
     "check:secrets": "node scripts/check-secrets.ts"
   },
   "devDependencies": {
