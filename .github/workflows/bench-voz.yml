@@ -26,7 +26,7 @@ jobs:
           lscpu; nproc
           mkdir -p /tmp/v/{b,wav,m/ggml,m/supertonic,s1,fleurs}; cp .bench/* /tmp/v/b/
           cd /tmp/v/s1; npm init -y >/dev/null; npm i sherpa-onnx-node@1.13.8; ln -s /tmp/v/s1 /tmp/v/s
-          sudo apt-get install -y -q ffmpeg time >/dev/null
+          sudo apt-get update -q >/dev/null; sudo apt-get install -y -q ffmpeg time >/dev/null
       - if: matrix.alvo != 'tts'
         run: |
           cd /tmp/v/fleurs; curl -sfL $H/datasets/google/fleurs/resolve/main/data/pt_br/test.tsv -o test.tsv

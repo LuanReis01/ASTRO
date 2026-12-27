@@ -6,3 +6,4 @@ const load=performance.now()-t;let e=0,n=0,ms=0,sec=0;const out=[];
 for(const x of set){t=performance.now();const s=r.createStream();s.acceptWaveform(so.readWave(x.f));r.decode(s);const h=r.getResult(s).text;ms+=performance.now()-t;sec+=x.sec;const a=norm(x.ref);const k=dist(a,norm(h));e+=k;n+=a.length;if(k)out.push(k+'\n R '+x.ref+'\n H '+h)}
 writeFileSync('/tmp/v/out-'+d,out.join('\n'));
 console.log(d,{load:load|0,wer:(100*e/n).toFixed(1),rtf:(ms/1000/sec).toFixed(3),rssMB:process.resourceUsage().maxRSS/1024|0});
+// 2
