@@ -1,0 +1,42 @@
+# 11. Conversa falada, com a palavra "ASTRO"
+
+**Estado:** aceite (2026-12-27)
+
+## Contexto
+
+O utilizador quer falar com o ASTRO sem carregar em botões: diz "ASTRO", como à Alexa. Sem custos e sem comprar equipamento. A voz já corre na VM ([decisão 8](0008-voz-na-vm.md)).
+
+## Decisão
+
+- **A palavra é reconhecida no próprio aparelho**, dentro da página. Enquanto não a ouve, o som não sai dali nem é guardado.
+- **Modelo próprio, treinado para "ASTRO"**, sobre as características de fala do openWakeWord (Apache 2.0). Os modelos já prontos do openWakeWord não têm esta palavra. Os do sherpa-onnx, em inglês e em espanhol, falharam demasiado em testes. O Porcupine exige conta e tem limites de uso.
+- **Duas confirmações.** O modelo do aparelho é pequeno e engana-se. Quando acha que ouviu a palavra, grava até haver silêncio e envia à VM, onde o Parakeet transcreve. Se a frase não começar por "ASTRO", ou por algo que o Parakeet confunda com isso, é deitada fora sem ninguém dar por nada.
+- **Sinal sonoro só com quase certeza** (0,6). Entre 0,2 e 0,6 grava calado, para não tocar à toa.
+- **Falar por cima cala o ASTRO**, sem precisar do nome. Depende de o navegador retirar o som do altifalante do que o microfone ouve; se não o fizer, só o nome o interrompe.
+- **A resposta é dita frase a frase**, à medida que chega. Se demorar mais de 4 segundos, diz "Um instante.".
+- **O modelo sabe que o pedido foi falado**, e que a transcrição pode ter erros.
+- **Autorizações só no ecrã.** Por voz, qualquer pessoa na sala podia aprovar. O ASTRO avisa que precisa delas.
+- **No PC, uma janela que abre com o Windows** ([guia](../../infra/windows/ouvir-sempre.md)). No iPhone, a página aberta, ou um atalho que a abre com `?ouvir`.
+
+## Medições
+
+Vozes e pessoas que não entraram no treino, com o limiar usado (0,2 em dois passos seguidos):
+
+| Teste | Reconheceu |
+| --- | --- |
+| A palavra sozinha, dita por brasileiros e portugueses (Common Voice e MLS; muitas são o fim de "Castro" ou "cadastro") | 71 de 79 |
+| "Astro" e um pedido, vozes sintéticas `edresson` e `jeff` | 73 de 80 |
+| "astro" a meio de uma frase lida depressa | 46 de 79 |
+
+O caminho inteiro, até haver pedido para responder: 59 de 80 com essas duas vozes sintéticas, que pronunciam mal o "tr". Com `cadu`, `faber` e `tugao`, que entraram no treino com outras frases, 106 de 120. A lista de confusões do Parakeet foi feita a olhar para estas transcrições, por isso estes números são otimistas.
+
+Enganos, em fala contínua sem a palavra: cerca de 24 ativações por hora em 12 horas, incluindo gravações com muito ruído, e 15 por hora em 4,5 horas do FLEURS. Dessas 70, **nenhuma** passou a segunda confirmação.
+
+## Limitações
+
+- **Falta validar com a voz do utilizador**, o seu microfone, a sua sala e a VM real. Se falhar muito, o passo seguinte é juntar gravações dessa voz ao treino.
+- **Só ouve com a página aberta.** No PC pode estar minimizada. No iPhone tem de estar à vista e o ecrã aceso; bloqueado, não funciona, nem com os Atalhos Vocais.
+- **O PC e o telemóvel à escuta na mesma sala respondem os dois.**
+- **Cada engano envia à VM alguns segundos do que se disse.** São transcritos e deitados fora, sem ficarem em lado nenhum.
+- **Não distingue pessoas.** Quem disser "ASTRO" fala com ele.
+- O eco e a interrupção foram testados com som gravado, sem altifalante real.

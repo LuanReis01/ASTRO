@@ -3,6 +3,7 @@ import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
+import { fromBase64 } from "./voice/sound.ts";
 import { FAILURE, FAILURES } from "./words.ts";
 
 export type Link =
@@ -50,6 +51,17 @@ export interface State {
   readonly run: Run | undefined;
   readonly problem: string | undefined;
   readonly approvals: readonly Approval[];
+}
+
+/** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
+export interface Reply {
+  /** O mesmo identificador do envio. Um pedido de autorização não o traz. */
+  readonly id?: string;
+  /** O texto todo até agora. */
+  readonly text?: string;
+  readonly done?: boolean;
+  readonly problem?: string;
+  readonly needsApproval?: boolean;
 }
 
 interface HistoryPage {
@@ -119,6 +131,7 @@ export class Store {
     outgoing: [], run: undefined, problem: undefined, approvals: [],
   };
   readonly #watchers = new Set<() => void>();
+  readonly #followers = new Set<(reply: Reply) => void>();
   readonly #connection: Connection;
   #pairing: AbortController | undefined;
   #stream: unknown;
@@ -148,6 +161,10 @@ export class Store {
     this.#watchers.add(watcher);
     return () => { this.#watchers.delete(watcher); };
   };
+
+  follow(follower: (reply: Reply) => void): void { this.#followers.add(follower); }
+
+  #tell(reply: Reply): void { for (const follower of this.#followers) follower(reply); }
 
   #set(change: Partial<State>): void {
     this.#state = { ...this.#state, ...change };
@@ -286,6 +303,7 @@ export class Store {
       case "sessions.changed": return this.#listSoon();
       case "plugin.approval.requested": {
         const approval = this.#watchApproval(payload as ApprovalRecord);
+        this.#tell({ needsApproval: true });
         return this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
       }
       case "plugin.approval.resolved": return this.#dropApproval((payload as { id: string }).id);
@@ -304,16 +322,21 @@ export class Store {
       const text = readText(this.#stream);
       // Entre passos, o Gateway limpa o texto. O anterior fica à vista até o histórico o trazer.
       if (text || run?.id !== event.runId) this.#set({ run: { id: event.runId, text } });
+      if (text) this.#tell({ id: event.runId, text });
       return;
     }
-    if (event.state === "error") this.#set({ problem: FAILURES[event.errorKind ?? ""] ?? FAILURE });
+    const problem = event.state === "error" ? FAILURES[event.errorKind ?? ""] ?? FAILURE : undefined;
+    if (problem) this.#set({ problem });
+    const text = readText(event.message);
+    this.#tell({ id: event.runId, done: true, ...(text && { text }), ...(problem && { problem }) });
     this.#readSoon();
   }
 
   // --- Escrever ---
 
-  async send(text: string): Promise<void> {
-    await this.#deliver({ id: crypto.randomUUID(), text, failed: false });
+  /** Diz se chegou ao Gateway. */
+  async send(text: string, id: string = crypto.randomUUID()): Promise<boolean> {
+    return this.#deliver({ id, text, failed: false });
   }
 
   async retry(id: string): Promise<void> {
@@ -326,7 +349,7 @@ export class Store {
     this.#set({ outgoing: this.#state.outgoing.filter((o) => o.id !== id) });
   }
 
-  async #deliver(message: Outgoing): Promise<void> {
+  async #deliver(message: Outgoing): Promise<boolean> {
     const put = (next: Outgoing) => this.#set({ outgoing: [...this.#state.outgoing.filter((o) => o.id !== next.id), next] });
     put(message);
     this.#set({ problem: undefined });
@@ -348,9 +371,11 @@ export class Store {
         suppressCommandInterpretation: true,
       });
       if (this.#state.current === key) this.#readSoon();
+      return true;
     } catch (error) {
       console.error(error);
       if (this.#state.outgoing.some((o) => o.id === message.id)) put({ ...message, failed: true });
+      return false;
     }
   }
 
@@ -364,6 +389,18 @@ export class Store {
       console.error(error);
       this.#set({ problem: "Não consegui parar a resposta." });
     }
+  }
+
+  // --- Voz ---
+
+  /** O que se disse nesta gravação. `id` é o do envio que se segue, para o modelo saber que foi falado. */
+  async hear(audio: string, id: string): Promise<string> {
+    return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
+  }
+
+  /** O ASTRO a dizer este texto. */
+  async speak(text: string): Promise<ArrayBuffer> {
+    return fromBase64((await this.#connection.request<{ audioBase64: string }>("tts.speak", { text }, 120_000)).audioBase64);
   }
 
   // --- Autorizações ---
