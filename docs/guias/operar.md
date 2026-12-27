@@ -10,6 +10,8 @@
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
 | Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |
 | Ligar um navegador novo | Clicar em **Pedir código** na página e correr na VM o comando que aparece |
+| Falar com o ASTRO sem botões | Carregar uma vez no microfone, no topo da página, e dizer "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, ver [este guia](../../infra/windows/ouvir-sempre.md) |
+| Falar com ele no iPhone | Com a página aberta e o ecrã aceso, funciona como no PC. Um atalho dos Atalhos Vocais pode abrir `https://NOME-DA-VM/astro/?ouvir`, que começa logo a ouvir o pedido. Só com o iPhone desbloqueado |
 | Perdi um dispositivo | `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |

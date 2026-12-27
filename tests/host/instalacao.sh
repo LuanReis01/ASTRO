@@ -112,7 +112,8 @@ falar_e_ouvir() {
   voz speak "$audio" <<<"A reunião com a Beatriz mudou para quinta-feira." || return 1
   ouvido=$(voz transcribe "$audio")
   echo "ouviu: $ouvido"
-  grep -qi "reunião com a Beatriz mudou para quinta-feira" <<<"$ouvido"
+  # A fala varia de cada vez, e "para" pode soar a "para a".
+  grep -qiE "reunião com a Beatriz mudou para (a )?quinta-feira" <<<"$ouvido"
 }
 teste "voz: diz uma frase e reconhece o que disse" falar_e_ouvir
 teste "voz: só o Gateway chega ao serviço" falha_com "não responde" env ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=ubuntu --regid=ubuntu --clear-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js status

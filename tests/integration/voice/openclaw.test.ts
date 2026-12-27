@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { ask } from "../../../packages/voice/src/server.ts";
+import { ask } from "../../../packages/voice/src/client.ts";
 import { startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";

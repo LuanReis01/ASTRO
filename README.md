@@ -4,7 +4,7 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM, a memória própria e a voz. O instalador inclui tudo isto e a identidade. A página para conversar com o ASTRO por escrito, no PC e no telemóvel, funciona com um Gateway de teste. O ASTRO escolhe sozinho entre modelos gratuitos e o Claude Pro. Ainda não há servidor, por isso as contas reais não foram experimentadas.
+Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM, a memória própria e a voz. O instalador inclui tudo isto e a identidade. A página para conversar com o ASTRO, por escrito ou por voz depois de dizer "ASTRO", funciona com um Gateway de teste, no PC e no telemóvel. O ASTRO escolhe sozinho entre modelos gratuitos e o Claude Pro. Ainda não há servidor, por isso as contas reais não foram experimentadas.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -15,9 +15,11 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
+| `packages/wake-word` | [Treino](packages/wake-word/README.md) do modelo que reconhece a palavra "ASTRO" ([decisões](docs/adr/0011-palavra-astro.md)) |
 | `agents/astro` | Identidade: quem o ASTRO é, como fala e como trabalha |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
+| `infra/windows` | [Deixar o PC à escuta](infra/windows/ouvir-sempre.md) da palavra "ASTRO" |
 | `infra/host` | Instalador da VM, serviço, cópias de segurança e monitorização |
 | `docs/guias` | [Instalar na VM](docs/guias/instalar-na-vm.md) e [usar no dia a dia](docs/guias/operar.md) |
 | `tests/integration` | Testes com um Gateway real |

@@ -1,8 +1,9 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import { text } from "node:stream/consumers";
+import { ask } from "./client.ts";
 import { download, RECOGNIZER, voiceId, VOICES } from "./models.ts";
-import { ask, createVoiceServer } from "./server.ts";
+import { createVoiceServer } from "./server.ts";
 
 const env = (name: string): string => {
   const value = process.env[name];
