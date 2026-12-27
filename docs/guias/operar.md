@@ -9,13 +9,13 @@
 | Voltar a ligar | `sudo astro soltar` |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
 | Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |
-| Ligar um navegador novo | Clicar em **Pedir código** na página e correr na VM o comando que aparece |
+| Ligar um navegador novo | Abrir a página com o Tailscale ligado na tua conta. Se for de outra conta, clicar em **Pedir código** e correr na VM o comando que aparece |
 | Falar com o ASTRO sem botões | Carregar uma vez no microfone, no topo da página, e dizer "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, ver [este guia](../../infra/windows/ouvir-sempre.md) |
 | Falar com ele no iPhone | Com a página aberta e o ecrã aceso, funciona como no PC. Um atalho dos Atalhos Vocais pode abrir `https://NOME-DA-VM/astro/?ouvir`, que começa logo a ouvir o pedido. Só com o iPhone desbloqueado |
 | Receber lembretes no PC com a página fechada | Na página, em baixo na lista de conversas, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
-| Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone, pedir um código novo e aprová-lo, e depois tocar em **Receber avisos aqui** |
+| Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone e tocar em **Receber avisos aqui** |
 | Deixar o ASTRO ver o ecrã do PC | Seguir [este guia](../../infra/windows/ver-ecra.md), uma vez. Depois basta dizer "olha para o meu ecrã" |
-| Perdi um dispositivo | `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
+| Perdi um dispositivo | Primeiro, retirá-lo em https://login.tailscale.com/admin/machines (**... > Remove**), senão volta a entrar sozinho. Depois, `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |

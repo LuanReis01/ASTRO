@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { request, type IncomingMessage } from "node:http";
+import { createServer as createHttpServer, request, type IncomingMessage } from "node:http";
 import { createServer } from "node:https";
 import type { AddressInfo, Socket } from "node:net";
 import { tmpdir } from "node:os";
@@ -10,6 +10,8 @@ export const NAME = "astro.teste.ts.net";
 
 /** Faz o que o Tailscale Serve faz na VM: recebe HTTPS com o nome da máquina e entrega ao Gateway em 127.0.0.1. */
 export async function startServe() {
+  /** O aparelho e a conta de quem visita. */
+  let visitor = { address: "100.101.102.103", login: "teste@example.com" };
   const dir = mkdtempSync(join(tmpdir(), "astro-tls-"));
   execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
     "-subj", `/CN=${NAME}`, "-keyout", join(dir, "key"), "-out", join(dir, "cert")], { stdio: "ignore" });
@@ -22,8 +24,8 @@ export async function startServe() {
     host: "127.0.0.1", port: target, method: req.method, path: req.url,
     headers: {
       ...req.headers,
-      "x-forwarded-for": "100.101.102.103", "x-forwarded-host": req.headers.host, "x-forwarded-proto": "https",
-      "tailscale-user-login": "teste@example.com", "tailscale-user-name": "Teste",
+      "x-forwarded-for": visitor.address, "x-forwarded-host": req.headers.host, "x-forwarded-proto": "https",
+      "tailscale-user-login": visitor.login, "tailscale-user-name": "Teste",
     },
   });
   server.on("request", (req, res) => {
@@ -49,9 +51,27 @@ export async function startServe() {
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return {
     origin: `https://${NAME}:${(server.address() as AddressInfo).port}`,
+    from: (address: string, login: string) => { visitor = { address, login }; },
     to: (port: number) => { target = port; },
     /** As ligações seguintes abrem, mas o Gateway nunca chega a falar. */
     mute: (on: boolean) => { mute = on; },
     stop: () => new Promise<void>((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
   };
+}
+
+/** O Tailscale da VM, visto pelo socket local. As contas são: 100.64.0.1, a própria VM; e as que se indicarem. */
+export async function startTailscale(devices: Record<string, { login: string; tags?: string[] }>) {
+  const dir = mkdtempSync(join(tmpdir(), "astro-ts-"));
+  const socket = join(dir, "tailscaled.sock");
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url ?? "/", "http://ts");
+    // O verdadeiro recusa pedidos com outro nome ou vindos de uma página.
+    if (req.headers.host !== "local-tailscaled.sock" || req.headers.origin) return void res.writeHead(403).end();
+    if (url.pathname === "/localapi/v0/status") return void res.end(JSON.stringify({ Self: { TailscaleIPs: ["100.64.0.1"] } }));
+    const found = devices[url.searchParams.get("addr") ?? ""];
+    if (url.pathname !== "/localapi/v0/whois" || !found) return void res.writeHead(404).end("no match for IP:port");
+    res.end(JSON.stringify({ Node: { ...(found.tags && { Tags: found.tags }) }, UserProfile: { LoginName: found.login } }));
+  });
+  await new Promise<void>((ok) => server.listen(socket, ok));
+  return { socket, stop: () => new Promise<void>((ok) => { server.closeAllConnections(); server.close(() => { rmSync(dir, { recursive: true, force: true }); ok(); }); }) };
 }

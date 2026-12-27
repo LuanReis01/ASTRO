@@ -141,15 +141,9 @@ Em alternativa às contas, `sudo astro modelo anthropic` (ou `openai`, `google`,
 
 ## 6. Conversar
 
-Faz isto uma vez em cada dispositivo, com o Tailscale ligado.
+**No PC e no iPhone**, com o Tailscale ligado, abre o endereço do ASTRO no navegador. A conversa abre sozinha, porque ele reconhece os aparelhos da tua conta Tailscale.
 
-1. **No PC**, abre o endereço do ASTRO no navegador e clica em **Pedir código**.
-2. **Na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. O comando mostra os dados do pedido, em inglês. Confirma que o código é o mesmo e responde `y`. A página abre a conversa sozinha.
-3. **No iPhone**, abre o mesmo endereço no Safari e repete.
-
-Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o ASTRO como se fosses tu.
-
-Se adicionares a página ao ecrã principal do iPhone, ela pode pedir um código novo, porque o iOS separa os dados dessa versão dos do Safari.
+Se aparecer **Pedir código**, o aparelho está noutra conta. Clica no botão e, **na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. Confirma que o código é o mesmo e responde `y`. Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o ASTRO como se fosses tu.
 
 Para falar com ele, carrega no microfone no topo da página, autoriza-o e diz "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, segue [este guia](../../infra/windows/ouvir-sempre.md).
 

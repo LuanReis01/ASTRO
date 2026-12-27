@@ -25,8 +25,8 @@ export const PC: Screen = {
 
 /** O motor do Safari só corre com `ASTRO_WEBKIT=1`. Sem ele, só se confirma o ecrã. */
 export const IPHONE: Screen = process.env["ASTRO_WEBKIT"] === "1"
-  ? { name: "iPhone, WebKit", narrow: true, launch: () => webkit.launch(), options: { ...phone, ...LANGUAGE } }
-  : { name: "ecrã de iPhone, Chrome", narrow: true, launch: () => openChromium(), options: { ...phone, ...LANGUAGE } };
+  ? { name: "iPhone, WebKit", narrow: true, launch: () => webkit.launch(), options: { ...phone, ...LANGUAGE, ignoreHTTPSErrors: true } }
+  : { name: "ecrã de iPhone, Chrome", narrow: true, launch: () => openChromium(), options: { ...phone, ...LANGUAGE, ignoreHTTPSErrors: true } };
 
 /** O PC com um ficheiro de som no lugar do microfone. */
 export const hearing = (file: string): Screen => ({

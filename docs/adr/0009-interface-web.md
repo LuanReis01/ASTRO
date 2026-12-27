@@ -11,8 +11,8 @@ O ASTRO precisa de uma página própria, igual no PC e no iPhone, com histórico
 - **Página estática servida pelo próprio Gateway**, em `/astro/`, pelo plugin `astro-web`. Não há outro serviço, outra porta nem outro login, e fica só na rede privada. Um servidor Next.js gastaria memória na VM sem trazer nada a esta página.
 - **Cliente oficial do OpenClaw** (`@openclaw/gateway-client`), na versão do Gateway.
 - **O histórico é o do Gateway.** A página não guarda conversas; por isso todos os dispositivos veem o mesmo.
-- **Ligação por código curto.** A página mostra um código e o dono aprova-o na VM. O token do Gateway nunca passa pelo navegador.
-- **Chave por dispositivo**, criada no navegador e que não se consegue exportar. Retirar um dispositivo na VM corta-lhe o acesso.
+- **Ligação por código curto.** A página mostra um código e o dono aprova-o na VM. Nos aparelhos da conta Tailscale do dono, isso faz-se sozinho ([decisão 18](0018-entrar-sem-codigo.md)). O token do Gateway nunca passa pelo navegador.
+- **Chave por dispositivo**, criada no navegador e que não se consegue exportar. Retirar um dispositivo na VM corta-lhe o acesso; os do dono retiram-se também no Tailscale.
 - **Acesso completo.** O Gateway só reconhece o dono, e só lhe dá a memória, com acesso de administrador.
 - **Nada de fora.** A página recusa código, imagens e ligações de outros sítios. Um texto malicioso podia levar o modelo a mostrar uma imagem cujo endereço contivesse dados pessoais; aqui aparece só como ligação.
 - **Um texto começado por `/` é uma mensagem.** Os comandos do OpenClaw não passam pela política do ASTRO.

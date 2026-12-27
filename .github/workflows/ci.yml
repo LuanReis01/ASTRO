@@ -45,6 +45,8 @@ jobs:
       # O OpenClaw converte com ele o som que a página ouve e diz.
       - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg
       - run: pnpm exec playwright-core install --with-deps webkit
+      # O Safari não aceita o nome de teste do Tailscale por opção, como o Chrome.
+      - run: echo "127.0.0.1 astro.teste.ts.net" | sudo tee -a /etc/hosts
       - run: pnpm test:integration:web
         env:
           ASTRO_WEBKIT: "1"
