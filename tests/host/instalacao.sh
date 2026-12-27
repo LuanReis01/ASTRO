@@ -47,7 +47,7 @@ mv "$trabalho/ak" ~ubuntu/.ssh/authorized_keys
 
 # --- Instalar ---
 # O pior caso: tudo o que se cria em /opt nasce gravável por todos.
-command -v setfacl >/dev/null || apt-get install -qy acl >/dev/null 2>&1
+command -v setfacl >/dev/null || { apt-get update -q && apt-get install -qy acl; } >/dev/null 2>&1
 setfacl -m d:u::rwx,d:g::rwx,d:o::rwx /opt
 if ! instalar >"$trabalho/instalar.log" 2>&1; then
   tail -60 "$trabalho/instalar.log"
