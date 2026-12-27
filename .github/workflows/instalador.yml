@@ -9,6 +9,7 @@ on:
       - "packages/openclaw-plugin/**"
       - "packages/openclaw-memory/**"
       - "packages/memory/**"
+      - "packages/voice/**"
       - "agents/**"
       - "packages/policy/**"
       - "scripts/empacotar.sh"

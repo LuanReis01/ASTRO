@@ -1,0 +1,11 @@
+[Unit]
+Description=ASTRO: entrada do serviço de voz, só para o Gateway
+
+[Socket]
+ListenStream=/run/astro-voz.sock
+SocketUser=astro
+SocketGroup=astro
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

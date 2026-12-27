@@ -59,3 +59,27 @@ jobs:
       - run: pnpm memory download-model
       - run: pnpm test:integration:memory
       - run: pnpm test:recall
+
+  # Em ARM64, como a VM, e com os modelos reais.
+  voice:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    env:
+      ASTRO_VOICE_MODEL_DIR: /tmp/astro-voz
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/astro-voz
+          key: voz-${{ hashFiles('packages/voice/src/models.ts') }}
+      - run: pnpm voice download
+      - run: pnpm test:integration:voice
