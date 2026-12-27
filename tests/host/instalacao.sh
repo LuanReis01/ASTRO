@@ -46,6 +46,9 @@ teste "recusa instalar se o administrador não tiver chave SSH" falha_com "não 
 mv "$trabalho/ak" ~ubuntu/.ssh/authorized_keys
 
 # --- Instalar ---
+# O pior caso: tudo o que se cria em /opt nasce gravável por todos.
+command -v setfacl >/dev/null || apt-get install -qy acl >/dev/null 2>&1
+setfacl -m d:u::rwx,d:g::rwx,d:o::rwx /opt
 if ! instalar >"$trabalho/instalar.log" 2>&1; then
   tail -60 "$trabalho/instalar.log"
   echo "FALHA a instalação não terminou"
@@ -59,6 +62,7 @@ teste "o Gateway só escuta dentro da VM" so_loopback
 teste "o serviço corre sem privilégios" bash -c '[[ $(ps -o user= -p "$(systemctl show -p MainPID --value astro-gateway)") == astro ]]'
 teste "o serviço não consegue alterar a própria configuração" falha_com "denied" setpriv --reuid=astro --regid=astro --init-groups bash -c 'echo x >>/etc/astro/openclaw/base.json5'
 teste "outros utilizadores não leem os segredos" falha_com "denied" setpriv --reuid=ubuntu --regid=ubuntu --clear-groups cat /etc/astro/gateway.env
+teste "só o root altera os programas instalados" bash -c '! find /opt/astro ! -type l -perm /022 | grep .'
 teste "SSH sem palavras-passe nem root" bash -c 'c=$(sshd -T); grep -qx "passwordauthentication no" <<<"$c" && grep -qx "permitrootlogin no" <<<"$c" && grep -qx "allowusers ubuntu" <<<"$c"'
 teste "a auditoria do OpenClaw não tem problemas críticos" bash -c 'astro auditoria | grep "0 critical"'
 teste "ferramenta de nível 1 funciona" bash -c "$(declare -f invocar token); invocar sessions_list | grep '\"ok\":true'"

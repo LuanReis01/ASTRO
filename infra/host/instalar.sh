@@ -38,7 +38,7 @@ instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
   apt-get update -q
   apt-get -qy -o Dpkg::Options::=--force-confold upgrade
-  apt-get -qy install --no-install-recommends age ca-certificates curl gpg jq logrotate nftables openssh-server unattended-upgrades xz-utils
+  apt-get -qy install --no-install-recommends acl age ca-certificates curl gpg jq logrotate nftables openssh-server unattended-upgrades xz-utils
   timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
 }
 
@@ -101,6 +101,7 @@ instalar_node() {
   curl -fsSL --retry 3 -o "$tmp/node.tar.xz" "https://nodejs.org/dist/v$NODE_VERSAO/$nome.tar.xz"
   echo "$NODE_SHA256  $tmp/node.tar.xz" | sha256sum -c --quiet || erro "O ficheiro do Node.js não corresponde ao esperado."
   tar -xJf "$tmp/node.tar.xz" -C /opt/astro --no-same-owner
+  chmod -R go-w "/opt/astro/$nome"
   ln -sfn "$nome" /opt/astro/node
   rm -rf "$tmp"
 }
@@ -123,6 +124,10 @@ instalar_openclaw() {
     npm ci --omit=dev --ignore-scripts --no-audit --no-fund
     npm rebuild openclaw
   )
+  # Se a pasta-mãe tiver ACL herdadas, o npm cria ficheiros que qualquer utilizador altera.
+  # O OpenClaw ignora esses plugins, incluindo o do modelo de IA.
+  setfacl -R -b -k "$novo"
+  chmod -R go-w "$novo"
   echo "$marca" >"$novo/.marca"
 
   if [[ -d /opt/astro/runtime ]]; then
