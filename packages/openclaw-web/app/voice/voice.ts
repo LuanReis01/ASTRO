@@ -58,6 +58,8 @@ export class Voice {
   #request = 0;
   #transcribing = false;
   #called = false;
+  /** Avisos à espera de silêncio. */
+  #announcements: string[] = [];
   #patience: ReturnType<typeof setTimeout> | undefined;
   readonly #ready = new Map<string, AudioBuffer>();
 
@@ -137,6 +139,7 @@ export class Voice {
     this.#listeningTo = 0;
     this.#transcribing = false;
     this.#request += 1;
+    this.#announcements = [];
     this.#ready.clear();
     this.#analyser = undefined;
     this.#context = undefined;
@@ -250,6 +253,12 @@ export class Voice {
         : this.#transcribing || this.#asked || this.#mouth?.busy ? "thinking"
         : "waiting",
     });
+    if (this.#state.mode !== "waiting" || this.#mouth?.busy) return;
+    const announcement = this.#announcements.shift();
+    if (announcement === undefined) return;
+    this.#chat = this.#store.get().current;
+    this.#chime();
+    this.#mouth?.say(announcement);
   }
 
   #hear({ step, heard }: Extract<EarMessage, { kind: "heard" }>): void {
@@ -304,6 +313,14 @@ export class Voice {
     if (this.#asked?.id !== id) return;
     this.#forget();
     this.#set({ problem: "Não consegui enviar o pedido. Ele está na conversa, para tentar de novo." });
+    this.#settle();
+  }
+
+  /** Diz um aviso em voz alta, se estiver a ouvir. Não interrompe ninguém: espera pelo fim da conversa. */
+  announce(text: string): void {
+    const { mode } = this.#state;
+    if (mode === "off" || mode === "elsewhere") return;
+    this.#announcements.push(text);
     this.#settle();
   }
 

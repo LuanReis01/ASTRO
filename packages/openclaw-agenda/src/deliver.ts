@@ -1,4 +1,5 @@
 import type { Agenda, Notice } from "./agenda.ts";
+import type { Alert } from "./alerts.ts";
 import { when } from "./words.ts";
 
 /** O que a entrega precisa do OpenClaw. */
@@ -7,12 +8,18 @@ export interface Host {
   post(notice: Notice, body: string): Promise<string | undefined>;
   /** Cumpre um pedido numa conversa à parte, sem ninguém a acompanhar. */
   work(notice: Notice, signal: AbortSignal): Promise<{ readonly text: string; readonly external: boolean }>;
+  /** Avisa os dispositivos, mesmo com a página fechada. */
+  alert(alert: Alert): Promise<unknown>;
   readonly warn: (message: string) => void;
 }
 
 const MAX_ATTEMPTS = 3;
 /** Atraso a partir do qual vale a pena dizer para quando era. */
 const LATE_MS = 5 * 60_000;
+
+const alertFor = ({ kind, content }: Notice) => (kind === "reminder"
+  ? { title: "Lembrete", text: content, spoken: `Lembrete: ${content}.` }
+  : { title: "Tarefa pronta", text: content, spoken: `Terminei a tarefa agendada: ${content}. O resultado está na conversa.` });
 
 export function createDelivery(agenda: Agenda, zone: string, host: Host, now: () => number = Date.now) {
   const late = ({ dueAt }: Notice) => (now() - dueAt.getTime() > LATE_MS ? ` (era para ${when(dueAt, zone)})` : "");
@@ -31,6 +38,8 @@ export function createDelivery(agenda: Agenda, zone: string, host: Host, now: ()
         return undefined;
       });
       await agenda.settle(notice.id, { body, sessionKey, external });
+      // Já está na conversa: se o aviso se perder, não se repete a entrega.
+      await host.alert({ ...alertFor(notice), sessionKey }).catch((error: unknown) => host.warn(`aviso não enviado: ${String(error)}`));
     }
   }
 

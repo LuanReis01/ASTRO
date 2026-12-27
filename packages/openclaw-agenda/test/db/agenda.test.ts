@@ -101,23 +101,26 @@ describe("agenda", () => {
     const signal = new AbortController().signal;
     const setup = (over: Partial<Host> = {}, now = at("2026-12-26T18:00")) => {
       const posts: string[] = [];
+      const alerts: string[] = [];
       const warnings: string[] = [];
       const host: Host = {
         post: async (notice, body) => { posts.push(body); return notice.sessionKey; },
         work: async () => ({ text: "Está sol.", external: false }),
+        alert: async (alert) => { alerts.push(`${alert.title}: ${alert.text}`); },
         warn: (message) => { warnings.push(message); },
         ...over,
       };
-      return { posts, warnings, delivery: createDelivery(agenda, LISBON, host, () => now.getTime()) };
+      return { posts, alerts, warnings, delivery: createDelivery(agenda, LISBON, host, () => now.getTime()) };
     };
     const settled = async () => (await db.pool.query("select session_key, body, external from memory.notices where settled_at is not null")).rows;
 
     test("um lembrete é escrito uma só vez", async () => {
       await agenda.create(entry(), NOW);
       await agenda.collect(at("2026-12-26T18:00"));
-      const { posts, delivery } = setup();
+      const { posts, alerts, delivery } = setup();
       await delivery.reminders(signal);
       await delivery.reminders(signal);
+      assert.deepEqual(alerts, ["Lembrete: Ligar para a mãe"]);
       assert.deepEqual(posts, ["⏰ **Lembrete:** Ligar para a mãe"]);
     });
 
@@ -138,6 +141,16 @@ describe("agenda", () => {
       await delivery.reminders(signal);
       assert.equal((await settled())[0].session_key, null);
       assert.equal((await agenda.untold("agent:main:outra", "r", false)).length, 1);
+    });
+
+    test("um aviso que não sai não repete o lembrete", async () => {
+      await agenda.create(entry(), NOW);
+      await agenda.collect(at("2026-12-26T18:00"));
+      const { posts, warnings, delivery } = setup({ alert: async () => { throw new Error("sem rede"); } });
+      await delivery.reminders(signal);
+      await delivery.reminders(signal);
+      assert.equal(posts.length, 1);
+      assert.match(warnings[0]!, /sem rede/);
     });
 
     test("uma tarefa entrega o resultado, e se falhar três vezes diz que falhou", async () => {
