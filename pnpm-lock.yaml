@@ -110,6 +110,16 @@ importers:
         specifier: workspace:*
         version: link:../policy
 
+  packages/openclaw-screen:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+    devDependencies:
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+
   packages/openclaw-web:
     dependencies:
       openclaw:

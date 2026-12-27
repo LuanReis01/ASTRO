@@ -36,5 +36,8 @@ export const RULES: Rules = {
   astro_agenda_list: 1,
   astro_agenda_cancel: 1,
 
+  // O plugin do ecrã pede aprovação se a mensagem da pessoa não pedir para olhar.
+  astro_screen_look: 1,
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

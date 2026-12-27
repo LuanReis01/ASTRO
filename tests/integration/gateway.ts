@@ -52,7 +52,7 @@ export interface GatewayOptions {
 
 /** Acrescenta à configuração-base um modelo e o acesso por HTTP à conversa. */
 function withModel(config: string, baseUrl: string): string {
-  const provider = { baseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text"] }] };
+  const provider = { baseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text", "image"] }] };
   return config
     .replace("defaults: {", 'defaults: { model: { primary: "falso/falso" },')
     .replace("gateway: {", `models: { mode: "merge", providers: { falso: ${JSON.stringify(provider)} } },
@@ -73,6 +73,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
     .replace("/opt/astro/packages/openclaw-agenda", join(ROOT, "packages/openclaw-agenda"))
+    .replace("/opt/astro/packages/openclaw-screen", join(ROOT, "packages/openclaw-screen"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
