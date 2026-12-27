@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import type { Alerts } from "./alerts.ts";
+import { AlertsSwitch } from "./AlertsSwitch.tsx";
 import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { Pairing } from "./Pairing.tsx";
@@ -7,12 +9,12 @@ import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
 import type { Voice } from "./voice/voice.ts";
 import { when } from "./words.ts";
 
-export function App({ store, voice }: { store: Store; voice: Voice }) {
+export function App({ store, voice, alerts }: { store: Store; voice: Voice; alerts: Alerts }) {
   const state = useSyncExternalStore(store.watch, store.get);
   const { link } = state;
   if (link.kind === "unpaired" || link.kind === "pairing") return <Pairing link={link} onPair={() => void store.pair()} />;
   if (link.kind === "refused") return <Refused reason={link.reason} />;
-  return <Talk store={store} voice={voice} state={state} />;
+  return <Talk store={store} voice={voice} alerts={alerts} state={state} />;
 }
 
 function Refused({ reason }: { reason: string }) {
@@ -39,7 +41,7 @@ export const Mark = () => (
   </svg>
 );
 
-function Talk({ store, voice, state }: { store: Store; voice: Voice; state: State }) {
+function Talk({ store, voice, alerts, state }: { store: Store; voice: Voice; alerts: Alerts; state: State }) {
   const [listOpen, setListOpen] = useState(false);
   const { link, chats, current } = state;
   const online = link.kind === "online";
@@ -52,7 +54,9 @@ function Talk({ store, voice, state }: { store: Store; voice: Voice; state: Stat
 
   return (
     <div className="talk">
-      <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go} />
+      <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go}>
+        <AlertsSwitch alerts={alerts} online={online} />
+      </ChatList>
       <main>
         <header>
           <button className="icon only-narrow" aria-label="Conversas" onClick={() => setListOpen(true)}>
@@ -73,12 +77,13 @@ function Talk({ store, voice, state }: { store: Store; voice: Voice; state: Stat
   );
 }
 
-function ChatList({ chats, current, open, onClose, onOpen }: {
+function ChatList({ chats, current, open, onClose, onOpen, children }: {
   chats: readonly Chat[];
   current: string | undefined;
   open: boolean;
   onClose: () => void;
   onOpen: (key: string | undefined) => void;
+  children: ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -108,6 +113,7 @@ function ChatList({ chats, current, open, onClose, onOpen }: {
           ))}
         </ul>
         {!chats.length && <p className="quiet">As conversas aparecem aqui, em todos os seus dispositivos.</p>}
+        {children}
       </nav>
     </>
   );

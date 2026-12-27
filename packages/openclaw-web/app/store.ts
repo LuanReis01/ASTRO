@@ -391,6 +391,19 @@ export class Store {
     }
   }
 
+  // --- Avisos ---
+
+  async alertsKey(): Promise<string> {
+    return (await this.#connection.request<{ key: string }>("astro.alerts.key", {})).key;
+  }
+
+  /** Com `greet`, o ASTRO manda logo um aviso de teste a este navegador e diz se saiu. */
+  subscribeAlerts(subscription: object, greet: boolean): Promise<{ sent?: number }> {
+    return this.#connection.request("astro.alerts.subscribe", { subscription, greet });
+  }
+
+  async unsubscribeAlerts(): Promise<void> { await this.#connection.request("astro.alerts.unsubscribe", {}); }
+
   // --- Voz ---
 
   /** O que se disse nesta gravação. `id` é o do envio que se segue, para o modelo saber que foi falado. */

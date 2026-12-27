@@ -9,6 +9,8 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
   "/": ["index.html", "text/html; charset=utf-8"],
   "/app.js": ["app.js", "text/javascript; charset=utf-8"],
   "/app.css": ["app.css", "text/css; charset=utf-8"],
+  "/sw.js": ["sw.js", "text/javascript; charset=utf-8"],
+  "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
   "/icon.svg": ["icon.svg", "image/svg+xml"],
   "/icon-180.png": ["icon-180.png", "image/png"],
   // A escuta da palavra corre toda no navegador: o programa que corre os modelos e os quatro modelos.
@@ -27,7 +29,7 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
  */
 const HEADERS: Readonly<Record<string, string>> = {
   "content-security-policy": [
-    "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "style-src 'self'", "img-src 'self'", "connect-src 'self'",
+    "default-src 'none'", "script-src 'self' 'wasm-unsafe-eval'", "worker-src 'self'", "style-src 'self'", "img-src 'self'", "connect-src 'self'", "manifest-src 'self'",
     "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join("; "),
   "cross-origin-opener-policy": "same-origin",

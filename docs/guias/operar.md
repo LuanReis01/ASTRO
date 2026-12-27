@@ -12,6 +12,8 @@
 | Ligar um navegador novo | Clicar em **Pedir código** na página e correr na VM o comando que aparece |
 | Falar com o ASTRO sem botões | Carregar uma vez no microfone, no topo da página, e dizer "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, ver [este guia](../../infra/windows/ouvir-sempre.md) |
 | Falar com ele no iPhone | Com a página aberta e o ecrã aceso, funciona como no PC. Um atalho dos Atalhos Vocais pode abrir `https://NOME-DA-VM/astro/?ouvir`, que começa logo a ouvir o pedido. Só com o iPhone desbloqueado |
+| Receber lembretes no PC com a página fechada | Na página, em baixo na lista de conversas, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
+| Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone, pedir um código novo e aprová-lo, e depois tocar em **Receber avisos aqui** |
 | Perdi um dispositivo | `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |

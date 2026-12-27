@@ -1,11 +1,14 @@
 import { createExposure } from "@astro/memory/exposure";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
 import { Agenda } from "./agenda.ts";
+import { Alerts, createSend } from "./alerts.ts";
 import { contextFor, contextForTask } from "./context.ts";
 import { createDelivery } from "./deliver.ts";
 import { createGuard } from "./guard.ts";
 import { createHost } from "./host.ts";
+import { registerMethods } from "./methods.ts";
 import { createTools, TOOLS } from "./tools.ts";
 
 const TICK_MS = 10_000;
@@ -26,7 +29,13 @@ export default definePluginEntry({
     // Só para saber que conversas leram conteúdo externo.
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
-    const host = createHost(api, isExposed, () => contextForTask(agenda, zone));
+    const alerts = new Alerts(pool, {
+      send: createSend(api.config.gateway?.publicOrigin ?? "https://astro.invalid"),
+      approved: async () => new Set((await listDevicePairing()).paired.map((device) => device.deviceId)),
+      warn: (message) => api.logger.warn(`astro-agenda: ${message}`),
+    });
+    registerMethods(api, alerts);
+    const host = createHost(api, { isExposed, context: () => contextForTask(agenda, zone), alert: (alert) => alerts.send(alert) });
 
     api.registerTool({
       contextVersion: 2,

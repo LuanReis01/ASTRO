@@ -140,6 +140,14 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     assert.equal(await page.locator(".ear.hearing").count(), 0);
   });
 
+  test("um lembrete que chega com a página a ouvir é dito em voz alta", async () => {
+    await mode(page, "waiting");
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(
+      new MessageEvent("message", { data: { kind: "alert", spoken: "Lembrete: tirar o bolo do forno." } })));
+    await until("dizer o lembrete", () => voice.spoken.includes("Lembrete: tirar o bolo do forno."));
+    await mode(page, "waiting");
+  });
+
   test("ao recarregar volta a ouvir sozinho, e desligar larga o microfone", async () => {
     await page.reload();
     await page.locator(".ear.waiting, .ear.blocked").waitFor({ timeout: 15_000 });

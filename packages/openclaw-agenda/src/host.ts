@@ -1,5 +1,6 @@
 import { askRecall } from "@astro/memory/bridge";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import type { Alert } from "./alerts.ts";
 import type { Host } from "./deliver.ts";
 import { isTask, TASK_MARK } from "./guard.ts";
 
@@ -7,9 +8,16 @@ const WORK_MS = 5 * 60_000;
 const BRIEF = "Esta é uma tarefa que o usuário agendou e que você está cumprindo agora, sem ninguém na conversa. "
   + "Não faça perguntas nem prometa nada para depois: entregue o resultado. Se faltar uma ferramenta, diga em uma frase o que não deu para fazer.";
 
+export interface HostOptions {
+  isExposed(sessionId: string): Promise<boolean>;
+  /** O que uma tarefa deve saber antes de começar. */
+  context(): Promise<string>;
+  alert(alert: Alert): Promise<unknown>;
+}
+
 const agentOf = (sessionKey: string) => sessionKey.split(":")[1] ?? "main";
 
-export function createHost(api: OpenClawPluginApi, isExposed: (sessionId: string) => Promise<boolean>, context: () => Promise<string>): Host & { saw(sessionKey?: string, sessionId?: string): void } {
+export function createHost(api: OpenClawPluginApi, { isExposed, context, alert }: HostOptions): Host & { saw(sessionKey?: string, sessionId?: string): void } {
   const { subagent, system } = api.runtime;
   /** As conversas das tarefas a correr, para saber se leram conteúdo externo. */
   const running = new Map<string, string | undefined>();
@@ -17,6 +25,8 @@ export function createHost(api: OpenClawPluginApi, isExposed: (sessionId: string
   return {
     warn: (message) => api.logger.warn(`astro-agenda: ${message}`),
     saw(sessionKey, sessionId) { if (isTask(sessionKey)) running.set(sessionKey!, sessionId); },
+
+    alert,
 
     async post(notice, body) {
       const generation = await system.captureSessionGeneration({ agentId: agentOf(notice.sessionKey), sessionKey: notice.sessionKey });

@@ -17,6 +17,8 @@ interface Spoken {
 }
 
 const MARK = "PASSOS:";
+/** Um pedido de título cita a mensagem com as aspas protegidas, e esse não é para seguir. */
+const SCRIPTED = /PASSOS:\[(\{"|\])/;
 const spoken = new Map<string, Spoken>();
 const plain = (content: unknown): string =>
   typeof content === "string" ? content : (content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
@@ -51,7 +53,7 @@ export async function startFakeModel() {
         res.end(JSON.stringify({ errors: [{ code: 3036, message: "You have used up your daily free allocation of 10,000 neurons." }], success: false }));
         return;
       }
-      const asked = messages.findLastIndex((m) => m.role === "user" && plain(m.content).includes(MARK));
+      const asked = messages.findLastIndex((m) => m.role === "user" && SCRIPTED.test(plain(m.content)));
       const lastUser = messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool");
       const steps: Step[] = asked < 0 ? [] : JSON.parse(plain(messages[asked]!.content).split(MARK)[1]!);
       const done = messages.slice(asked + 1).filter((m) => m.role === "tool").length;
