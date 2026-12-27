@@ -1,0 +1,6 @@
+{
+  "name": "astro-runtime",
+  "private": true,
+  "description": "Só o OpenClaw, na versão exata que corre na VM",
+  "dependencies": { "openclaw": "2026.11.35" }
+}

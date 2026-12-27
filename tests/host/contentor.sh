@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Corre tests/host/instalacao.sh num contentor com systemd. Precisa de Docker.
+# TESTE_CA, opcional: certificado extra, para redes com proxy.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+scripts/empacotar.sh
+docker build -q -t astro-teste tests/host
+docker rm -f astro-teste >/dev/null 2>&1 || true
+docker run -d --name astro-teste --privileged --cgroupns=private --tmpfs /run --tmpfs /tmp:exec astro-teste >/dev/null
+trap 'docker rm -f astro-teste >/dev/null' EXIT
+until docker exec astro-teste systemctl is-active -q multi-user.target 2>/dev/null; do sleep 1; done
+docker cp -q dist/astro-instalador.tar.gz astro-teste:/root/
+docker cp -q tests/host/instalacao.sh astro-teste:/root/
+if [[ -n ${TESTE_CA:-} ]]; then
+  docker cp -q "$TESTE_CA" astro-teste:/usr/local/share/ca-certificates/teste.crt
+  docker exec astro-teste update-ca-certificates >/dev/null 2>&1
+fi
+docker exec -e ASTRO_MAQUINA_DESCARTAVEL=1 -e ASTRO_SEM_TAILSCALE="${ASTRO_SEM_TAILSCALE:-}" \
+  -e NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt \
+  astro-teste /root/instalacao.sh /root/astro-instalador.tar.gz

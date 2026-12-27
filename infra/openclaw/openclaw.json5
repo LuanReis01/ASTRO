@@ -10,8 +10,12 @@
       mode: "token",
       token: { source: "env", provider: "default", id: "OPENCLAW_GATEWAY_TOKEN" },
     },
-    // O Tailscale Serve é ligado na tarefa 1.4, já na VM.
+    // O Tailscale Serve é ligado por "sudo astro rede", fora do OpenClaw, para que o
+    // serviço não precise de permissões sobre o Tailscale.
     tailscale: { mode: "off" },
+    // O Serve entrega os pedidos a partir da própria VM, com o endereço real no cabeçalho.
+    trustedProxies: ["127.0.0.1"],
+    nodes: { pairing: { sshVerify: false } },
   },
   update: { channel: "extended-stable", checkOnStart: false },
   tools: {
@@ -30,6 +34,8 @@
       "ask_user",
     ],
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
+    // Sem isto, o modelo só chega às ferramentas por "dispatch_action", que a política recusa.
+    toolSearch: false,
     exec: { security: "deny", ask: "always" },
     elevated: { enabled: false },
     sessions: { visibility: "agent" },

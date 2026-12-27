@@ -7,8 +7,9 @@
   "scripts": {
     "build": "pnpm --filter \"@astro/openclaw-*\" build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"packages/*/test/*.test.ts\"",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"tests/host/*.test.ts\"",
     "test:integration": "pnpm build && node --test \"tests/integration/*.test.ts\"",
+    "test:host": "tests/host/contentor.sh",
     "test:integration:memory": "pnpm build && node --test \"tests/integration/memory/*.test.ts\"",
     "test:recall": "node --test packages/memory/eval/recall.test.ts",
     "memory": "node packages/memory/src/cli.ts",

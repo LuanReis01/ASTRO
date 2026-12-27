@@ -1,0 +1,38 @@
+# Instala o ASTRO de raiz numa máquina ARM64 com Ubuntu 24.04, como a VM da Oracle,
+# e provoca falhas para confirmar que recupera.
+name: Instalador da VM
+on:
+  pull_request:
+    paths: &caminhos
+      - "infra/host/**"
+      - "infra/openclaw/**"
+      - "packages/openclaw-plugin/**"
+      - "packages/policy/**"
+      - "scripts/empacotar.sh"
+      - "tests/host/**"
+      - ".github/workflows/instalador.yml"
+  push:
+    branches: [main]
+    paths: *caminhos
+permissions:
+  contents: read
+concurrency:
+  group: instalador-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.24.0
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: shellcheck -x -P infra/host infra/host/astro infra/host/*.sh scripts/empacotar.sh
+      - run: scripts/empacotar.sh
+      - run: sudo ASTRO_MAQUINA_DESCARTAVEL=1 tests/host/instalacao.sh dist/astro-instalador.tar.gz

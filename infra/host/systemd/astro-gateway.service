@@ -1,0 +1,63 @@
+[Unit]
+Description=ASTRO: Gateway OpenClaw com a política de autorização
+Wants=network-online.target
+After=network-online.target astro-firewall.service
+# Com o travão puxado, o serviço não arranca, nem depois de reiniciar a VM.
+ConditionPathExists=!/var/lib/astro/policy/brake
+# Nunca desistir: depois de várias falhas, os intervalos crescem até 2 minutos.
+StartLimitIntervalSec=0
+
+[Service]
+User=astro
+Group=astro
+WorkingDirectory=/var/lib/astro/casa
+EnvironmentFile=/opt/astro/host/sistema/ambiente.env
+EnvironmentFile=/etc/astro/gateway.env
+EnvironmentFile=-/etc/astro/modelo.env
+ExecStart=/opt/astro/node/bin/node /opt/astro/runtime/node_modules/openclaw/openclaw.mjs gateway --port 18789
+# Só conta como arrancado depois de provar que o plugin de autorização decide.
+ExecStartPost=/opt/astro/host/verificar-arranque.sh
+Restart=always
+RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=120
+# 78 = configuração inválida; repetir não resolve.
+RestartPreventExitStatus=78
+SuccessExitStatus=0 143
+TimeoutStartSec=240
+TimeoutStopSec=90
+KillMode=mixed
+OOMPolicy=continue
+MemoryHigh=5G
+MemoryMax=6G
+TasksMax=1024
+
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/astro
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service mincore
+SystemCallErrorNumber=EPERM
+# Serviço de metadados da OCI: pode entregar credenciais da máquina.
+IPAddressDeny=169.254.0.0/16
+
+[Install]
+WantedBy=multi-user.target
