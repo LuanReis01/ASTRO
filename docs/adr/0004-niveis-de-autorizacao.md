@@ -18,7 +18,7 @@ O agente lê conteúdo que pode ter instruções maliciosas. Uma instrução no 
 ## Limitações conhecidas
 
 - **`web_fetch` e `browser` ficam fechados.** Um URL escolhido pelo modelo pode levar dados da memória para fora. Entram com um agente leitor sem acesso à memória.
-- **`web_search` está aberto.** O texto da pesquisa segue para o fornecedor de pesquisa e pode incluir dados pessoais.
+- **`web_search` está aberto.** O texto da pesquisa segue para o fornecedor de pesquisa e pode incluir dados pessoais (ver ADR 17).
 - **As aprovações expiram ao fim de 10 minutos**, o máximo do OpenClaw. A fila própria fica para a Fase 5.
 - **O texto de aprovação tem 512 caracteres.** Um pedido maior aparece com o aviso de que foi cortado.
 - **Os testes de integração chamam as ferramentas por HTTP, sem modelo.** O percurso completo, com um modelo e uma aprovação no telemóvel, é validado na tarefa 1.5.

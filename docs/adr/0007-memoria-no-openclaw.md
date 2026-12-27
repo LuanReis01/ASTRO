@@ -21,7 +21,7 @@ A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode
 - **PostgreSQL 16 do Ubuntu**, com correções de segurança automáticas. Não abre portas: o acesso é por socket local e pelo utilizador do sistema, sem palavras-passe.
 - **Os modelos e a identidade são do `root`.** O serviço lê-os e não os altera.
 - **A memória entra nas cópias cifradas.** Repor uma cópia enche primeiro uma base nova e só depois troca. Se algo falhar, fica a anterior.
-- **A pesquisa Web fica desligada** até se escolher um fornecedor que passe pelos plugins.
+- **Os modelos abrem no arranque.** Abri-los para o Gateway durante vários segundos. Na primeira mensagem, isso fazia falhar a ligação à base de dados e a resposta saía sem memória.
 
 ## O que os testes com um Gateway real mostraram
 
@@ -32,6 +32,6 @@ A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode
 
 ## Limitações
 
-- **A pesquisa Web nativa de alguns modelos não passa pelos plugins**, por isso não marca a conversa. Por isso está desligada.
+- **A pesquisa Web nativa de alguns modelos não passa pelos plugins**, por isso não marca a conversa. Por isso a configuração fixa um fornecedor que passa (ADR 17).
 - **Quando o OpenClaw resume uma conversa longa**, não há uma passagem extra para guardar factos. Conta o que o agente guardou durante a conversa.
 - **Falta validar na VM**, com o iPhone e o computador reais.

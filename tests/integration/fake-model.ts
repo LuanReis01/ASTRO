@@ -96,6 +96,8 @@ export async function startFakeModel() {
     lastOptions: () => last,
     /** O corpo do último pedido, com imagens. */
     lastBody: () => JSON.stringify(requests.at(-1) ?? []),
+    /** As ferramentas oferecidas no último pedido. */
+    lastTools: () => ((last["tools"] ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name),
     /** Tudo o que o último pedido enviou ao modelo. */
     lastRequest: () => (requests.at(-1) ?? []).map((m) => plain(m.content ?? "")).join("\n"),
     stop: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),

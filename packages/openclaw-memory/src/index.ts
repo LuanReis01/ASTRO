@@ -32,12 +32,13 @@ function lazy<T>(load: () => Promise<T>): () => Promise<T> {
   return () => (loading ??= load().catch((error: unknown) => { loading = undefined; throw error; }));
 }
 
-function localModels(dir: string): { embedder: Embedder; reranker: Reranker } {
+function localModels(dir: string): { embedder: Embedder; reranker: Reranker; warm: () => Promise<void> } {
   const embedder = lazy(() => createLocalEmbedder(dir));
   const reranker = lazy(() => createLocalReranker(dir));
   return {
     embedder: { id: MODEL.id, embed: async (texts, purpose) => (await embedder()).embed(texts, purpose) },
     reranker: { score: async (query, texts) => (await reranker()).score(query, texts) },
+    warm: async () => { await embedder(); await reranker(); },
   };
 }
 
@@ -53,9 +54,19 @@ export default definePluginEntry({
     const pool = new pg.Pool({ connectionString, max: 4, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-memory: ${error.message}`));
+    const models = typeof modelDir === "string" ? localModels(modelDir) : undefined;
+    // Abrir os modelos para o processo durante vários segundos. Se calhasse na primeira mensagem, as
+    // ligações à base de dados passavam do limite de tempo e o ASTRO respondia sem memória.
+    const ready = lazy(async () => {
+      if (!models) return;
+      await models.warm();
+      api.logger.info("astro-memory: modelos prontos");
+    });
+    // Se falhar, a pesquisa por texto continua a funcionar e regista o erro.
+    const loaded = () => ready().catch(() => undefined);
     const memory = new Memory({
       pool,
-      ...(typeof modelDir === "string" ? localModels(modelDir) : {}),
+      ...models,
       onError: (error) => api.logger.warn(`astro-memory: modelo indisponível, a pesquisa fica menos certeira: ${String(error)}`),
     });
     const exposure = createExposure(pool);
@@ -104,6 +115,7 @@ export default definePluginEntry({
       if (!context.toolAuthority?.allows("astro_memory_search")) return undefined;
       const message = event.currentUserMessage ?? event.prompt;
       try {
+        await loaded();
         if (context.sessionId) await review.hear(context.sessionId, message);
         const prependContext = await remember(message);
         context.toolAuthority.assertActive();
@@ -124,7 +136,8 @@ export default definePluginEntry({
       // As tarefas agendadas correm sem ferramentas do usuário, mas precisam de saber quem ele é.
       apiVersion: 2,
       start({ scheduler }) {
-        offerRecall(remember);
+        offerRecall(async (message) => { await loaded(); return remember(message); });
+        ready().catch((error: unknown) => api.logger.warn(`astro-memory: modelos por carregar: ${String(error)}`));
         scheduler.schedule({
           id: "revisao", delayMs: REVIEW_EVERY_MS, everyMs: REVIEW_EVERY_MS,
           run: async () => {

@@ -8,6 +8,9 @@ importers:
 
   .:
     devDependencies:
+      '@openclaw/parallel-plugin':
+        specifier: 2026.11.35
+        version: 2026.11.35(openclaw@2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1))
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
@@ -614,6 +617,14 @@ packages:
   '@openclaw/gateway-protocol@2026.11.35':
     resolution: {integrity: sha512-si2h6QMTHo70V+SAvmHgroGMgZ6NlBdpaqzNUM2T4XmC59AG63st8sKmAZD9uUJA/Z8ZXpcS1dBQTjBfKV42zA==}
     engines: {node: '>=22.19.0'}
+
+  '@openclaw/parallel-plugin@2026.11.35':
+    resolution: {integrity: sha512-ZHBlMLwTK2LCCoQgbuvcYhXm5eFg6lMZilMfMOc5F6Mvon3LoDhqH942xdJ4sfzlbuksqLcmBfJuDk3xJNn0GA==}
+    peerDependencies:
+      openclaw: '>=2026.11.35'
+    peerDependenciesMeta:
+      openclaw:
+        optional: true
 
   '@openclaw/proc-safe-darwin-arm64@0.4.2':
     resolution: {integrity: sha512-AYIYBUAvJv/p9dFNpluiannT49t7BkGb1MBioL7IG4sZlTHofk4/TsZQRxi0YpDOTdf9R6OGd/3oaF746erJJA==}
@@ -3080,6 +3091,10 @@ snapshots:
   '@openclaw/gateway-protocol@2026.11.35':
     dependencies:
       typebox: 1.4.3
+
+  '@openclaw/parallel-plugin@2026.11.35(openclaw@2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1))':
+    optionalDependencies:
+      openclaw: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
 
   '@openclaw/proc-safe-darwin-arm64@0.4.2':
     optional: true
