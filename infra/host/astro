@@ -338,6 +338,12 @@ cmd_token() {
   sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' "$CFG/gateway.env"
 }
 
+cmd_telemovel() {
+  echo "O código abaixo liga um telemóvel ao ASTRO. Não o mostres a ninguém, nem no chat."
+  # Acesso completo: com o limitado, o Gateway não reconhece o dono e a memória fica indisponível.
+  oc qr
+}
+
 cmd_alertas() {
   local url
   url=$(ler_segredo "Endereço que recebe os avisos (https://...)")
@@ -388,7 +394,7 @@ case $comando in
   token) cmd_token ;;
   dispositivos) oc devices list ;;
   aprovar) oc devices approve "${1:?Uso: sudo astro aprovar ID}" ;;
-  telemovel) oc qr --limited ;;
+  telemovel) cmd_telemovel ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;
   openclaw) oc "$@" ;;

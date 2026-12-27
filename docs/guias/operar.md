@@ -8,7 +8,7 @@
 | O ASTRO fez algo que não devia | `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
 | Voltar a ligar | `sudo astro soltar` |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
-| Ligar o telemóvel | `sudo astro telemovel`, ler o código na aplicação, depois `sudo astro dispositivos` e `sudo astro aprovar ID` |
+| Ligar o telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |
 | Voltar aos dados de uma cópia | `sudo astro copia repor /var/backups/astro/FICHEIRO` |
 | O Tailscale falhou e não consigo entrar | Consola da Oracle, na página da VM: **Console connection > Launch Cloud Shell connection**. Entrar com `ubuntu` e a palavra-passe do guia, e correr `sudo astro ssh abrir` |
