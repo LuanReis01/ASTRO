@@ -81,3 +81,17 @@ test("deduções não precisam de aprovação nem contam como aprovadas", async 
   assert.equal(await call("astro_memory_save", { origin: "inferred", content: "x" }), undefined);
   assert.equal(approved(), false);
 });
+
+test("aprender um procedimento segue a mesma regra, e esquecê-lo é só do dono", async () => {
+  const steps = { name: "relatório", use_when: "à sexta", steps: "1. Somar" };
+  const { call, approved } = setup();
+  assert.equal(await call("astro_procedure_save", steps), undefined);
+  assert.equal(approved(), true);
+  assert.equal((await call("astro_procedure_save", steps, { senderIsOwner: false }))?.block, true);
+  assert.equal((await call("astro_procedure_forget", { name: "relatório" }, { senderIsOwner: false }))?.block, true);
+  await call("web_search");
+  const approval = (await call("astro_procedure_save", steps))?.requireApproval;
+  assert.match(approval!.title, /aprender este procedimento/);
+  assert.match(approval!.description, /Somar/);
+  assert.equal(approved(), false);
+});

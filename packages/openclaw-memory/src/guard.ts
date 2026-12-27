@@ -25,6 +25,7 @@ export interface GuardResult {
 /** Só devolvem estado do próprio ASTRO. Qualquer outra ferramenta conta como conteúdo externo. */
 const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget",
+  "astro_procedure_read", "astro_procedure_save", "astro_procedure_forget",
   "astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel",
   "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
 ]);
@@ -41,9 +42,10 @@ export function createGuard(exposure: Exposure) {
         return undefined;
       }
 
-      const inHisName = params["origin"] === "user"
-        && (toolName === "astro_memory_save" || toolName === "astro_memory_correct");
-      if (!inHisName && toolName !== "astro_memory_forget") return undefined;
+      const teaches = toolName === "astro_procedure_save";
+      const inHisName = teaches || (params["origin"] === "user"
+        && (toolName === "astro_memory_save" || toolName === "astro_memory_correct"));
+      if (!inHisName && toolName !== "astro_memory_forget" && toolName !== "astro_procedure_forget") return undefined;
       if (call.senderIsOwner !== true || toolCallId === undefined) {
         return block("só um pedido do próprio usuário pode fazer isto.");
       }
@@ -56,7 +58,7 @@ export function createGuard(exposure: Exposure) {
       }
       return {
         requireApproval: {
-          title: "ASTRO: guardar isto como dito por você?",
+          title: teaches ? "ASTRO: aprender este procedimento?" : "ASTRO: guardar isto como dito por você?",
           description: describe(params),
           severity: "warning",
           allowedDecisions: ["allow-once", "deny"],

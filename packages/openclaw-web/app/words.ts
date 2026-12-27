@@ -13,6 +13,11 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_memory_forget: "Apagar isto da memória, de vez?",
   astro_memory_save: "Guardar isto como dito por você?",
   astro_memory_correct: "Corrigir isto como dito por você?",
+  astro_procedure_save: "Aprender a fazer assim daqui em diante?",
+  astro_procedure_forget: "Esquecer este procedimento, de vez?",
+  astro_agenda_create: "Marcar isto na agenda?",
+  astro_agenda_cancel: "Cancelar isto na agenda?",
+  astro_screen_look: "Olhar para a tela do PC?",
 };
 
 const DAY = 86_400_000;
@@ -25,7 +30,10 @@ export function when(time: number, now = Date.now()): string {
   return new Date(time).toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
 }
 
-const NAMES: Readonly<Record<string, string>> = { content: "conteúdo", origin: "origem", kind: "tipo" };
+const NAMES: Readonly<Record<string, string>> = {
+  content: "conteúdo", origin: "origem", kind: "tipo", name: "nome", use_when: "quando usar", steps: "passos",
+  date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
+};
 
 /** O pedido vem em JSON. Se não se conseguir ler, por estar cortado, mostra-se tal como veio. */
 export function details(description: string): ReadonlyArray<readonly [name: string, value: string]> {
