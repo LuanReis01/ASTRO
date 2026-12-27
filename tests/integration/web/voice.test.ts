@@ -126,6 +126,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
 
   test("cala-se quando se fala por cima, e responde ao que foi dito", async () => {
     await mode(page, "hearing");
+    // Curta, para já estar calado na fala seguinte: por cima dele não é preciso dizer o nome.
+    voice.speakFor(1);
     await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor();
     await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor();
     assert.equal(await page.locator(".said").count(), 2);
