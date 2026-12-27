@@ -315,7 +315,7 @@ cmd_modelo() {
 # --- Voz ----------------------------------------------------------------------
 
 cmd_voz() {
-  local nova=${1:?Uso: sudo astro voz cadu|faber|jeff|dii} antiga
+  local nova=${1:?Uso: sudo astro voz astro|cadu|faber|jeff|dii} antiga
   antiga=$(cat "$CFG/voz.env")
   voz_descarregar "$nova" || erro "A voz não mudou."
   echo "ASTRO_VOICE=$nova" >"$CFG/voz.env"
@@ -575,7 +575,7 @@ Uso: sudo astro COMANDO
   modelo                     Mostra as contas de IA ligadas
   modelo claude | chatgpt | cloudflare   Liga uma conta de IA
   modelo testar | desligar CONTA         Experimenta as contas | desliga uma
-  voz NOME                   Muda a voz: cadu, faber, jeff ou dii
+  voz NOME                   Muda a voz: astro, cadu, faber, jeff ou dii
   token                      Mostra o token para ligar um dispositivo novo
   dispositivos               Lista os dispositivos e os pedidos de ligação
   aprovar CÓDIGO | ID        Aprova o navegador que mostra o código | outro dispositivo

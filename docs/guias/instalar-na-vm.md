@@ -30,9 +30,9 @@ tar xzf astro-instalador.tar.gz
 sudo ./astro/infra/host/instalar.sh
 ```
 
-Na primeira vez descarrega cerca de 1,7 GB de modelos, para a memória e para a voz do ASTRO. Se a ligação falhar a meio, corre o mesmo comando outra vez: continua de onde parou.
+Na primeira vez descarrega cerca de 1,8 GB de modelos, para a memória e para a voz do ASTRO. Se a ligação falhar a meio, corre o mesmo comando outra vez: continua de onde parou.
 
-No fim deve aparecer `Gateway: a funcionar, com o plugin de autorização confirmado`, `Memória: 0 factos guardados` e `Voz: cadu`.
+No fim deve aparecer `Gateway: a funcionar, com o plugin de autorização confirmado`, `Memória: 0 factos guardados` e `Voz: astro`.
 
 ## 2. Ligar a rede privada
 
