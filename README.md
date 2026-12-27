@@ -4,7 +4,7 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existe a base de autorização, testada com o OpenClaw 2026.11.35. Ainda não há servidor, modelo de IA, memória própria nem interface.
+Existem a base de autorização e o instalador da VM, testados com o OpenClaw 2026.11.35. Ainda não há servidor, modelo de IA, memória própria nem interface.
 
 | Pasta | Conteúdo |
 | --- | --- |
@@ -12,6 +12,8 @@ Existe a base de autorização, testada com o OpenClaw 2026.11.35. Ainda não h�
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw; é o único código que o conhece |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
+| `infra/host` | Instalador da VM, serviço, cópias de segurança e monitorização |
+| `docs/guias` | [Instalar na VM](docs/guias/instalar-na-vm.md) e [usar no dia a dia](docs/guias/operar.md) |
 | `tests/integration` | Testes com um Gateway real |
 | `docs/adr` | Decisões de arquitetura |
 
@@ -25,6 +27,8 @@ pnpm typecheck
 pnpm test
 pnpm test:integration
 pnpm check:secrets
+pnpm test:host          # instala tudo num contentor Ubuntu; precisa de Docker
+scripts/empacotar.sh    # cria dist/astro-instalador.tar.gz, para copiar para a VM
 ```
 
 ## Níveis de autorização
@@ -38,4 +42,4 @@ pnpm check:secrets
 
 A classificação está em `packages/policy/src/rules.ts`. A configuração-base só abre ferramentas de nível 1.
 
-**Travão de emergência:** criar o ficheiro `brake` na pasta de dados da política (`/var/lib/astro/policy`) bloqueia novas chamadas de ferramentas, sem reiniciar. Apagar o ficheiro solta o travão. Não interrompe uma ferramenta que já esteja a correr; para isso, é preciso parar o serviço.
+**Travão de emergência:** na VM, `sudo astro travar` para o ASTRO e `sudo astro soltar` volta a ligá-lo. Por baixo, criar o ficheiro `brake` na pasta de dados da política (`/var/lib/astro/policy`) bloqueia novas chamadas de ferramentas, sem reiniciar. Apagar o ficheiro solta o travão. Não interrompe uma ferramenta que já esteja a correr; para isso, é preciso parar o serviço.

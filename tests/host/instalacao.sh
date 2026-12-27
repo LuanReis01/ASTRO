@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Instala o ASTRO nesta máquina e provoca falhas. DESTRUTIVO: só em máquinas descartáveis.
+# Uso, como root: ASTRO_MAQUINA_DESCARTAVEL=1 tests/host/instalacao.sh astro-instalador.tar.gz
+set -uo pipefail
+
+[[ ${ASTRO_MAQUINA_DESCARTAVEL:-} == 1 && $EUID == 0 ]] || { echo "Só como root e numa máquina descartável." >&2; exit 2; }
+pacote=$(readlink -f "$1")
+trabalho=$(mktemp -d)
+falhas=0
+
+teste() { # teste NOME COMANDO...
+  local nome=$1 saida
+  shift
+  if saida=$("$@" 2>&1); then echo "ok   $nome"
+  else
+    echo "FALHA $nome"
+    tail -25 <<<"$saida" | sed 's/^/     | /'
+    falhas=$((falhas + 1))
+  fi
+}
+falha_com() { # falha_com TEXTO COMANDO... : tem de falhar e dizer TEXTO
+  local texto=$1 saida
+  shift
+  if saida=$("$@" 2>&1); then echo "devia ter falhado: $saida"; return 1; fi
+  grep -qF -- "$texto" <<<"$saida" || { echo "$saida"; return 1; }
+}
+esperar() { # esperar SEGUNDOS COMANDO...
+  local fim=$((SECONDS + $1))
+  shift
+  until "$@" >/dev/null 2>&1; do ((SECONDS < fim)) || return 1; sleep 1; done
+}
+pronto() { curl -fsS -m 3 http://127.0.0.1:18789/readyz; }
+token() { astro token | tail -1; }
+invocar() { curl -sS -m 20 -H "authorization: Bearer $(token)" -H 'content-type: application/json' -d "{\"tool\":\"$1\",\"args\":{}}" http://127.0.0.1:18789/tools/invoke; }
+
+# --- Preparar ---
+id ubuntu >/dev/null 2>&1 || useradd -m -s /bin/bash ubuntu
+[[ -f $trabalho/chave ]] || ssh-keygen -q -t ed25519 -N '' -f "$trabalho/chave" 2>/dev/null || true
+install -d -m 700 -o ubuntu -g ubuntu ~ubuntu/.ssh
+[[ -s ~ubuntu/.ssh/authorized_keys ]] || cat "$trabalho/chave.pub" >~ubuntu/.ssh/authorized_keys 2>/dev/null || echo "ssh-ed25519 AAAA teste" >~ubuntu/.ssh/authorized_keys
+tar -xzf "$pacote" -C "$trabalho"
+instalar() { SUDO_USER=ubuntu "$trabalho/astro/infra/host/instalar.sh"; }
+
+mv ~ubuntu/.ssh/authorized_keys "$trabalho/ak"
+teste "recusa instalar se o administrador não tiver chave SSH" falha_com "não tem chave SSH" instalar
+mv "$trabalho/ak" ~ubuntu/.ssh/authorized_keys
+
+# --- Instalar ---
+if ! instalar >"$trabalho/instalar.log" 2>&1; then
+  tail -60 "$trabalho/instalar.log"
+  echo "FALHA a instalação não terminou"
+  exit 1
+fi
+echo "ok   instalação completa em $(uname -m)"
+sed -n '/== Instalação concluída/,$p' "$trabalho/instalar.log"
+
+so_loopback() { ! ss -Htln | awk '{print $4}' | grep ':18789$' | grep -vE '^(127\.0\.0\.1|\[::1\]):'; }
+teste "o Gateway só escuta dentro da VM" so_loopback
+teste "o serviço corre sem privilégios" bash -c '[[ $(ps -o user= -p "$(systemctl show -p MainPID --value astro-gateway)") == astro ]]'
+teste "o serviço não consegue alterar a própria configuração" falha_com "denied" setpriv --reuid=astro --regid=astro --init-groups bash -c 'echo x >>/etc/astro/openclaw/base.json5'
+teste "outros utilizadores não leem os segredos" falha_com "denied" setpriv --reuid=ubuntu --regid=ubuntu --clear-groups cat /etc/astro/gateway.env
+teste "SSH sem palavras-passe nem root" bash -c 'c=$(sshd -T); grep -qx "passwordauthentication no" <<<"$c" && grep -qx "permitrootlogin no" <<<"$c" && grep -qx "allowusers ubuntu" <<<"$c"'
+teste "a auditoria do OpenClaw não tem problemas críticos" bash -c 'astro auditoria | grep "0 critical"'
+teste "ferramenta de nível 1 funciona" bash -c "$(declare -f invocar token); invocar sessions_list | grep '\"ok\":true'"
+teste "ferramenta fora da lista é recusada" bash -c "$(declare -f invocar token); ! invocar exec | grep '\"ok\":true'"
+
+# --- Plugin em falta ---
+sem_plugin() {
+  mv /opt/astro/packages/openclaw-plugin/dist /opt/astro/packages/openclaw-plugin/dist.fora
+  systemctl restart astro-gateway
+  local rc=$?
+  systemctl stop astro-gateway
+  mv /opt/astro/packages/openclaw-plugin/dist.fora /opt/astro/packages/openclaw-plugin/dist
+  ((rc != 0)) || { echo "arrancou sem o plugin"; return 1; }
+}
+teste "sem o plugin de autorização, o serviço recusa arrancar" sem_plugin
+teste "com o plugin de volta, arranca" systemctl start astro-gateway
+
+# --- Quedas e bloqueios ---
+queda() { kill -9 "$(systemctl show -p MainPID --value astro-gateway)"; sleep 1; esperar 90 systemctl is-active --quiet astro-gateway; }
+teste "recupera sozinho depois de uma queda" queda
+bloqueio() {
+  local pid
+  pid=$(systemctl show -p MainPID --value astro-gateway)
+  systemctl stop astro-monitor.timer
+  echo 2 >/var/lib/astro-monitor/falhas
+  kill -STOP "$pid"
+  /opt/astro/host/monitor.sh
+  sleep 1
+  # O processo suspenso só sai com SIGKILL; não esperar os 90 segundos do systemd.
+  kill -9 "$pid"
+  esperar 90 pronto && [[ $(systemctl show -p MainPID --value astro-gateway) != "$pid" ]]
+  local rc=$?
+  systemctl start astro-monitor.timer
+  return $rc
+}
+teste "o monitor reinicia um Gateway bloqueado" bloqueio
+esperar 60 systemctl is-active --quiet astro-gateway
+
+# --- Travão ---
+travao() {
+  astro travar || return 1
+  falha_com "" pronto || return 1
+  setpriv --reuid=astro --regid=astro --init-groups rm -f /var/lib/astro/policy/brake
+  [[ -e /var/lib/astro/policy/brake ]] || { echo "o serviço conseguiu apagar o travão"; return 1; }
+  systemctl start astro-gateway
+  ! systemctl is-active --quiet astro-gateway || { echo "arrancou com o travão puxado"; return 1; }
+  /opt/astro/host/monitor.sh
+  grep -q Travão /var/lib/astro-monitor/problemas || return 1
+  astro soltar && pronto
+}
+teste "o travão para tudo, o serviço não o solta, e soltar repõe" travao
+
+# --- Modelo ---
+modelo_mau() { falha_com "não parece uma chave" bash -c 'echo curta | astro modelo anthropic anthropic/claude-sonnet-5-6' && falha_com "tem de começar por" bash -c 'echo x | astro modelo openai anthropic/x'; }
+teste "modelo: recusa dados errados" modelo_mau
+modelo_bom() {
+  echo 'chave-falsa-so-para-teste-000000' | astro modelo openai openai/gpt-teste || return 1
+  [[ $(stat -c '%a %U' /etc/astro/modelo.env) == "600 root" ]] || return 1
+  astro openclaw config get agents.defaults.model.primary | grep -q openai/gpt-teste || return 1
+  astro openclaw plugins list --json | jq -e '.plugins[] | select(.id == "openai" and .enabled)'
+}
+teste "modelo: fornecedor configurável, com a chave protegida" modelo_bom
+
+# --- Cópias ---
+teste "cópia: recusa sem chave" falha_com "Falta a chave" astro copia criar
+age-keygen -o "$trabalho/copia.key" 2>/dev/null
+age-keygen -o "$trabalho/outra.key" 2>/dev/null
+age-keygen -y "$trabalho/copia.key" >/etc/astro/copia.pub
+segredo() { grep '^AGE-SECRET-KEY-' "$trabalho/$1.key"; }
+teste "cópia: cria com o serviço a trabalhar" astro copia criar
+copia=$(find /var/backups/astro -name '*.age' | sort | tail -1)
+teste "cópia: está cifrada" bash -c "head -c 21 '$copia' | grep -q age-encryption.org && ! grep -qa '$(token)' '$copia'"
+abre() { segredo copia | astro copia testar "$copia"; }
+teste "cópia: abre com a chave certa" abre
+chave_errada() { falha_com "chave é a certa" bash -c "grep '^AGE-SECRET-KEY-' '$trabalho/outra.key' | astro copia testar '$copia'"; }
+teste "cópia: não abre com outra chave" chave_errada
+estragada() {
+  cp "$copia" "$trabalho/estragada.age"
+  printf 'XXXX' | dd of="$trabalho/estragada.age" bs=1 seek=$(($(stat -c %s "$copia") / 2)) conv=notrunc status=none
+  falha_com "ERRO" bash -c "grep '^AGE-SECRET-KEY-' '$trabalho/copia.key' | astro copia repor '$trabalho/estragada.age'" && pronto
+}
+teste "cópia: um ficheiro estragado é recusado sem tocar nos dados" estragada
+
+# Muda tudo o que a cópia guarda, como se fosse uma VM nova, e repõe.
+token_antigo=$(token)
+identidade() { astro openclaw id --json 2>/dev/null || sha256sum /var/lib/astro/openclaw/config-journal-fingerprint.key; }
+identidade_antiga=$(identidade)
+repor_em_limpo() {
+  systemctl stop astro-gateway astro-monitor.timer
+  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /etc/astro
+  instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
+  [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
+  segredo copia | astro copia repor "$copia" || return 1
+  [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
+  [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
+  jq -e '.agents.defaults.model.primary == "openai/gpt-teste"' /etc/astro/openclaw/modelo.json5 || return 1
+  compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto
+}
+teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
+
+# --- Repetir a instalação ---
+repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto; }
+teste "instalar outra vez não perde nada" repetir
+
+# --- Firewall, visto de outra máquina na mesma rede ---
+if ip netns add fora 2>/dev/null; then
+  ip link add astro-t0 type veth peer name astro-t1
+  ip link set astro-t1 netns fora
+  ip addr add 10.99.0.1/24 dev astro-t0
+  ip link set astro-t0 up
+  ip netns exec fora ip addr add 10.99.0.2/24 dev astro-t1
+  ip netns exec fora ip link set astro-t1 up
+  python3 -m http.server 8099 --bind 0.0.0.0 >/dev/null 2>&1 &
+  servidor=$!
+  sleep 1
+  de_fora() { ip netns exec fora timeout 3 bash -c "</dev/tcp/10.99.0.1/$1"; }
+  teste "firewall: SSH acessível enquanto não se fecha" de_fora 22
+  teste "firewall: outras portas fechadas" falha_com "" de_fora 8099
+  provisorio() { mkdir -p /run/astro; touch /run/astro/ssh-fechado-provisorio; systemctl reload astro-firewall && ! de_fora 22 && astro ssh reabrir-provisorio && de_fora 22; }
+  teste "firewall: SSH fecha à experiência e volta a abrir" provisorio
+  teste "firewall: não fecha o SSH sem uma ligação pela rede privada" falha_com "rede privada" astro ssh fechar
+  definitivo() { touch /etc/astro/ssh-publico-fechado; systemctl restart astro-firewall && ! de_fora 22 && astro ssh abrir && de_fora 22; }
+  teste "firewall: o fecho definitivo resiste a reiniciar o serviço" definitivo
+  kill "$servidor"
+  ip netns del fora
+else
+  echo "-    firewall: sem permissão para criar redes de teste"
+fi
+
+# --- Só com cgroup v2 ---
+if [[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]]; then
+  teste "limite de memória ativo" bash -c '[[ $(cat /sys/fs/cgroup/system.slice/astro-gateway.service/memory.max) == 6442450944 ]]'
+else
+  echo "-    limite de memória: só se confirma com cgroup v2"
+fi
+
+# --- Tailscale ---
+if command -v tailscale >/dev/null; then
+  teste "Tailscale instalado e à espera de conta" bash -c 'systemctl is-active --quiet tailscaled && tailscale status --json | jq -e ".BackendState == \"NeedsLogin\""'
+fi
+
+echo
+echo "Memória do Gateway: $(ps -o rss= -p "$(systemctl show -p MainPID --value astro-gateway)" | awk '{printf "%.1f GB", $1/1048576}')"
+if ((falhas)); then echo "$falhas teste(s) falharam."; exit 1; fi
+echo "Todos os testes passaram."

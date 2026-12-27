@@ -1,0 +1,396 @@
+#!/usr/bin/env bash
+# Comando de administração do ASTRO na VM. Uso: sudo astro ajuda
+set -euo pipefail
+
+HOST=/opt/astro/host
+CFG=/etc/astro
+DADOS=/var/lib/astro
+COPIAS=/var/backups/astro
+TRAVAO=$DADOS/policy/brake
+MANTER_COPIAS=14
+
+erro() { echo "ERRO: $*" >&2; exit 1; }
+ok() { echo "OK: $*"; }
+
+# Corre o OpenClaw como o utilizador astro. Os segredos vão no ambiente, nunca nos argumentos.
+oc() (
+  set -a
+  # shellcheck source=/dev/null
+  . "$HOST/sistema/ambiente.env"
+  # shellcheck source=/dev/null
+  . "$CFG/gateway.env"
+  # shellcheck source=/dev/null
+  if [[ -f $CFG/modelo.env ]]; then . "$CFG/modelo.env"; fi
+  set +a
+  cd "$HOME"
+  exec setpriv --reuid=astro --regid=astro --init-groups --no-new-privs \
+    /opt/astro/node/bin/node /opt/astro/runtime/node_modules/openclaw/openclaw.mjs "$@"
+)
+
+confirmar() { # confirmar PALAVRA TEXTO
+  local resposta
+  echo "$2"
+  read -rp "Escreve $1 para continuar: " resposta
+  [[ $resposta == "$1" ]] || erro "Cancelado. Nada foi alterado."
+}
+
+ler_segredo() { # ler_segredo TEXTO -> stdout
+  local valor
+  if [[ -t 0 ]]; then
+    read -rsp "$1 (não aparece no ecrã): " valor
+    echo >&2
+  else
+    read -r valor || true
+  fi
+  printf '%s' "$valor"
+}
+
+versao_openclaw() { jq -r .version /opt/astro/runtime/node_modules/openclaw/package.json; }
+
+# --- Estado -------------------------------------------------------------------
+
+cmd_estado() {
+  local ts mem ultima
+  echo "ASTRO $(cat /opt/astro/VERSAO 2>/dev/null || echo '?'), OpenClaw $(versao_openclaw)"
+  if [[ -e $TRAVAO ]]; then echo "Gateway:       parado pelo travão de emergência"
+  elif systemctl is-active --quiet astro-gateway; then echo "Gateway:       a funcionar, com o plugin de autorização confirmado"
+  else echo "Gateway:       $(systemctl is-active astro-gateway || true)"; fi
+
+  ts=$(timeout 10 tailscale status --json 2>/dev/null || echo '{}')
+  if [[ $(jq -r '.BackendState // ""' <<<"$ts") == Running ]]; then
+    echo "Rede privada:  ligada, https://$(jq -r '.Self.DNSName | rtrimstr(".")' <<<"$ts")"
+  else echo "Rede privada:  desligada"; fi
+
+  if [[ -e $CFG/ssh-publico-fechado ]]; then echo "SSH público:   fechado"
+  elif [[ -e /run/astro/ssh-fechado-provisorio ]]; then echo "SSH público:   fechado, à espera de confirmação"
+  else echo "SSH público:   aberto"; fi
+
+  if [[ -s $CFG/openclaw/modelo.json5 ]] && [[ -s $CFG/modelo.env ]]; then
+    echo "Modelo de IA:  $(jq -r '.agents.defaults.model.primary' "$CFG/openclaw/modelo.json5")"
+  else echo "Modelo de IA:  por escolher (sudo astro modelo)"; fi
+
+  mem=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int((t-a)*100/t)}' /proc/meminfo)
+  echo "Memória:       $mem% em uso"
+  if ((mem < 20)); then
+    echo "               Abaixo de 20%, a Oracle pode recolher a VM se CPU e rede também estiverem baixas 7 dias."
+  fi
+  echo "Disco:         $(df --output=pcent / | tail -1 | tr -d ' ') em uso"
+  ultima=$(find "$COPIAS" -name '*.age' -printf '%f\n' 2>/dev/null | sort | tail -1)
+  echo "Última cópia:  ${ultima:-nenhuma}"
+
+  echo
+  if [[ ! -e /var/lib/astro-monitor/ultima-verificacao ]]; then echo "Monitorização: ainda não correu."
+  elif [[ -s /var/lib/astro-monitor/problemas ]]; then echo "Avisos:"; sed 's/^/  - /' /var/lib/astro-monitor/problemas; echo
+  else echo "Sem avisos."; fi
+}
+
+# --- Travão -------------------------------------------------------------------
+
+cmd_travar() {
+  touch "$TRAVAO"
+  systemctl stop astro-gateway
+  ok "Travão puxado. O ASTRO está parado e assim fica, mesmo que a VM reinicie. Para soltar: sudo astro soltar"
+}
+
+cmd_soltar() {
+  rm -f "$TRAVAO"
+  systemctl start astro-gateway || erro "O Gateway não arrancou. Ver: sudo astro registos"
+  ok "Travão solto. O ASTRO está a funcionar."
+}
+
+# --- Modelo de IA -------------------------------------------------------------
+
+cmd_modelo() {
+  local fornecedor=${1:-} modelo=${2:-} variavel chave copia
+  if [[ -z $fornecedor ]]; then
+    echo "Fornecedores: anthropic, openai, google, openrouter"
+    read -rp "Fornecedor: " fornecedor
+  fi
+  case $fornecedor in
+    anthropic) variavel=ANTHROPIC_API_KEY ;;
+    openai) variavel=OPENAI_API_KEY ;;
+    google) variavel=GEMINI_API_KEY ;;
+    openrouter) variavel=OPENROUTER_API_KEY ;;
+    *) erro "Fornecedor desconhecido: $fornecedor" ;;
+  esac
+  [[ -n $modelo ]] || read -rp "Modelo, no formato $fornecedor/nome: " modelo
+  [[ $modelo =~ ^$fornecedor/[A-Za-z0-9._:/-]+$ ]] || erro "O modelo tem de começar por $fornecedor/"
+  chave=$(ler_segredo "Chave de API")
+  [[ $chave =~ ^[A-Za-z0-9._-]{16,}$ ]] || erro "Isto não parece uma chave de API. Nada foi alterado."
+
+  copia=$(mktemp -d)
+  cp -a "$CFG/openclaw/modelo.json5" "$copia/"
+  if [[ -f $CFG/modelo.env ]]; then cp -a "$CFG/modelo.env" "$copia/"; fi
+
+  (umask 077; printf '%s=%s\n' "$variavel" "$chave" >"$CFG/modelo.env")
+  # O plugin do fornecedor também tem de ser permitido; o OpenClaw junta as duas listas.
+  jq -n --arg m "$modelo" --arg p "$fornecedor" \
+    '{agents: {defaults: {model: {primary: $m}}}, plugins: {allow: [$p]}}' >"$CFG/openclaw/modelo.json5"
+
+  if oc config validate >/dev/null && { [[ -e $TRAVAO ]] || systemctl restart astro-gateway; }; then
+    rm -rf "$copia"
+    ok "Modelo configurado: $modelo. Para experimentar: sudo astro openclaw agent --message \"Olá\""
+  else
+    rm -f "$CFG/modelo.env"
+    cp -a "$copia/modelo.json5" "$CFG/openclaw/modelo.json5"
+    if [[ -f $copia/modelo.env ]]; then cp -a "$copia/modelo.env" "$CFG/modelo.env"; fi
+    rm -rf "$copia"
+    systemctl restart astro-gateway || true
+    erro "O ASTRO não arrancou com esse modelo. Voltou à configuração anterior."
+  fi
+}
+
+# --- Rede privada -------------------------------------------------------------
+
+cmd_rede() {
+  tailscale up --hostname=astro --ssh=false
+  tailscale set --auto-update=true || echo "Aviso: não foi possível ligar as atualizações automáticas do Tailscale."
+  # O Gateway só escuta em 127.0.0.1. O Tailscale publica-o, cifrado, só na rede privada.
+  tailscale serve --bg 18789
+  # /tools aceita o token sem emparelhamento, por isso não sai da VM.
+  tailscale serve --bg --set-path=/tools "text:Bloqueado pelo ASTRO"
+  touch "$CFG/tailscale-ligado"
+  local nome
+  nome=$(tailscale status --json | jq -r '.Self.DNSName | rtrimstr(".")')
+  if [[ $(curl -sS -m 30 -X POST "https://$nome/tools/invoke" || true) != "Bloqueado pelo ASTRO"* ]]; then
+    tailscale serve reset
+    erro "O bloqueio de /tools não ficou ativo. O ASTRO não foi publicado na rede privada."
+  fi
+  jq -n --arg u "https://$nome" '{gateway: {publicOrigin: $u}}' >"$CFG/openclaw/rede.json5"
+  if [[ ! -e $TRAVAO ]]; then systemctl restart astro-gateway; fi
+  ok "Rede privada ligada. Endereço do ASTRO: https://$nome"
+  echo "Falta desativar a expiração da chave desta máquina: https://login.tailscale.com/admin/machines"
+}
+
+# --- SSH público --------------------------------------------------------------
+
+ssh_por_tailscale() {
+  local ip
+  while read -r ip; do
+    if ss -Htn state established | awk '{print $3}' | grep -qxF -e "$ip:22" -e "[$ip]:22"; then return 0; fi
+  done < <(tailscale ip 2>/dev/null)
+  return 1
+}
+
+cmd_ssh() {
+  case ${1:-} in
+    fechar)
+      ssh_por_tailscale || erro "Não há nenhuma ligação SSH aberta pela rede privada. Entra primeiro com: ssh ubuntu@astro"
+      mkdir -p /run/astro
+      touch /run/astro/ssh-fechado-provisorio
+      systemctl stop astro-reabrir-ssh.timer 2>/dev/null || true
+      systemd-run --quiet --unit=astro-reabrir-ssh --on-active=10min /usr/local/bin/astro ssh reabrir-provisorio
+      systemctl reload astro-firewall
+      ok "SSH público fechado por 10 minutos, à experiência."
+      echo "Abre uma NOVA janela, entra pela rede privada e corre: sudo astro ssh confirmar"
+      echo "Sem confirmação, a porta volta a abrir sozinha."
+      ;;
+    confirmar)
+      [[ -e /run/astro/ssh-fechado-provisorio ]] || erro "Não há nada por confirmar. Começa com: sudo astro ssh fechar"
+      ssh_por_tailscale || erro "Esta ligação não vem pela rede privada."
+      touch "$CFG/ssh-publico-fechado"
+      systemctl stop astro-reabrir-ssh.timer 2>/dev/null || true
+      rm -f /run/astro/ssh-fechado-provisorio
+      systemctl reload astro-firewall
+      ok "SSH público fechado de vez. Agora apaga a regra da porta 22 na consola da Oracle."
+      ;;
+    reabrir-provisorio)
+      rm -f /run/astro/ssh-fechado-provisorio
+      systemctl reload astro-firewall
+      ;;
+    abrir)
+      rm -f /run/astro/ssh-fechado-provisorio "$CFG/ssh-publico-fechado"
+      systemctl reload astro-firewall
+      ok "SSH público aberto na VM. Para entrar por ele, a regra da porta 22 também tem de existir na Oracle."
+      ;;
+    *) erro "Uso: sudo astro ssh fechar|confirmar|abrir" ;;
+  esac
+}
+
+# --- Cópias de segurança ------------------------------------------------------
+
+copia_chave() {
+  local tmp resposta
+  if [[ -s $CFG/copia.pub ]]; then
+    confirmar trocar "Já existe uma chave. As cópias antigas continuam a precisar da chave antiga."
+  fi
+  tmp=$(mktemp -d)
+  age-keygen -o "$tmp/chave" 2>/dev/null
+  echo "Guarda esta linha no teu gestor de palavras-passe. Sem ela, as cópias não se abrem."
+  echo "Não fica guardada na VM e não volta a aparecer. Não a envies a ninguém, nem no chat."
+  echo
+  grep '^AGE-SECRET-KEY-' "$tmp/chave"
+  echo
+  read -rp "Já a guardaste? Escreve os últimos 6 caracteres: " resposta
+  if [[ $resposta != "$(grep '^AGE-SECRET-KEY-' "$tmp/chave" | tail -c 7)" ]]; then
+    rm -rf "$tmp"
+    erro "Não coincide. A chave foi deitada fora; corre o comando outra vez."
+  fi
+  age-keygen -y "$tmp/chave" >"$CFG/copia.pub"
+  rm -rf "$tmp"
+  ok "Cópias cifradas ativas, todos os dias às 03:30."
+}
+
+copia_criar() (
+  [[ -s $CFG/copia.pub ]] || erro "Falta a chave das cópias: sudo astro copia chave"
+  tmp=$(mktemp -d "$DADOS/tmp/copia.XXXXXX")
+  destino=$COPIAS/astro-$(date -u +%Y%m%dT%H%M%SZ).tar.age
+  trap 'rm -rf "$tmp" "$destino.parcial"' EXIT
+  chmod 711 "$tmp"
+  install -d -m 700 -o astro -g astro "$tmp/openclaw"
+  oc backup create --verify --output "$tmp/openclaw/" >"$tmp/relatorio" 2>&1 || { cat "$tmp/relatorio" >&2; erro "O OpenClaw não conseguiu fazer a cópia."; }
+  install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
+  find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
+  for f in gateway.env modelo.env copia.pub alertas.url openclaw/modelo.json5; do
+    if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
+  done
+  jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
+  tar -C "$tmp" -c astro openclaw | age -R "$CFG/copia.pub" -o "$destino.parcial"
+  chown root:adm "$destino.parcial"
+  chmod 640 "$destino.parcial"
+  mv "$destino.parcial" "$destino"
+  find "$COPIAS" -name 'astro-*.tar.age' -printf '%p\n' | sort | head -n "-$MANTER_COPIAS" | xargs -r rm -f --
+  ok "Cópia criada: $destino ($(du -h "$destino" | cut -f1))"
+)
+
+# Abre e verifica uma cópia numa pasta temporária. Não toca nos dados em uso.
+copia_abrir() { # copia_abrir FICHEIRO PASTA
+  local chave
+  [[ -f $1 ]] || erro "Não encontro o ficheiro $1"
+  chave=$(ler_segredo "Chave das cópias, AGE-SECRET-KEY-...")
+  [[ $chave == AGE-SECRET-KEY-* ]] || erro "Isto não é a chave das cópias."
+  age -d -i <(printf '%s\n' "$chave") "$1" | tar -x -C "$2" --no-same-owner || erro "Não foi possível abrir a cópia. A chave é a certa?"
+  [[ $(jq -r .formato "$2/astro/manifesto.json") == 1 ]] || erro "Formato de cópia desconhecido."
+  chmod 700 "$2/astro"
+  chown -R astro:astro "$2/openclaw"
+  install -d -m 700 -o astro -g astro "$2/aberto"
+  chmod 711 "$2"
+  oc backup restore "$(find "$2/openclaw" -name '*.tar.gz')" --target "$2/aberto/copia" >"$2/relatorio" 2>&1 || { cat "$2/relatorio" >&2; erro "A cópia está estragada."; }
+}
+
+copia_testar() (
+  tmp=$(mktemp -d "$DADOS/tmp/teste.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  copia_abrir "${1:?Uso: sudo astro copia testar FICHEIRO}" "$tmp"
+  ok "A cópia abre e as bases de dados estão íntegras. Nada foi alterado."
+)
+
+copia_repor() (
+  ficheiro=${1:?Uso: sudo astro copia repor FICHEIRO}
+  tmp=$(mktemp -d "$DADOS/tmp/repor.XXXXXX")
+  trap 'rm -rf "$tmp"' EXIT
+  copia_abrir "$ficheiro" "$tmp"
+  na_copia=$(jq -r .openclaw "$tmp/astro/manifesto.json")
+  [[ $na_copia == "$(versao_openclaw)" ]] || erro "A cópia é do OpenClaw $na_copia e aqui está o $(versao_openclaw). Instala primeiro essa versão."
+  raiz=$(find "$tmp/aberto/copia" -mindepth 2 -maxdepth 2 -name manifest.json -printf '%h\n')
+  caminho=$(jq -r '.assets[] | select(.kind == "state") | .archivePath' "$raiz/manifest.json")
+  estado=$tmp/aberto/copia/$caminho
+  [[ -n $caminho && -d $estado ]] || erro "A cópia não tem o estado do OpenClaw."
+  if [[ -t 0 ]]; then confirmar repor "Os dados atuais do ASTRO vão ser trocados pelos da cópia. Os atuais ficam guardados à parte."; fi
+
+  antes=$DADOS/antes-de-repor-$(date -u +%Y%m%dT%H%M%SZ)
+  mkdir -m 700 "$antes"
+  systemctl stop astro-gateway
+  cp -a "$CFG" "$antes/etc"
+  mv "$DADOS/openclaw" "$antes/openclaw"
+  mv "$estado" "$DADOS/openclaw"
+  chown -R astro:astro "$DADOS/openclaw"
+  chmod 700 "$DADOS/openclaw"
+  for f in gateway.env modelo.env copia.pub alertas.url; do
+    if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
+  done
+  install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
+  # O registo de decisões nunca anda para trás: o antigo fica ao lado do atual.
+  for f in "$tmp"/astro/policy/audit.jsonl*; do
+    if [[ -f $f ]]; then install -m 600 -o astro -g astro "$f" "$DADOS/policy/reposto-$(basename "$antes")-$(basename "$f")"; fi
+  done
+
+  if [[ -e $TRAVAO ]]; then
+    ok "Dados repostos. O travão está puxado, por isso o ASTRO continua parado."
+  elif systemctl start astro-gateway; then
+    ok "Dados repostos e ASTRO a funcionar. Os anteriores estão em $antes"
+  else
+    systemctl stop astro-gateway || true
+    rm -rf "$DADOS/openclaw"
+    mv "$antes/openclaw" "$DADOS/openclaw"
+    rm -f "$CFG/modelo.env"
+    cp -a "$antes/etc/." "$CFG/"
+    systemctl start astro-gateway || true
+    erro "O ASTRO não arrancou com a cópia. Voltou aos dados anteriores."
+  fi
+)
+
+cmd_copia() {
+  case ${1:-} in
+    chave) copia_chave ;;
+    criar) copia_criar ;;
+    listar) find "$COPIAS" -name '*.age' -printf '%f  %k KB\n' | sort ;;
+    testar) copia_testar "${@:2}" ;;
+    repor) copia_repor "${@:2}" ;;
+    *) erro "Uso: sudo astro copia chave|criar|listar|testar|repor" ;;
+  esac
+}
+
+# --- Outros -------------------------------------------------------------------
+
+cmd_token() {
+  echo "Este token dá acesso ao ASTRO. Não o envies a ninguém, nem no chat."
+  sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' "$CFG/gateway.env"
+}
+
+cmd_alertas() {
+  local url
+  url=$(ler_segredo "Endereço que recebe os avisos (https://...)")
+  [[ $url =~ ^https://[A-Za-z0-9./_~%?=\&:-]+$ ]] || erro "O endereço tem de começar por https://"
+  curl -fsS -m 15 -o /dev/null --data-binary "ASTRO: teste de avisos." -K <(printf 'url = "%s"\n' "$url") || erro "O endereço não aceitou o aviso de teste."
+  (umask 077; printf '%s' "$url" >"$CFG/alertas.url")
+  ok "Avisos ativos. Deves ter recebido um de teste."
+}
+
+cmd_ajuda() {
+  cat <<'AJUDA'
+Uso: sudo astro COMANDO
+
+  estado                     Mostra se está tudo bem
+  registos                   Mostra as últimas mensagens do serviço
+  travar | soltar            Travão de emergência
+  rede                       Liga a VM à rede privada Tailscale
+  ssh fechar                 Fecha a porta SSH pública por 10 minutos, à experiência
+  ssh confirmar | abrir      Fecha de vez | volta a abrir
+  modelo                     Escolhe o fornecedor e o modelo de IA
+  token                      Mostra o token para ligar um dispositivo novo
+  dispositivos               Lista os dispositivos e os pedidos de ligação
+  aprovar ID                 Aprova o pedido de um dispositivo
+  telemovel                  Mostra o código QR para ligar o telemóvel
+  copia chave                Cria a chave que cifra as cópias de segurança
+  copia criar | listar       Faz uma cópia agora | mostra as que existem
+  copia testar FICHEIRO      Confirma que uma cópia se consegue abrir
+  copia repor FICHEIRO       Volta aos dados de uma cópia
+  alertas                    Define para onde vão os avisos
+  auditoria                  Auditoria de segurança do OpenClaw
+  openclaw ...               Corre um comando do OpenClaw
+AJUDA
+}
+
+[[ ${1:-ajuda} == ajuda ]] && { cmd_ajuda; exit 0; }
+((EUID == 0)) || erro "Corre com sudo: sudo astro $*"
+comando=$1
+shift
+case $comando in
+  estado) cmd_estado ;;
+  registos) journalctl -u astro-gateway -u astro-monitor -u astro-backup -n 80 --no-pager ;;
+  travar) cmd_travar ;;
+  soltar) cmd_soltar ;;
+  modelo) cmd_modelo "$@" ;;
+  rede) cmd_rede ;;
+  ssh) cmd_ssh "$@" ;;
+  copia) cmd_copia "$@" ;;
+  token) cmd_token ;;
+  dispositivos) oc devices list ;;
+  aprovar) oc devices approve "${1:?Uso: sudo astro aprovar ID}" ;;
+  telemovel) oc qr --limited ;;
+  alertas) cmd_alertas ;;
+  auditoria) oc security audit ;;
+  openclaw) oc "$@" ;;
+  *) erro "Comando desconhecido: $comando. Ver: sudo astro ajuda" ;;
+esac

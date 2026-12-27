@@ -1,0 +1,6 @@
+[Unit]
+Description=ASTRO: verificação de saúde
+
+[Service]
+Type=oneshot
+ExecStart=/opt/astro/host/monitor.sh

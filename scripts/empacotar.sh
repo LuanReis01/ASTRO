@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Cria dist/astro-instalador.tar.gz, o único ficheiro que se copia para a VM.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+pnpm build
+versao=$(git rev-parse --short=12 HEAD)
+[[ -z $(git status --porcelain) ]] || versao="$versao-alterado"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/astro/packages/openclaw-plugin" "$tmp/astro/infra/openclaw" dist
+cp -r infra/host "$tmp/astro/infra/"
+cp infra/openclaw/openclaw.json5 "$tmp/astro/infra/openclaw/"
+cp -r packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-plugin/"
+echo "$versao" >"$tmp/astro/VERSAO"
+tar -C "$tmp" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" -c astro | gzip -n >dist/astro-instalador.tar.gz
+echo "dist/astro-instalador.tar.gz ($versao)"

@@ -1,0 +1,8 @@
+[Unit]
+Description=ASTRO: cópia de segurança cifrada
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/astro copia criar
+Nice=10
+IOSchedulingClass=idle

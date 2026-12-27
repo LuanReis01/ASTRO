@@ -1,0 +1,206 @@
+#!/usr/bin/env bash
+# Instala ou atualiza o ASTRO numa VM Ubuntu 24.04. Pode correr-se as vezes que for preciso.
+# Uso: sudo ./instalar.sh
+set -euo pipefail
+
+PACOTE=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+ORIGEM=$PACOTE/infra/host
+ADMIN=${SUDO_USER:-ubuntu}
+CFG=/etc/astro
+DADOS=/var/lib/astro
+umask 022
+export DEBIAN_FRONTEND=noninteractive
+
+passo() { printf '\n== %s\n' "$*"; }
+erro() { echo "ERRO: $*" >&2; exit 1; }
+
+# shellcheck source=versoes.env
+. "$ORIGEM/versoes.env"
+
+verificar_maquina() {
+  passo "Verificar a máquina"
+  ((EUID == 0)) || erro "Corre com sudo: sudo ./infra/host/instalar.sh"
+  . /etc/os-release
+  [[ $ID == ubuntu && $VERSION_ID == 24.04 ]] || erro "Precisa de Ubuntu 24.04; esta máquina tem $PRETTY_NAME."
+  case $(uname -m) in
+    aarch64) NODE_ARCH=arm64 NODE_SHA256=$NODE_SHA256_ARM64 ;;
+    x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
+    *) erro "Processador não suportado: $(uname -m)" ;;
+  esac
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
+  local casa
+  casa=$(getent passwd "$ADMIN" | cut -d: -f6)
+  [[ $ADMIN != root && -s $casa/.ssh/authorized_keys ]] || erro "O utilizador $ADMIN não tem chave SSH. Entra com a tua chave e usa sudo."
+}
+
+instalar_sistema() {
+  passo "Pacotes e atualizações do Ubuntu"
+  apt-get update -q
+  apt-get -qy -o Dpkg::Options::=--force-confold upgrade
+  apt-get -qy install --no-install-recommends age ca-certificates curl gpg jq logrotate nftables openssh-server unattended-upgrades xz-utils
+  timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
+}
+
+endurecer_sistema() {
+  passo "Segurança do sistema"
+  sed "s/@ADMIN@/$ADMIN/" "$ORIGEM/sistema/sshd.conf" >/etc/ssh/sshd_config.d/00-astro.conf
+  install -d -m 755 /run/sshd
+  if ! sshd -t; then
+    rm /etc/ssh/sshd_config.d/00-astro.conf
+    erro "A configuração SSH não é válida e foi retirada."
+  fi
+  systemctl try-reload-or-restart ssh
+  install -m 644 "$ORIGEM/sistema/sysctl.conf" /etc/sysctl.d/90-astro.conf
+  sysctl -q -p /etc/sysctl.d/90-astro.conf || echo "Aviso: alguns ajustes do núcleo não foram aceites."
+  install -m 644 "$ORIGEM/sistema/atualizacoes.conf" /etc/apt/apt.conf.d/90astro
+  install -D -m 644 "$ORIGEM/sistema/journald.conf" /etc/systemd/journald.conf.d/astro.conf
+  systemctl restart systemd-journald
+  # O rpcbind vem ligado na imagem da Oracle e não faz falta.
+  systemctl disable --now rpcbind.socket rpcbind.service 2>/dev/null || true
+}
+
+criar_utilizador_e_pastas() {
+  passo "Utilizador e pastas"
+  getent passwd astro >/dev/null || useradd --system --user-group --no-create-home --home-dir "$DADOS/casa" --shell /usr/sbin/nologin astro
+  install -d -m 755 /opt/astro
+  install -d -m 750 -o root -g astro "$CFG" "$CFG/openclaw" "$DADOS" "$DADOS/tmp"
+  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache"
+  # A pasta é do root e tem "sticky bit": o serviço escreve o registo, mas não apaga o travão.
+  install -d -m 1770 -o root -g astro "$DADOS/policy"
+  install -d -m 750 -o root -g adm /var/backups/astro
+}
+
+instalar_tailscale() {
+  passo "Tailscale"
+  if [[ ${ASTRO_SEM_TAILSCALE:-} == 1 ]]; then
+    echo "Ignorado a pedido (só para testes)."
+    return
+  fi
+  local chave=/usr/share/keyrings/tailscale-archive-keyring.gpg tmp
+  tmp=$(mktemp -d)
+  curl -fsSL --retry 3 -o "$tmp/chave.gpg" https://pkgs.tailscale.com/stable/ubuntu/noble.noarmor.gpg
+  GNUPGHOME=$tmp gpg --batch --quiet --show-keys --with-colons "$tmp/chave.gpg" | awk -F: '/^pub/{p=1} /^fpr/&&p{print $10; p=0}' >"$tmp/fpr"
+  [[ $(<"$tmp/fpr") == "$TAILSCALE_CHAVE" ]] || erro "A chave dos pacotes Tailscale não é a esperada."
+  install -m 644 "$tmp/chave.gpg" "$chave"
+  rm -rf "$tmp"
+  echo "deb [signed-by=$chave] https://pkgs.tailscale.com/stable/ubuntu noble main" >/etc/apt/sources.list.d/tailscale.list
+  apt-get update -q
+  apt-get -qy install tailscale
+  systemctl enable --now tailscaled
+}
+
+instalar_node() {
+  passo "Node.js $NODE_VERSAO"
+  if [[ $(/opt/astro/node/bin/node -v 2>/dev/null) == "v$NODE_VERSAO" ]]; then
+    echo "Já instalado."
+    return
+  fi
+  local tmp nome=node-v$NODE_VERSAO-linux-$NODE_ARCH
+  tmp=$(mktemp -d)
+  curl -fsSL --retry 3 -o "$tmp/node.tar.xz" "https://nodejs.org/dist/v$NODE_VERSAO/$nome.tar.xz"
+  echo "$NODE_SHA256  $tmp/node.tar.xz" | sha256sum -c --quiet || erro "O ficheiro do Node.js não corresponde ao esperado."
+  tar -xJf "$tmp/node.tar.xz" -C /opt/astro --no-same-owner
+  ln -sfn "$nome" /opt/astro/node
+  rm -rf "$tmp"
+}
+
+instalar_openclaw() {
+  passo "OpenClaw"
+  local marca novo=/opt/astro/runtime.novo
+  marca=$(cat "$ORIGEM/runtime/package-lock.json" "$ORIGEM/versoes.env" | sha256sum | cut -d' ' -f1)
+  if [[ $(cat /opt/astro/runtime/.marca 2>/dev/null) == "$marca" ]]; then
+    echo "Já instalado."
+    return
+  fi
+  rm -rf "$novo"
+  install -d -m 755 "$novo"
+  install -m 644 "$ORIGEM/runtime/package.json" "$ORIGEM/runtime/package-lock.json" "$novo/"
+  # npm ci confirma a soma de cada pacote. Só o OpenClaw corre o seu script de instalação.
+  (
+    export PATH=/opt/astro/node/bin:$PATH npm_config_update_notifier=false
+    cd "$novo"
+    npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+    npm rebuild openclaw
+  )
+  echo "$marca" >"$novo/.marca"
+
+  if [[ -d /opt/astro/runtime ]]; then
+    if [[ -s $CFG/copia.pub ]]; then
+      echo "Cópia de segurança antes de atualizar."
+      /usr/local/bin/astro copia criar
+    elif [[ -d $DADOS/openclaw/agents ]]; then
+      erro "Há uma versão instalada e as cópias não estão ativas. Corre primeiro: sudo astro copia chave"
+    fi
+    systemctl stop astro-gateway
+    rm -rf /opt/astro/runtime.anterior
+    mv /opt/astro/runtime /opt/astro/runtime.anterior
+  fi
+  mv "$novo" /opt/astro/runtime
+}
+
+instalar_astro() {
+  passo "ASTRO: serviço, plugin e configuração"
+  rm -rf /opt/astro/host.novo
+  cp -r "$ORIGEM" /opt/astro/host.novo
+  rm -rf /opt/astro/host
+  mv /opt/astro/host.novo /opt/astro/host
+  rm -rf /opt/astro/packages
+  install -d -m 755 /opt/astro/packages/openclaw-plugin
+  cp -r "$PACOTE"/packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} /opt/astro/packages/openclaw-plugin/
+  install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
+  chown -R root:root /opt/astro
+  chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages
+  install -m 755 "$ORIGEM/astro" /usr/local/bin/astro
+
+  # A configuração é do root: o serviço lê-a, mas não a altera.
+  install -m 640 -g astro "$PACOTE/infra/openclaw/openclaw.json5" "$CFG/openclaw/base.json5"
+  local f
+  for f in modelo rede; do
+    [[ -f $CFG/openclaw/$f.json5 ]] || echo '{}' >"$CFG/openclaw/$f.json5"
+  done
+  # shellcheck disable=SC2016 # $include é uma chave do OpenClaw, não uma variável.
+  echo '{ $include: ["./base.json5", "./modelo.json5", "./rede.json5"] }' >"$CFG/openclaw/openclaw.json"
+  chown root:astro "$CFG"/openclaw/*
+  chmod 640 "$CFG"/openclaw/*
+  if [[ ! -s $CFG/gateway.env ]]; then
+    (umask 077; printf 'OPENCLAW_GATEWAY_TOKEN=%s\n' "$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')" >"$CFG/gateway.env")
+  fi
+
+  install -m 644 "$ORIGEM/sistema/logrotate.conf" /etc/logrotate.d/astro
+  install -m 644 "$ORIGEM"/systemd/* /etc/systemd/system/
+  cat >/etc/update-motd.d/99-astro <<'MOTD'
+#!/bin/sh
+[ -s /var/lib/astro-monitor/problemas ] && { echo; echo "ASTRO, avisos:"; sed 's/^/  - /' /var/lib/astro-monitor/problemas; echo; }
+exit 0
+MOTD
+  chmod 755 /etc/update-motd.d/99-astro
+  systemctl daemon-reload
+}
+
+arrancar() {
+  passo "Arrancar"
+  systemctl enable --quiet astro-firewall astro-gateway astro-backup.timer astro-monitor.timer
+  systemctl restart astro-firewall
+  if [[ -e $DADOS/policy/brake ]]; then
+    echo "O travão está puxado: o ASTRO fica parado."
+  elif ! systemctl restart astro-gateway; then
+    journalctl -u astro-gateway -n 40 --no-pager
+    erro "O Gateway não arrancou. As mensagens estão acima."
+  fi
+  systemctl restart astro-backup.timer astro-monitor.timer
+  /opt/astro/host/monitor.sh || true
+}
+
+verificar_maquina
+instalar_sistema
+endurecer_sistema
+criar_utilizador_e_pastas
+instalar_tailscale
+instalar_node
+instalar_openclaw
+instalar_astro
+arrancar
+
+passo "Instalação concluída"
+astro estado
