@@ -1,4 +1,4 @@
-import { createLocalEmbedder, Memory, MODEL, type Embedder } from "@astro/memory";
+import { createLocalEmbedder, createLocalReranker, Memory, MODEL, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -21,16 +21,18 @@ const GUIDANCE = [
 /** Reinícios em que a conversa perde o contexto anterior. */
 const FRESH = new Set(["new", "reset", "idle", "daily", "deleted"]);
 
-/** Carrega o modelo no primeiro uso, e tenta de novo se falhar. */
-function lazyEmbedder(dir: string): Embedder {
-  let loading: Promise<Embedder> | undefined;
+/** Carrega no primeiro uso, e tenta de novo se falhar. */
+function lazy<T>(load: () => Promise<T>): () => Promise<T> {
+  let loading: Promise<T> | undefined;
+  return () => (loading ??= load().catch((error: unknown) => { loading = undefined; throw error; }));
+}
+
+function localModels(dir: string): { embedder: Embedder; reranker: Reranker } {
+  const embedder = lazy(() => createLocalEmbedder(dir));
+  const reranker = lazy(() => createLocalReranker(dir));
   return {
-    id: MODEL.id,
-    async embed(texts, purpose) {
-      loading ??= createLocalEmbedder(dir);
-      const embedder = await loading.catch((error: unknown) => { loading = undefined; throw error; });
-      return embedder.embed(texts, purpose);
-    },
+    embedder: { id: MODEL.id, embed: async (texts, purpose) => (await embedder()).embed(texts, purpose) },
+    reranker: { score: async (query, texts) => (await reranker()).score(query, texts) },
   };
 }
 
@@ -48,8 +50,8 @@ export default definePluginEntry({
     pool.on("error", (error) => api.logger.warn(`astro-memory: ${error.message}`));
     const memory = new Memory({
       pool,
-      embedder: typeof modelDir === "string" ? lazyEmbedder(modelDir) : undefined,
-      onError: (error) => api.logger.warn(`astro-memory: pesquisa só por texto: ${String(error)}`),
+      ...(typeof modelDir === "string" ? localModels(modelDir) : {}),
+      onError: (error) => api.logger.warn(`astro-memory: modelo indisponível, a pesquisa fica menos certeira: ${String(error)}`),
     });
     const guard = createGuard(memory);
 

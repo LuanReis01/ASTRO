@@ -14,7 +14,7 @@
       "modelDir": {
         "type": "string",
         "pattern": "^/",
-        "description": "Pasta do modelo de significado. Sem ela, a pesquisa é só por texto."
+        "description": "Pasta dos modelos de pesquisa. Sem ela, a pesquisa é só por texto."
       }
     }
   }

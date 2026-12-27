@@ -13,6 +13,7 @@ O ADR 2 escolheu PostgreSQL com pgvector. Faltava decidir como se corrige, se es
 - **Escritas uma de cada vez:** com um só utilizador não há custo, e evita que uma correção escape a um pedido de esquecimento simultâneo.
 - **Texto:** o PostgreSQL reduz as palavras em português. A função `memory.fold` acrescenta plurais que ele não reduz, como reuniões/reunião, e ignora acentos.
 - **Significado:** modelo `multilingual-e5-base` em 8 bits (licença MIT), a correr no servidor com ONNX Runtime. Versão e checksums fixos.
+- **Reordenação** (2026-12-27): o modelo `bge-reranker-v2-m3` em 8 bits (licença Apache 2.0) lê a pergunta com cada um dos 12 melhores candidatos e escolhe a ordem final. Se falhar, fica a ordem anterior.
 - **Sem índice aproximado:** compara todos os vetores, o que é exato.
 
 ## Medições
@@ -21,16 +22,21 @@ Feitas num contentor x86_64 com 4 CPU. A VM é ARM64 com 2 OCPU, por isso têm d
 
 | Medida | Resultado |
 | --- | --- |
-| Só texto, 30 perguntas do critério, 61 factos | 11 nos 5 primeiros |
-| Texto e significado | 27 nos 5 primeiros (o mínimo é 27) |
-| Memória do processo com o modelo | 630 MB |
-| Pesquisa com 10 000 factos | 58 ms |
+| Só texto, 30 perguntas do critério, 61 factos | 11 nos 5 primeiros, 8 em primeiro |
+| Texto e significado | 27 nos 5 primeiros, 20 em primeiro (o mínimo é 27 nos 5 primeiros) |
+| Com reordenação | 28 nos 5 primeiros, 23 em primeiro |
+| Memória do processo sem e com reordenação | 630 MB e 1,5 GB |
+| Pesquisa com reordenação, pergunta curta e mensagem de 2000 caracteres | 0,3 s e 1,5 s |
+| Pesquisa com 10 000 factos, sem reordenação | 58 ms |
 
 O modelo e os pesos foram escolhidos com outras 30 perguntas (`TUNING`), nas quais o resultado foi 28. A versão `small` do modelo gasta 410 MB, mas com os primeiros pesos ficou em 24 no critério. O EmbeddingGemma também acertou 28 em `TUNING`, só por significado, mas gastou 1,5 GB e demorou 215 ms por pergunta.
 
+Em `TUNING`, a reordenação passou o facto certo para primeiro lugar em 27 das 30 perguntas, contra 14. Custa mais memória do que os 0,8 GB previstos, mas a VM tem 12 GB. Com 30 candidatos em vez de 12, `TUNING` subiu de 29 para 30, com o dobro do tempo. Outras hipóteses testadas: `multilingual-e5-large` sem reordenação (29, com 16 em primeiro) e o reordenador `mmarco-mMiniLMv2` (26).
+
 ## Limitações
 
-- **O resultado está no mínimo aceite.** Uma pergunta como "Que automóvel tenho?" ainda falha quando o facto só diz "Conduz um Renault Clio". O agente pode compensar, guardando factos com palavras mais explícitas.
+- **O tempo na VM ainda não foi medido.** A pesquisa corre antes de cada resposta. Se for lenta demais, reduz-se o número de candidatos.
+- **Ainda falham 2 das 30 perguntas.** O agente ajuda ao guardar factos com palavras mais explícitas.
 - **A pesquisa devolve sempre os factos mais próximos**, mesmo que nenhum responda à pergunta.
 - **Factos contraditórios com textos diferentes não são detetados.** Quem chama tem de usar `correct`.
 - **Esquecer não altera cópias de segurança já feitas.**

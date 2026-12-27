@@ -40,12 +40,12 @@ export interface GatewayOptions {
   readonly plugin: boolean;
   readonly extraAllow?: string[];
   /** Troca a memória nativa pela do ASTRO e liga um modelo. */
-  readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string };
+  readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
 }
 
 const MEMORY_TOOLS = ["astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget"];
 
-function withMemory(config: string, modelBaseUrl: string, workspace: string): string {
+function withMemory(config: string, { modelBaseUrl, modelDir }: NonNullable<GatewayOptions["memory"]>, workspace: string): string {
   const provider = { baseUrl: modelBaseUrl, api: "openai-completions", apiKey: "x", models: [{ id: "falso", name: "falso", input: ["text"] }] };
   return config
     .replace('"memory_search",', MEMORY_TOOLS.map((t) => `"${t}",`).join(" "))
@@ -54,7 +54,7 @@ function withMemory(config: string, modelBaseUrl: string, workspace: string): st
     // Sem isto, o modelo só chega às ferramentas por dispatch_action, que a política recusa.
     .replace("tools: {", "tools: { toolSearch: false,")
     .replace("paths: [", `paths: ["${join(ROOT, "packages/openclaw-memory")}", `)
-    .replace("entries: {", 'entries: { "memory-core": { enabled: false }, "astro-memory": { enabled: true, hooks: { allowConversationAccess: true } },')
+    .replace("entries: {", `entries: { "memory-core": { enabled: false }, "astro-memory": { enabled: true, config: ${JSON.stringify({ modelDir })}, hooks: { allowConversationAccess: true } },`)
     .replace(/^\{/m, `{
   agents: { defaults: { model: { primary: "falso/falso" }, workspace: "${workspace}", skipBootstrap: true } },
   models: { mode: "merge", providers: { falso: ${JSON.stringify(provider)} } },`)
@@ -79,7 +79,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   if (options.memory) {
     const workspace = join(home, "workspace");
     cpSync(join(ROOT, "agents/astro"), workspace, { recursive: true });
-    config = withMemory(config, options.memory.modelBaseUrl, workspace);
+    config = withMemory(config, options.memory, workspace);
   }
   const configPath = join(home, "openclaw.json");
   writeFileSync(configPath, config, { mode: 0o600 });
