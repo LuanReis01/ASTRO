@@ -168,8 +168,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
         source.start();
         return out.stream;
       };
-      if (!navigator.mediaDevices) Object.defineProperty(navigator, "mediaDevices", { value: {} });
-      navigator.mediaDevices.getUserMedia = open;
+      // No próprio navigator, e não no objeto que lá está: o WebKit pode recriá-lo e perder a alteração.
+      Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: open } });
     }, scene(20, [9, QUESTION]).toString("base64"));
     await phone.goto(`${origin}/astro/`);
     await pair(phone);
