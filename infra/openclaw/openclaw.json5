@@ -99,6 +99,7 @@
         "/opt/astro/packages/openclaw-plugin",
         "/opt/astro/packages/openclaw-memory",
         "/opt/astro/packages/openclaw-web",
+        "/opt/astro/packages/openclaw-models",
       ],
     },
     entries: {

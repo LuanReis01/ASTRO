@@ -15,6 +15,7 @@ describe("histórico do Gateway", () => {
       row(2, { content: [{ type: "toolCall", name: "x" }], stopReason: "toolUse" }),
       row(3, { role: "toolResult" }),
       row(4, { content: [{ type: "thinking", thinking: "segredo" }, { type: "text", text: "Oi" }] }),
+      row(5, { content: "Model switched from a to b.", openclawDeliveryMirror: { kind: "model-fallback" } }),
       "lixo", null,
     ]);
     assert.deepEqual(entries, [

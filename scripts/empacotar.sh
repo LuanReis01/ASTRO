@@ -8,14 +8,16 @@ versao=$(git rev-parse --short=12 HEAD)
 [[ -z $(git status --porcelain) ]] || versao="$versao-alterado"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,openclaw-web,voice} "$tmp/astro/infra/openclaw" dist
+mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,openclaw-web,openclaw-models,voice} "$tmp/astro/infra/openclaw" dist
 cp -r infra/host "$tmp/astro/infra/"
 cp infra/openclaw/openclaw.json5 "$tmp/astro/infra/openclaw/"
 cp -r packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-plugin/"
 cp -r packages/openclaw-web/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-web/"
+cp -r packages/openclaw-models/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-models/"
 cp -r packages/openclaw-memory/{package.json,openclaw.plugin.json,dist} packages/memory/migrations "$tmp/astro/packages/openclaw-memory/"
 cp -r packages/voice/{package.json,dist} "$tmp/astro/packages/voice/"
-cp -r agents "$tmp/astro/"
+mkdir -p "$tmp/astro/agents/astro"
+cp agents/astro/*.md "$tmp/astro/agents/astro/"
 echo "$versao" >"$tmp/astro/VERSAO"
 tar -C "$tmp" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" -c astro | gzip -n >dist/astro-instalador.tar.gz
 echo "dist/astro-instalador.tar.gz ($versao)"

@@ -189,6 +189,43 @@ modelo_bom() {
 }
 teste "modelo: fornecedor configurável, com a chave protegida" modelo_bom
 
+# Contas: os serviços são falsos, o resto é o que corre na VM, com o Claude Code real.
+conta=0123456789abcdef0123456789abcdef
+token_ia=token-falso-so-para-teste-0123456789
+/opt/astro/node/bin/node "$aqui/ia-falsa.mjs" 8787 "$token_ia" &
+ia_falsa=$!
+sed -i 's|^CLOUDFLARE_API=.*|CLOUDFLARE_API=http://127.0.0.1:8787|' /opt/astro/host/modelos.sh
+printf '#!/bin/sh\nexport ANTHROPIC_BASE_URL=http://127.0.0.1:8787 ANTHROPIC_API_KEY=falsa\nexec %s "$@"\n' "$(readlink -f /opt/astro/bin/claude)" >"$trabalho/claude"
+teste "contas: o Claude Code instalado conhece os modelos escolhidos" bash -c '. /opt/astro/host/modelos.sh; for m in "$MODELO_DIA" "$MODELO_COMPLEXO"; do grep -qaF "${m#*/}" /opt/astro/bin/claude || { echo "não conhece $m"; exit 1; }; done'
+teste "contas: o Claude Code instalado corre como o utilizador do serviço" setpriv --reuid=astro --regid=astro --clear-groups env HOME=/var/lib/astro/casa /opt/astro/bin/claude --version
+rm /opt/astro/bin/claude
+install -m 755 "$trabalho/claude" /opt/astro/bin/claude
+
+perguntar() { astro openclaw agent --session-key "agent:main:$1" --message "$2" 2>&1; }
+cloudflare_errada() {
+  falha_com "Nada foi alterado" bash -c "printf 'xx\n' | astro modelo cloudflare" || return 1
+  falha_com "Authentication error" bash -c "printf '%s\n%s\n' $conta token-errado-so-para-teste-0123456789 | astro modelo cloudflare" || return 1
+  grep -q '^OPENAI_API_KEY=' /etc/astro/modelo.env && jq -e '.agents.defaults.model.primary == "openai/gpt-teste"' /etc/astro/openclaw/modelo.json5 && pronto
+}
+teste "contas: uma conta recusada não muda nada" cloudflare_errada
+ligar_contas() {
+  printf '%s\n%s\n' "$conta" "$token_ia" | astro modelo cloudflare || return 1
+  astro modelo claude </dev/null || return 1
+  [[ $(stat -c '%a %U' /etc/astro/modelo.env) == "600 root" ]] || return 1
+  astro estado | grep -F "IA dia a dia:  Cloudflare, depois Claude Pro" || return 1
+  astro estado | grep -F "IA raciocínio: Claude Pro (claude-sonnet-5-6)" && astro modelo testar
+}
+teste "contas: liga a Cloudflare e o Claude" ligar_contas
+teste "contas: o dia a dia vai para a gratuita" bash -c "$(declare -f perguntar); perguntar dia 'Que horas são?' | grep 'Resposta da Cloudflare'"
+teste "contas: um pedido difícil vai para o Claude Code, dentro das restrições do serviço" bash -c "$(declare -f perguntar); perguntar dificil 'Cria uma planilha de despesas' | tee /dev/stderr | grep 'Resposta do claude-sonnet-5-6'"
+desligar_contas() {
+  astro modelo desligar cloudflare && ! grep CLOUDFLARE /etc/astro/modelo.env || return 1
+  perguntar so-claude "Que horas são?" | grep 'Resposta do claude-haiku-5-5' || return 1
+  printf '%s\n%s\n' "$conta" "$token_ia" | astro modelo cloudflare
+}
+teste "contas: desligar uma deixa a outra a responder" desligar_contas
+kill "$ia_falsa"
+
 # --- Cópias ---
 teste "cópia: recusa sem chave" falha_com "Falta a chave" astro copia criar
 age-keygen -o "$trabalho/copia.key" 2>/dev/null
@@ -220,10 +257,12 @@ repor_em_limpo() {
   instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
   [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
   ! recordar || { echo "a memória não ficou limpa"; return 1; }
-  segredo copia | astro copia repor "$copia" || return 1
+  segredo copia | astro copia repor "$copia" >"$trabalho/repor.log" 2>&1 || { cat "$trabalho/repor.log"; return 1; }
+  grep -F "falta entrar outra vez na conta Claude" "$trabalho/repor.log" || return 1
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
-  jq -e '.agents.defaults.model.primary == "openai/gpt-teste"' /etc/astro/openclaw/modelo.json5 || return 1
+  jq -e '.agents.defaults.model.primary == "workers-ai/@cf/qwen/qwen3.8-27b"' /etc/astro/openclaw/modelo.json5 || return 1
+  grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env || return 1
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo

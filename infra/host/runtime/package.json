@@ -7,5 +7,9 @@
     "openclaw": "2026.11.35",
     "pg": "8.23.1",
     "sherpa-onnx-node": "1.13.8"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/claude-code-linux-arm64": "2.1.358",
+    "@anthropic-ai/claude-code-linux-x64": "2.1.358"
   }
 }

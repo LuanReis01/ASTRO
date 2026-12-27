@@ -43,6 +43,8 @@ export interface GatewayOptions {
   readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly voiceSocket?: string;
+  /** Configuração feita por infra/host/modelos.sh, com o Claude Code real a falar com um servidor falso. */
+  readonly accounts?: { readonly config: object; readonly env: Record<string, string> };
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
 }
 
@@ -69,6 +71,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-plugin", pluginDir)
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
+    .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
     .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)
@@ -79,7 +82,9 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");
-  writeFileSync(configPath, config, { mode: 0o600 });
+  writeFileSync(join(home, "base.json5"), config, { mode: 0o600 });
+  writeFileSync(join(home, "modelo.json5"), JSON.stringify(options.accounts?.config ?? {}), { mode: 0o600 });
+  writeFileSync(configPath, '{ $include: ["./base.json5", "./modelo.json5"] }', { mode: 0o600 });
 
   const token = randomBytes(24).toString("hex");
   const port = await freePort();
@@ -96,6 +101,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     OPENCLAW_NO_RESPAWN: "1",
     ASTRO_DATABASE_URL: options.memory?.databaseUrl ?? "postgres://ninguem@127.0.0.1:1/nada",
     ASTRO_VOICE_SOCKET: options.voiceSocket ?? join(home, "sem-voz.sock"),
+    ...options.accounts?.env,
   };
   const child: ChildProcess = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], {
     env,

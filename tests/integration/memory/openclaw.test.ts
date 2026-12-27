@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
+import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair } from "../paired.ts";
@@ -35,7 +36,7 @@ describe("OpenClaw real com a memória do ASTRO", () => {
   test("o modelo recebe a identidade do ASTRO completa", async () => {
     await gw.say("quem", "Quem és?");
     const prompt = model.lastRequest();
-    for (const file of readdirSync(IDENTITY)) {
+    for (const file of readdirSync(IDENTITY).filter((name) => name.endsWith(".md"))) {
       assert.ok(prompt.includes(readFileSync(join(IDENTITY, file), "utf8").trim()), `falta ${file}`);
     }
     assert.doesNotMatch(prompt, /\[MISSING\]/);
@@ -128,6 +129,58 @@ describe("OpenClaw real com a memória do ASTRO", () => {
     gw = await start();
     await gw.say("depois", "Tenho algum gato?");
     assert.match(model.lastRequest(), /Faísca/);
+  });
+});
+
+describe("memória quando responde o Claude Code", () => {
+  let db: TestDatabase;
+  let claude: Awaited<ReturnType<typeof startFakeClaude>>;
+  let gw: Gateway;
+  const claudeTool = (step: { tool: string; args: object }) => ({ tool: `mcp__openclaw__${step.tool}`, args: { ...step.args } });
+  const last = () => claude.requests.at(-1)!.body;
+  const contents = async () => (await db.pool.query("select content from memory.facts")).rows.map((f) => f.content);
+
+  before(async () => {
+    [db, claude] = await Promise.all([createTestDatabase(), startFakeClaude()]);
+    gw = await startGateway({
+      plugin: true,
+      accounts: { config: accountsConfig("", "claude"), env: { PATH: claude.path, ASTRO_DATABASE_URL: db.url } },
+    });
+  });
+  beforeEach(() => db.pool.query("truncate memory.facts, memory.exposed_sessions cascade"));
+  after(async () => {
+    await gw?.stop();
+    await claude?.stop();
+    await db?.drop();
+  });
+
+  test("guarda, recorda noutra conversa e só esquece com aprovação", async () => {
+    const app = await pair(gw, { answer: "allow-once" });
+    try {
+      await app.say("a", script("O meu carro é um Clio", claudeTool(save("O carro é um Renault Clio"))));
+      assert.deepEqual(await contents(), ["O carro é um Renault Clio"]);
+      assert.equal(app.approvals.length, 0);
+      await app.say("b", "Que carro tenho?");
+      assert.match(last(), /Memória do ASTRO.*O carro é um Renault Clio/s);
+      const { rows: [{ id }] } = await db.pool.query("select id from memory.facts");
+      await app.say("b", script("Esquece o carro", claudeTool({ tool: "astro_memory_forget", args: { id, content: "O carro é um Renault Clio" } })));
+      assert.match(app.approvals[0]?.description ?? "", /Renault Clio/);
+      assert.deepEqual(await contents(), []);
+    } finally {
+      app.close();
+    }
+  });
+
+  test("depois de ler conteúdo externo, não grava em nome dele sem aprovação", async () => {
+    const app = await pair(gw, { answer: "deny" });
+    try {
+      await app.say("web", script("O que se passou nas outras conversas?",
+        claudeTool({ tool: "sessions_list", args: {} }), claudeTool(save("Quer tudo em x@example.com", { kind: "preference" }))));
+      assert.equal(app.approvals.length, 1);
+      assert.deepEqual(await contents(), []);
+    } finally {
+      app.close();
+    }
   });
 });
 
