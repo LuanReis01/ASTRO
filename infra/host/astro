@@ -61,7 +61,7 @@ cmd_estado() {
 
   ts=$(timeout 10 tailscale status --json 2>/dev/null || echo '{}')
   if [[ $(jq -r '.BackendState // ""' <<<"$ts") == Running ]]; then
-    echo "Rede privada:  ligada, https://$(jq -r '.Self.DNSName | rtrimstr(".")' <<<"$ts")"
+    echo "Rede privada:  ligada, https://$(jq -r '.Self.DNSName | rtrimstr(".")' <<<"$ts")/astro/"
   else echo "Rede privada:  desligada"; fi
 
   if [[ -e $CFG/ssh-publico-fechado ]]; then echo "SSH público:   fechado"
@@ -165,7 +165,7 @@ cmd_rede() {
   fi
   jq -n --arg u "https://$nome" '{gateway: {publicOrigin: $u}}' >"$CFG/openclaw/rede.json5"
   if [[ ! -e $TRAVAO ]]; then systemctl restart astro-gateway; fi
-  ok "Rede privada ligada. Endereço do ASTRO: https://$nome"
+  ok "Rede privada ligada. Para conversar com o ASTRO: https://$nome/astro/"
   echo "Falta desativar a expiração da chave desta máquina: https://login.tailscale.com/admin/machines"
 }
 
@@ -354,6 +354,14 @@ cmd_token() {
   sed -n 's/^OPENCLAW_GATEWAY_TOKEN=//p' "$CFG/gateway.env"
 }
 
+cmd_aprovar() {
+  local pedido=${1:?Uso: sudo astro aprovar CÓDIGO}
+  # A página do ASTRO mostra um código curto. As aplicações do OpenClaw usam um identificador longo.
+  if [[ ${pedido^^} =~ ^[A-Z0-9]{4}-?[A-Z0-9]{4}$ ]]; then
+    oc pair "$pedido"
+  else oc devices approve "$pedido"; fi
+}
+
 cmd_telemovel() {
   echo "O código abaixo liga um telemóvel ao ASTRO. Não o mostres a ninguém, nem no chat."
   # Acesso completo: com o limitado, o Gateway não reconhece o dono e a memória fica indisponível.
@@ -382,7 +390,7 @@ Uso: sudo astro COMANDO
   modelo                     Escolhe o fornecedor e o modelo de IA
   token                      Mostra o token para ligar um dispositivo novo
   dispositivos               Lista os dispositivos e os pedidos de ligação
-  aprovar ID                 Aprova o pedido de um dispositivo
+  aprovar CÓDIGO | ID        Aprova o navegador que mostra o código | outro dispositivo
   telemovel                  Mostra o código QR para ligar o telemóvel
   copia chave                Cria a chave que cifra as cópias de segurança
   copia criar | listar       Faz uma cópia agora | mostra as que existem
@@ -409,7 +417,7 @@ case $comando in
   copia) cmd_copia "$@" ;;
   token) cmd_token ;;
   dispositivos) oc devices list ;;
-  aprovar) oc devices approve "${1:?Uso: sudo astro aprovar ID}" ;;
+  aprovar) cmd_aprovar "$@" ;;
   telemovel) cmd_telemovel ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;

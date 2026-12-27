@@ -1,0 +1,25 @@
+{
+  "name": "@astro/openclaw-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist", "openclaw.plugin.json"],
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --external:openclaw --external:openclaw/* --outfile=dist/index.js && esbuild app/main.tsx --bundle --minify --format=esm --target=safari17,chrome137 --jsx=automatic --define:process.env.NODE_ENV='\"production\"' --outfile=dist/public/app.js && cp app/index.html app/icon.svg app/icon-180.png dist/public/"
+  },
+  "devDependencies": {
+    "@openclaw/gateway-client": "2026.11.35",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1"
+  },
+  "peerDependencies": { "openclaw": "2026.11.35" },
+  "openclaw": {
+    "extensions": ["./dist/index.js"],
+    "compat": { "pluginApi": ">=2026.11.35", "minGatewayVersion": "2026.11.35" },
+    "build": { "openclawVersion": "2026.11.35", "pluginSdkVersion": "2026.11.35" }
+  }
+}

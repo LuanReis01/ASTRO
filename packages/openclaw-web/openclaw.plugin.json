@@ -1,0 +1,8 @@
+{
+  "id": "astro-web",
+  "name": "ASTRO Web",
+  "description": "Publica a página de conversa do ASTRO em /astro/",
+  "categories": ["other"],
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

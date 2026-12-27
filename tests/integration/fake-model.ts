@@ -10,12 +10,25 @@ interface Step {
   readonly args: Record<string, unknown>;
 }
 
+interface Spoken {
+  readonly text: string;
+  /** Espera entre pedaços da resposta, para se poder ver ou interromper. */
+  readonly pauseMs?: number;
+}
+
 const MARK = "PASSOS:";
+const spoken = new Map<string, Spoken>();
 const plain = (content: unknown): string =>
   typeof content === "string" ? content : (content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
 
 /** Escreve um pedido que diz ao modelo falso que ferramentas chamar, por ordem. */
 export const script = (text: string, ...steps: Step[]) => `${text} ${MARK}${JSON.stringify(steps)}${MARK}`;
+
+/** Combina com o modelo falso o que responder a esta mensagem. */
+export function answer(text: string, reply: Spoken): string {
+  spoken.set(text, reply);
+  return text;
+}
 
 /**
  * Servidor com a API da OpenAI que segue o guião da mensagem. Substitui só o modelo:
@@ -42,6 +55,22 @@ export async function startFakeModel() {
       const chunk = (choice: object) =>
         `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
+      const last = messages.slice(lastUser + 1).map((m) => plain(m.content ?? "")).join("\n");
+      const question = [...spoken.keys()].find((text) => last.includes(text));
+      if (question) {
+        // Fora da conversa, o OpenClaw cita a mensagem para pedir um título.
+        const talking = messages.some((m) => plain(m.content ?? "").includes("# Project Context"));
+        const { text, pauseMs = 0 } = talking ? spoken.get(question)! : { text: question };
+        void (async () => {
+          for (const piece of text.match(/\S+\s*/g) ?? []) {
+            if (res.destroyed) return;
+            res.write(chunk({ delta: { role: "assistant", content: piece } }));
+            await new Promise((ok) => setTimeout(ok, pauseMs));
+          }
+          res.end(chunk({ finish_reason: "stop" }) + "data: [DONE]\n\n");
+        })();
+        return;
+      }
       res.end(chunk({ delta: { role: "assistant", ...delta } })
         + chunk({ finish_reason: step ? "tool_calls" : "stop" }) + "data: [DONE]\n\n");
     });

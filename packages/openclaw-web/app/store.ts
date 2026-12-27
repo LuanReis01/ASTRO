@@ -1,0 +1,394 @@
+import { mergeChatStreamMessage, type EventFrame } from "@openclaw/gateway-client/browser";
+import { Connection, SCOPES } from "./connection.ts";
+import { asIdentity, loadDevice, saveToken } from "./device.ts";
+import { pairBrowser, type PairingFailure } from "./pairing.ts";
+import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
+import { FAILURE, FAILURES } from "./words.ts";
+
+export type Link =
+  | { readonly kind: "starting" | "online" | "offline" }
+  | { readonly kind: "unpaired"; readonly failure?: PairingFailure }
+  | { readonly kind: "pairing"; readonly code?: string }
+  | { readonly kind: "refused"; readonly reason: string };
+
+export interface Chat {
+  readonly key: string;
+  readonly title: string;
+  readonly time: number;
+  readonly busy: boolean;
+}
+
+export interface Outgoing {
+  readonly id: string;
+  readonly text: string;
+  readonly failed: boolean;
+}
+
+export interface Run {
+  readonly id: string;
+  readonly text: string;
+}
+
+export interface Approval {
+  readonly id: string;
+  readonly title: string;
+  readonly description: string;
+  readonly toolName: string | null;
+  readonly answering: boolean;
+}
+
+export interface State {
+  readonly link: Link;
+  readonly chats: readonly Chat[];
+  /** Sem chave, é uma conversa nova que ainda não foi enviada. */
+  readonly current: string | undefined;
+  readonly loading: boolean;
+  readonly entries: readonly Entry[];
+  /** Por onde continuar a ler para trás. */
+  readonly older: number | undefined;
+  readonly outgoing: readonly Outgoing[];
+  readonly run: Run | undefined;
+  readonly problem: string | undefined;
+  readonly approvals: readonly Approval[];
+}
+
+interface HistoryPage {
+  readonly messages?: unknown;
+  readonly hasMore?: boolean;
+  readonly nextOffset?: number | null;
+  readonly inFlightRun?: { readonly runId: string; readonly text?: string };
+}
+
+interface ChatEvent {
+  readonly runId: string;
+  readonly sessionKey: string;
+  readonly state: "status" | "delta" | "final" | "aborted" | "error";
+  readonly message?: unknown;
+  readonly deltaText?: string;
+  readonly replace?: boolean;
+  readonly errorKind?: string;
+}
+
+interface ApprovalRecord {
+  readonly id: string;
+  readonly expiresAtMs: number;
+  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null };
+}
+
+interface SessionRow {
+  readonly key: string;
+  readonly displayName?: string;
+  readonly derivedTitle?: string;
+  readonly isMain?: boolean;
+  readonly lastInteractionAt?: number;
+  readonly updatedAt?: number | null;
+  readonly hasActiveRun?: boolean;
+}
+
+const PAGE = 60;
+const LIST = {
+  limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
+};
+
+const toChat = (row: SessionRow): Chat => ({
+  key: row.key,
+  title: row.isMain ? "Conversa principal" : row.displayName ?? row.derivedTitle ?? "Conversa sem título",
+  time: row.lastInteractionAt ?? row.updatedAt ?? 0,
+  busy: row.hasActiveRun === true,
+});
+
+const toApproval = ({ id, request }: ApprovalRecord): Approval => ({
+  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false,
+});
+
+/** Junta vários avisos seguidos numa só leitura. */
+function soon(work: () => void, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return () => {
+    clearTimeout(timer);
+    timer = setTimeout(work, ms);
+  };
+}
+
+const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || undefined;
+
+/** O estado da página. O histórico é sempre o do Gateway; aqui só vive o que ele ainda não tem. */
+export class Store {
+  #state: State = {
+    link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
+    outgoing: [], run: undefined, problem: undefined, approvals: [],
+  };
+  readonly #watchers = new Set<() => void>();
+  readonly #connection: Connection;
+  #pairing: AbortController | undefined;
+  #stream: unknown;
+  /** Já se escolheu a conversa com que a página abre. */
+  #opened = false;
+  /** Muda a cada leitura do histórico, para deitar fora as respostas atrasadas. */
+  #reading = 0;
+  readonly #readSoon = soon(() => void this.#readTail(), 120);
+  readonly #listSoon = soon(() => void this.#readChats(), 300);
+
+  constructor() {
+    this.#connection = new Connection({
+      online: () => void this.#online(),
+      offline: () => {
+        const { kind } = this.#state.link;
+        if (kind === "online" || kind === "starting") this.#set({ link: { kind: "offline" } });
+      },
+      unpaired: () => { void saveToken(undefined); this.#set({ link: { kind: "unpaired" } }); },
+      refused: (reason) => this.#set({ link: { kind: "refused", reason } }),
+      event: (frame) => this.#event(frame),
+      gap: () => { this.#readSoon(); this.#listSoon(); },
+    });
+  }
+
+  readonly get = (): State => this.#state;
+  readonly watch = (watcher: () => void) => {
+    this.#watchers.add(watcher);
+    return () => { this.#watchers.delete(watcher); };
+  };
+
+  #set(change: Partial<State>): void {
+    this.#state = { ...this.#state, ...change };
+    for (const watcher of this.#watchers) watcher();
+  }
+
+  async start(): Promise<void> {
+    addEventListener("hashchange", () => {
+      const key = keyInAddress();
+      if (key !== this.#state.current) this.open(key);
+    });
+    const wake = () => {
+      const { kind } = this.#state.link;
+      if (document.visibilityState === "visible" && (kind === "online" || kind === "offline")) void this.#connection.check();
+    };
+    document.addEventListener("visibilitychange", wake);
+    addEventListener("online", wake);
+    try {
+      if ((await loadDevice()).token) this.#connection.start();
+      else this.#set({ link: { kind: "unpaired" } });
+    } catch (error) {
+      console.error(error);
+      this.#set({ link: { kind: "refused", reason: "device" } });
+    }
+  }
+
+  // --- Ligar este navegador ---
+
+  async pair(): Promise<void> {
+    this.#pairing?.abort();
+    const { signal } = (this.#pairing = new AbortController());
+    this.#set({ link: { kind: "pairing" } });
+    const result = await pairBrowser(asIdentity(await loadDevice()), (code) => this.#set({ link: { kind: "pairing", code } }), signal);
+    if (signal.aborted) return;
+    if (result.kind === "failed") return this.#set({ link: { kind: "unpaired", failure: result.reason } });
+    const { token, scopes } = result.token;
+    await saveToken({ token, scopes: scopes.filter((scope) => SCOPES.includes(scope)) });
+    this.#set({ link: { kind: "starting" } });
+    this.#connection.start();
+  }
+
+  // --- Ler ---
+
+  async #online(): Promise<void> {
+    try {
+      const [{ list }, approvals] = await Promise.all([
+        this.#connection.request<{ list: { sessions: SessionRow[] } }>("sessions.subscribe", LIST),
+        this.#connection.request<ApprovalRecord[]>("plugin.approval.list", {}),
+      ]);
+      const chats = list.sessions.map(toChat);
+      this.#set({ link: { kind: "online" }, chats, approvals: approvals.map((record) => this.#watchApproval(record)) });
+      // Ao abrir, continua na conversa mais recente, venha ela de que dispositivo vier.
+      if (!this.#opened) {
+        this.#opened = true;
+        this.open(keyInAddress() ?? chats[0]?.key);
+      } else if (this.#state.current) await this.#follow(this.#state.current);
+    } catch (error) {
+      console.error(error);
+      this.#connection.renew();
+    }
+  }
+
+  open(key: string | undefined): void {
+    const hash = key ? `#/${encodeURIComponent(key)}` : "";
+    if (location.hash !== hash) history.pushState(null, "", hash || location.pathname);
+    const previous = this.#state.current;
+    this.#reading += 1;
+    this.#stream = undefined;
+    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], run: undefined, problem: undefined });
+    if (previous && previous !== key) this.#connection.request("sessions.messages.unsubscribe", { key: previous }).catch(() => {});
+    if (key) void this.#follow(key);
+  }
+
+  async #follow(key: string): Promise<void> {
+    await this.#connection.request("sessions.messages.subscribe", { key }).catch((error: unknown) => console.error(error));
+    if (this.#state.current === key) await this.#readTail();
+  }
+
+  async #readChats(): Promise<void> {
+    const list = await this.#connection.request<{ sessions: SessionRow[] }>("sessions.list", LIST).catch(() => undefined);
+    if (list) this.#set({ chats: list.sessions.map(toChat) });
+  }
+
+  async #readTail(): Promise<void> {
+    const key = this.#state.current;
+    if (!key) return;
+    const reading = ++this.#reading;
+    let page: HistoryPage;
+    try {
+      page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: key, limit: PAGE });
+    } catch (error) {
+      if (reading === this.#reading && this.#state.link.kind === "online") {
+        console.error(error);
+        this.#set({ loading: false, problem: "Não consegui carregar esta conversa." });
+      }
+      return;
+    }
+    if (reading !== this.#reading) return;
+
+    const { entries, older, outgoing, run } = this.#state;
+    const tail = toEntries(page.messages);
+    const merged = mergeTail(entries, tail);
+    const saved = new Set(merged.map((entry) => entry.sendId));
+    const live = page.inFlightRun;
+    if (!live) this.#stream = undefined;
+    this.#set({
+      loading: false,
+      entries: merged,
+      // Se já se leu mais para trás, o ponto de continuação é o dessa leitura.
+      older: merged.length > tail.length ? older : page.hasMore ? page.nextOffset ?? undefined : undefined,
+      outgoing: outgoing.filter(({ id }) => !saved.has(id)),
+      run: live && { id: live.runId, text: liveText(live.text ?? "", run?.id === live.runId ? run.text : "", merged.at(-1)) },
+    });
+  }
+
+  async readOlder(): Promise<void> {
+    const { current: key, older } = this.#state;
+    if (!key || older === undefined) return;
+    const page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: key, limit: PAGE, offset: older }).catch(() => undefined);
+    if (!page || this.#state.current !== key || this.#state.older !== older) return;
+    const first = this.#state.entries[0]?.seq ?? Infinity;
+    this.#set({
+      entries: [...toEntries(page.messages).filter((entry) => entry.seq < first), ...this.#state.entries],
+      older: page.hasMore ? page.nextOffset ?? undefined : undefined,
+    });
+  }
+
+  // --- Eventos ---
+
+  #event({ event, payload }: EventFrame): void {
+    switch (event) {
+      case "chat": return this.#chat(payload as ChatEvent);
+      case "session.message":
+        if ((payload as { sessionKey?: string }).sessionKey === this.#state.current) this.#readSoon();
+        return;
+      case "sessions.changed": return this.#listSoon();
+      case "plugin.approval.requested": {
+        const approval = this.#watchApproval(payload as ApprovalRecord);
+        return this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
+      }
+      case "plugin.approval.resolved": return this.#dropApproval((payload as { id: string }).id);
+    }
+  }
+
+  #chat(event: ChatEvent): void {
+    if (event.sessionKey !== this.#state.current) return;
+    const { run } = this.#state;
+    if (event.state === "status") {
+      if (run?.id !== event.runId) this.#set({ run: { id: event.runId, text: "" }, problem: undefined });
+      return;
+    }
+    if (event.state === "delta") {
+      this.#stream = mergeChatStreamMessage(run?.id === event.runId ? this.#stream : undefined, event);
+      const text = readText(this.#stream);
+      // Entre passos, o Gateway limpa o texto. O anterior fica à vista até o histórico o trazer.
+      if (text || run?.id !== event.runId) this.#set({ run: { id: event.runId, text } });
+      return;
+    }
+    if (event.state === "error") this.#set({ problem: FAILURES[event.errorKind ?? ""] ?? FAILURE });
+    this.#readSoon();
+  }
+
+  // --- Escrever ---
+
+  async send(text: string): Promise<void> {
+    await this.#deliver({ id: crypto.randomUUID(), text, failed: false });
+  }
+
+  async retry(id: string): Promise<void> {
+    const message = this.#state.outgoing.find((o) => o.id === id);
+    // O mesmo identificador: se a primeira tentativa chegou, o Gateway não a repete.
+    if (message) await this.#deliver({ ...message, failed: false });
+  }
+
+  discard(id: string): void {
+    this.#set({ outgoing: this.#state.outgoing.filter((o) => o.id !== id) });
+  }
+
+  async #deliver(message: Outgoing): Promise<void> {
+    const put = (next: Outgoing) => this.#set({ outgoing: [...this.#state.outgoing.filter((o) => o.id !== next.id), next] });
+    put(message);
+    this.#set({ problem: undefined });
+    let key = this.#state.current;
+    try {
+      if (!key) {
+        const created = await this.#connection.request<{ key: string }>("sessions.create", { idempotencyKey: message.id });
+        // Se entretanto se abriu outra conversa, esta segue sozinha.
+        if (this.#state.current === undefined && this.#state.outgoing.some((o) => o.id === message.id)) {
+          history.replaceState(null, "", `#/${encodeURIComponent(created.key)}`);
+          this.#set({ current: created.key });
+          await this.#connection.request("sessions.messages.subscribe", { key: created.key });
+        }
+        key = created.key;
+      }
+      await this.#connection.request("chat.send", {
+        sessionKey: key, idempotencyKey: message.id, message: message.text,
+        // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.
+        suppressCommandInterpretation: true,
+      });
+      if (this.#state.current === key) this.#readSoon();
+    } catch (error) {
+      console.error(error);
+      if (this.#state.outgoing.some((o) => o.id === message.id)) put({ ...message, failed: true });
+    }
+  }
+
+  async stop(): Promise<void> {
+    const { current: key, run } = this.#state;
+    if (!key || !run) return;
+    try {
+      await this.#connection.request("chat.abort", { sessionKey: key, runId: run.id, userInitiated: true });
+      this.#readSoon();
+    } catch (error) {
+      console.error(error);
+      this.#set({ problem: "Não consegui parar a resposta." });
+    }
+  }
+
+  // --- Autorizações ---
+
+  /** Um pedido que passou do prazo já não se pode aprovar. */
+  #watchApproval(record: ApprovalRecord): Approval {
+    setTimeout(() => this.#dropApproval(record.id), Math.max(0, record.expiresAtMs - Date.now()));
+    return toApproval(record);
+  }
+
+  async answer(id: string, decision: "allow-once" | "deny"): Promise<void> {
+    const mark = (answering: boolean) =>
+      this.#set({ approvals: this.#state.approvals.map((a) => (a.id === id ? { ...a, answering } : a)) });
+    mark(true);
+    try {
+      await this.#connection.request("plugin.approval.resolve", { id, decision });
+      this.#dropApproval(id);
+    } catch (error) {
+      console.error(error);
+      mark(false);
+      this.#set({ problem: "Não consegui enviar a sua decisão. O pedido pode já ter expirado." });
+    }
+  }
+
+  #dropApproval(id: string): void {
+    this.#set({ approvals: this.#state.approvals.filter((a) => a.id !== id) });
+  }
+}

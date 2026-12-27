@@ -15,6 +15,7 @@ export interface Paired {
   say(session: string, message: string): Promise<void>;
   /** Pedidos de aprovação mostrados neste dispositivo. */
   readonly approvals: Approval[];
+  request(method: string, params: object): Promise<unknown>;
   close(): void;
 }
 
@@ -58,6 +59,7 @@ export async function pair(
 
   return {
     approvals,
+    request: (method, params) => client.request(method, params),
     async say(session, message) {
       const runId = `turno-${process.pid}-${++turns}-${session}`;
       const done = new Promise<void>((ok, fail) => {

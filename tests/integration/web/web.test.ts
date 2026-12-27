@@ -1,0 +1,250 @@
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { answer, script, startFakeModel } from "../fake-model.ts";
+import { startGateway, type Gateway } from "../gateway.ts";
+import { IPHONE, PC, type Screen } from "./browser.ts";
+import { pair as pairClient } from "../paired.ts";
+import { startLine } from "./line.ts";
+import { startServe } from "./serve.ts";
+
+/** Se existir, guarda aqui uma imagem de cada ecrã. */
+const SHOTS = process.env["ASTRO_SHOTS"];
+const NO_DATABASE = "postgres://ninguem@127.0.0.1:1/nada";
+
+interface Visitor {
+  readonly page: Page;
+  /** Pedidos feitos para fora do Gateway e erros da página. */
+  readonly strays: string[];
+}
+
+describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
+  let gw: Gateway;
+  let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let serve: Awaited<ReturnType<typeof startServe>>;
+  let line: Awaited<ReturnType<typeof startLine>>;
+  const browsers: Browser[] = [];
+  let pc: Visitor;
+  let iphone: Visitor;
+
+  before(async () => {
+    [model, serve] = await Promise.all([startFakeModel(), startServe()]);
+    gw = await startGateway({ plugin: true, publicOrigin: serve.origin, memory: { databaseUrl: NO_DATABASE, modelBaseUrl: model.baseUrl } });
+    serve.to(gw.port);
+    line = await startLine(gw.port);
+  });
+  after(async () => {
+    await Promise.all(browsers.map((b) => b.close()));
+    await line?.stop();
+    await serve?.stop();
+    await gw?.stop();
+    await model?.stop();
+  });
+
+  const address = () => `http://127.0.0.1:${gw.port}/astro/`;
+
+  async function visit(screen: Screen, origin: string): Promise<Visitor> {
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const context = await browser.newContext(screen.options);
+    context.setDefaultTimeout(20_000);
+    const page = await context.newPage();
+    const strays: string[] = [];
+    page.on("request", (r) => { if (new URL(r.url()).origin !== origin) strays.push(r.url()); });
+    page.on("pageerror", (e) => strays.push(String(e)));
+    await page.goto(`${origin}/astro/`);
+    return { page, strays };
+  }
+
+  async function pair({ page }: Visitor): Promise<void> {
+    await page.getByRole("button", { name: "Pedir código" }).click();
+    const command = await page.locator(".command").innerText();
+    const code = command.match(/^sudo astro aprovar ([A-Z0-9]{4}-[A-Z0-9]{4})$/)?.[1];
+    assert.ok(code, command);
+    await gw.cli("pair", code, "--yes");
+    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+  }
+
+  const write = async (page: Page, text: string) => {
+    await page.getByLabel("Mensagem", { exact: true }).fill(text);
+    await page.getByRole("button", { name: "Enviar" }).click();
+  };
+  const idle = (page: Page) => page.getByRole("button", { name: "Enviar" }).waitFor();
+  const said = (page: Page, text: string | RegExp) => page.locator(".said", { hasText: text });
+  const reply = (page: Page, text: string | RegExp) => page.locator(".reply:not(.live)", { hasText: text });
+  const shot = async (page: Page, name: string) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.screenshot({ path: join(SHOTS, `${name}.png`), animations: "disabled" });
+  };
+
+  test("a página é pública, mas só ela, e não carrega nada de fora", async () => {
+    const res = await fetch(address());
+    assert.equal(res.status, 200);
+    const policy = res.headers.get("content-security-policy") ?? "";
+    assert.match(policy, /default-src 'none'/);
+    assert.match(policy, /img-src 'self'/);
+    assert.doesNotMatch(policy, /unsafe|\*/);
+    assert.equal((await fetch(address().slice(0, -1), { redirect: "manual" })).headers.get("location"), "/astro/");
+    for (const path of ["package.json", "..%2f..%2fpackage.json", "%2e%2e/index.js"]) {
+      assert.equal((await fetch(address() + path)).status, 404, path);
+    }
+    assert.equal((await fetch(address(), { method: "POST" })).status, 405);
+  });
+
+  test("sem aprovação não se chega à conversa", async () => {
+    pc = await visit(PC, serve.origin);
+    await pc.page.getByRole("button", { name: "Pedir código" }).waitFor();
+    assert.equal(await pc.page.getByLabel("Mensagem", { exact: true }).count(), 0);
+    await shot(pc.page, "pc-ligar");
+  });
+
+  test("um código aprovado na VM liga o PC pela rede privada, sem copiar o token", async () => {
+    await pair(pc);
+    await shot(pc.page, "pc-nova");
+  });
+
+  test("o iPhone liga-se da mesma maneira", async () => {
+    iphone = await visit(IPHONE, `http://127.0.0.1:${line.port}`);
+    await shot(iphone.page, "iphone-ligar");
+    await pair(iphone);
+    await shot(iphone.page, "iphone-nova");
+  });
+
+  test("a resposta aparece enquanto é escrita e fica no histórico", async () => {
+    const { page } = iphone;
+    const text = "**Boa ideia.** Três coisas para levar:\n\n1. Água\n2. Protetor solar\n3. Um casaco, porque o vento não lê a previsão\n\n| Dia | Tempo |\n| --- | --- |\n| Sábado | Sol |\n| Domingo | Nuvens |";
+    await write(page, answer("O que levo para a praia em dezembro?", { text, pauseMs: 60 }));
+    await page.locator(".live").waitFor();
+    await reply(page, "o vento não lê a previsão").waitFor();
+    await idle(page);
+    assert.equal(await page.locator(".reply strong").innerText(), "Boa ideia.");
+    assert.equal(await page.locator(".said").count(), 1);
+    assert.equal(await page.locator(".reply").count(), 1);
+    await shot(page, "iphone-conversa");
+  });
+
+  test("a conversa do iPhone continua no PC, nos dois sentidos", async () => {
+    const { page } = pc;
+    await page.getByRole("navigation").getByRole("button").nth(1).click();
+    await reply(page, "o vento não lê a previsão").waitFor();
+    await write(page, answer("E no domingo?", { text: "Domingo pede um guarda-chuva por perto." }));
+    await reply(page, "guarda-chuva").waitFor();
+    await said(iphone.page, "E no domingo?").waitFor();
+    await reply(iphone.page, "guarda-chuva").waitFor();
+    await shot(page, "pc-conversa");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await shot(page, "pc-conversa-escuro");
+    await page.emulateMedia({ colorScheme: null });
+    await iphone.page.getByRole("button", { name: "Conversas" }).click();
+    await iphone.page.getByRole("navigation", { name: "Conversas" }).getByText("ASTRO").waitFor();
+    await shot(iphone.page, "iphone-conversas");
+    await iphone.page.getByRole("navigation").getByRole("button").nth(1).click();
+    await reply(iphone.page, "guarda-chuva").waitFor();
+  });
+
+  test("ao recarregar, continua na mesma conversa sem pedir código", async () => {
+    await pc.page.reload();
+    await reply(pc.page, "guarda-chuva").waitFor();
+    assert.equal(await pc.page.locator(".said").count(), 2);
+  });
+
+  test("parar interrompe a resposta e guarda o que já tinha chegado", async () => {
+    const { page } = pc;
+    await write(page, answer("Conta até cem", { text: Array.from({ length: 100 }, (_, i) => `n${i}`).join(" "), pauseMs: 100 }));
+    await page.locator(".live", { hasText: "n2" }).waitFor();
+    await page.getByRole("button", { name: "Parar a resposta" }).click();
+    await page.getByText("Resposta interrompida.").waitFor();
+    await idle(page);
+    assert.equal(await page.locator(".reply", { hasText: "n99" }).count(), 0);
+  });
+
+  for (const [choice, outcome] of [["Recusar", "deny"], ["Autorizar uma vez", "allow-once"]] as const) {
+    test(`o pedido de autorização aparece nos dois ecrãs e aceita "${choice}"`, async () => {
+      const forget = { tool: "astro_memory_forget", args: { id: "00000000-0000-0000-0000-000000000000", content: "O carro é um Clio" } };
+      await write(pc.page, script(`Esqueça o carro (${outcome})`, forget));
+      const card = (page: Page) => page.getByRole("alertdialog");
+      await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor()));
+      assert.match(await card(iphone.page).innerText(), /Apagar isto da memória.*O carro é um Clio/s);
+      await shot(iphone.page, `iphone-autorizar-${outcome}`);
+      await card(iphone.page).getByRole("button", { name: choice }).click();
+      await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor({ state: "detached" })));
+      await idle(pc.page);
+      // O modelo recebe o que a ferramenta devolveu: recusada, ou tentada sem base de dados.
+      const refused = /Denied by user/.test(model.lastRequest().split(`(${outcome})`).at(-1) ?? "");
+      assert.equal(refused, outcome === "deny");
+    });
+  }
+
+  test("um histórico longo carrega-se para trás, por ordem e sem falhas", async () => {
+    const client = await pairClient(gw);
+    try {
+      const { key } = await client.request("sessions.create", { displayName: "Conversa comprida" }) as { key: string };
+      for (let i = 1; i <= 100; i++) await client.request("chat.inject", { sessionKey: key, message: `nota ${i}.` });
+      const { page } = pc;
+      await page.getByRole("navigation").getByRole("button", { name: /Conversa comprida/ }).click();
+      await reply(page, "nota 100.").waitFor();
+      assert.equal(await reply(page, /^nota 1\.$/).count(), 0);
+      await page.getByRole("button", { name: "Mostrar mensagens anteriores" }).click();
+      await reply(page, /^nota 1\.$/).waitFor();
+      assert.deepEqual(await page.locator(".reply").allInnerTexts(), Array.from({ length: 100 }, (_, i) => `nota ${i + 1}.`));
+      await client.request("chat.inject", { sessionKey: key, message: "nota 101." });
+      await reply(page, "nota 101.").waitFor();
+      assert.equal(await page.locator(".reply").count(), 101);
+      await page.goBack();
+      await page.locator(".said").first().waitFor();
+    } finally {
+      client.close();
+    }
+  });
+
+  test("conteúdo do modelo não corre como código nem carrega imagens", async () => {
+    const { page } = pc;
+    await write(page, answer("Mostra", {
+      text: "Pronto <img src=x onerror=\"document.title='mau'\"> ![segredo](https://example.com/x.png?d=1) [aqui](javascript:document.title='mau') fim",
+    }));
+    await reply(page, "Pronto").waitFor();
+    await idle(page);
+    assert.equal(await page.locator(".reply img").count(), 0);
+    assert.equal(await page.locator('a[href^="javascript"]').count(), 0);
+    assert.equal(await page.title(), "ASTRO");
+  });
+
+  test("um texto começado por / é uma mensagem, não um comando do OpenClaw", async () => {
+    const { page } = pc;
+    await write(page, answer("/status", { text: "Isto veio do modelo." }));
+    await reply(page, "Isto veio do modelo.").waitFor();
+  });
+
+  test("sem rede avisa, e volta sozinho com o que se passou entretanto", async () => {
+    line.cut();
+    await iphone.page.getByText("Sem conexão com o ASTRO").waitFor();
+    await shot(iphone.page, "iphone-sem-rede");
+    await idle(pc.page);
+    await write(pc.page, answer("Chegou alguma coisa?", { text: "Chegou enquanto estavas fora." }));
+    await reply(pc.page, "enquanto estavas fora").waitFor();
+    line.restore();
+    await reply(iphone.page, "enquanto estavas fora").waitFor();
+  });
+
+  test("um dispositivo retirado na VM perde o acesso", async () => {
+    const devices = JSON.parse(await gw.cli("devices", "list", "--json")) as { paired: Array<{ deviceId: string }> };
+    const id = await iphone.page.evaluate(() => new Promise<string>((ok) => {
+      const open = indexedDB.open("astro", 1);
+      open.onsuccess = () => {
+        const get = open.result.transaction("device").objectStore("device").get("this");
+        get.onsuccess = () => { open.result.close(); ok(get.result.deviceId); };
+      };
+    }));
+    assert.ok(devices.paired.some((d) => d.deviceId === id));
+    await gw.cli("devices", "remove", id);
+    await iphone.page.getByRole("button", { name: "Pedir código" }).waitFor();
+  });
+
+  test("a página não fez pedidos para fora nem teve erros", () => {
+    assert.deepEqual(pc.strays, []);
+    assert.deepEqual(iphone.strays, []);
+  });
+});

@@ -1,0 +1,41 @@
+/** Textos que dependem do estado. O ASTRO fala português do Brasil. */
+
+export const FAILURES: Readonly<Record<string, string>> = {
+  timeout: "O modelo de IA demorou demais para responder.",
+  rate_limit: "O modelo de IA recebeu pedidos demais. Espere um pouco e tente de novo.",
+  context_length: "Esta conversa ficou longa demais para o modelo. Comece uma nova.",
+  refusal: "O modelo de IA se recusou a responder.",
+};
+export const FAILURE = "Não consegui terminar a resposta.";
+
+/** O que cada autorização faz, em palavras simples. O pedido completo aparece sempre por baixo. */
+export const APPROVALS: Readonly<Record<string, string>> = {
+  astro_memory_forget: "Apagar isto da memória, de vez?",
+  astro_memory_save: "Guardar isto como dito por você?",
+  astro_memory_correct: "Corrigir isto como dito por você?",
+};
+
+const DAY = 86_400_000;
+const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+
+export function when(time: number, now = Date.now()): string {
+  const days = Math.round((startOfDay(now) - startOfDay(time)) / DAY);
+  if (days <= 0) return new Date(time).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (days === 1) return "ontem";
+  return new Date(time).toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
+}
+
+const NAMES: Readonly<Record<string, string>> = { content: "conteúdo", origin: "origem", kind: "tipo" };
+
+/** O pedido vem em JSON. Se não se conseguir ler, por estar cortado, mostra-se tal como veio. */
+export function details(description: string): ReadonlyArray<readonly [name: string, value: string]> {
+  try {
+    const parsed: unknown = JSON.parse(description);
+    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+      return Object.entries(parsed).map(([name, value]) => [NAMES[name] ?? name, typeof value === "string" ? value : JSON.stringify(value)]);
+    }
+  } catch {
+    // Mostra-se o texto original.
+  }
+  return [["", description]];
+}

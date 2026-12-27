@@ -49,9 +49,15 @@
     agentToAgent: { enabled: false },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory"],
+    allow: ["astro-policy", "astro-memory", "astro-web"],
     slots: { memory: "astro-memory" },
-    load: { paths: ["/opt/astro/packages/openclaw-plugin", "/opt/astro/packages/openclaw-memory"] },
+    load: {
+      paths: [
+        "/opt/astro/packages/openclaw-plugin",
+        "/opt/astro/packages/openclaw-memory",
+        "/opt/astro/packages/openclaw-web",
+      ],
+    },
     entries: {
       "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" } },
       "astro-memory": {
@@ -60,6 +66,7 @@
         // Para recordar antes de cada resposta, o plugin tem de ler a mensagem.
         hooks: { allowConversationAccess: true },
       },
+      "astro-web": { enabled: true },
       // Sem isto, a memória nativa continua a correr em segundo plano.
       "memory-core": { enabled: false },
     },
