@@ -48,7 +48,8 @@ elif [[ -z $(find /var/backups/astro -name '*.age' -mmin -2160 -print -quit 2>/d
 fi
 
 # --- Avisar só quando muda ---
-novo=$( ((${#problemas[@]})) && printf '%s\n' "${problemas[@]}" || true)
+novo=''
+if ((${#problemas[@]})); then novo=$(printf '%s\n' "${problemas[@]}"); fi
 printf '%s' "$novo" >"$estado/problemas"
 touch "$estado/ultima-verificacao"
 anterior=$(cat "$estado/avisado" 2>/dev/null || true)
