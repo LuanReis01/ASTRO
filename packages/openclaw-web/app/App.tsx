@@ -3,14 +3,16 @@ import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { Pairing } from "./Pairing.tsx";
 import type { Chat, State, Store } from "./store.ts";
+import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
+import type { Voice } from "./voice/voice.ts";
 import { when } from "./words.ts";
 
-export function App({ store }: { store: Store }) {
+export function App({ store, voice }: { store: Store; voice: Voice }) {
   const state = useSyncExternalStore(store.watch, store.get);
   const { link } = state;
   if (link.kind === "unpaired" || link.kind === "pairing") return <Pairing link={link} onPair={() => void store.pair()} />;
   if (link.kind === "refused") return <Refused reason={link.reason} />;
-  return <Talk store={store} state={state} />;
+  return <Talk store={store} voice={voice} state={state} />;
 }
 
 function Refused({ reason }: { reason: string }) {
@@ -37,7 +39,7 @@ export const Mark = () => (
   </svg>
 );
 
-function Talk({ store, state }: { store: Store; state: State }) {
+function Talk({ store, voice, state }: { store: Store; voice: Voice; state: State }) {
   const [listOpen, setListOpen] = useState(false);
   const { link, chats, current } = state;
   const online = link.kind === "online";
@@ -57,12 +59,14 @@ function Talk({ store, state }: { store: Store; state: State }) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
           </button>
           <h1>{title}</h1>
+          <VoiceSwitch voice={voice} />
           <button className="icon only-narrow" aria-label="Nova conversa" onClick={() => go(undefined)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         </header>
         {link.kind === "offline" && <p className="banner" role="status">Sem conexão com o ASTRO. Tentando de novo…</p>}
         <Conversation key={current ?? ""} store={store} state={state} />
+        <VoiceBar voice={voice} />
         <Composer online={online} running={state.run !== undefined} onSend={(text) => void store.send(text)} onStop={() => void store.stop()} />
       </main>
     </div>

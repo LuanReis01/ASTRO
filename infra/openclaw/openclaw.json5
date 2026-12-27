@@ -116,7 +116,8 @@
       },
       // Junta a cada mensagem as horas e os avisos que o modelo ainda não conhece.
       "astro-agenda": { enabled: true, hooks: { allowConversationAccess: true } },
-      "astro-web": { enabled: true },
+      // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.
+      "astro-web": { enabled: true, hooks: { allowConversationAccess: true } },
       // Sem isto, a memória nativa continua a correr em segundo plano.
       "memory-core": { enabled: false },
     },

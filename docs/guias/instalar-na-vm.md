@@ -151,6 +151,8 @@ Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o AS
 
 Se adicionares a página ao ecrã principal do iPhone, ela pode pedir um código novo, porque o iOS separa os dados dessa versão dos do Safari.
 
+Para falar com ele, carrega no microfone no topo da página, autoriza-o e diz "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, segue [este guia](../../infra/windows/ouvir-sempre.md).
+
 ## 7. Confirmar
 
 **Na VM**:

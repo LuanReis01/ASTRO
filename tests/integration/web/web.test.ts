@@ -86,7 +86,9 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     const policy = res.headers.get("content-security-policy") ?? "";
     assert.match(policy, /default-src 'none'/);
     assert.match(policy, /img-src 'self'/);
-    assert.doesNotMatch(policy, /unsafe|\*/);
+    // Só deixa compilar WebAssembly, que a escuta da palavra usa. O "eval" de JavaScript continua proibido.
+    assert.match(policy, /script-src 'self' 'wasm-unsafe-eval';/);
+    assert.doesNotMatch(policy.replace("'wasm-unsafe-eval'", ""), /unsafe|\*/);
     assert.equal((await fetch(address().slice(0, -1), { redirect: "manual" })).headers.get("location"), "/astro/");
     for (const path of ["package.json", "..%2f..%2fpackage.json", "%2e%2e/index.js"]) {
       assert.equal((await fetch(address() + path)).status, 404, path);

@@ -42,6 +42,8 @@ jobs:
           node-version: 24.24.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # O OpenClaw converte com ele o som que a página ouve e diz.
+      - run: sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends ffmpeg
       - run: pnpm exec playwright-core install --with-deps webkit
       - run: pnpm test:integration:web
         env:

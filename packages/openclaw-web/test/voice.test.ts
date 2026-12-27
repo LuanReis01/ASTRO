@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { STEP } from "../app/voice/detector.ts";
+import { Turn, type TurnEvent } from "../app/voice/turn.ts";
+import { afterName, isEcho, isHush, Sentences } from "../app/voice/words.ts";
+
+describe("o pedido começa pelo nome", () => {
+  for (const [heard, request] of [
+    ["Astro, que horas são?", "Que horas são?"],
+    ["Ó astro, abre a agenda.", "Abre a agenda."],
+    ["Castro. Liga para a Ana.", "Liga para a Ana."],
+    ["ASTRO!", ""],
+    ["Aço, que horas são?", "Que horas são?"],
+    ["Ei, as tu desliga a televisão.", "Desliga a televisão."],
+    ["A sua toca uma música calma.", "Toca uma música calma."],
+    ["Astroabre o calendário.", "Abre o calendário."],
+  ] as const) test(heard, () => assert.equal(afterName(heard), request));
+
+  for (const heard of ["", "O barco deixou um rastro na água.", "Nosso outro carro.", "Vi a novela com o astro da Globo.", "O astronauta voltou.", "As plantas usam o sol.", "Eu acho que sim."]) {
+    test(`ignora: ${heard}`, () => assert.equal(afterName(heard), undefined));
+  }
+});
+
+test("pedidos para se calar não vão ao modelo, os outros vão", () => {
+  for (const request of ["Para.", "Chega!", "Silêncio", "Deixa pra lá."]) assert.ok(isHush(request), request);
+  for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", ""]) assert.ok(!isHush(request), request);
+});
+
+test("reconhece a própria voz do ASTRO no microfone", () => {
+  const saying = "Amanhã vai chover à tarde, então leve um guarda-chuva.";
+  assert.ok(isEcho("vai chover à tarde então leve", saying));
+  assert.ok(!isEcho("e depois de amanhã?", saying));
+  assert.ok(!isEcho("", saying));
+});
+
+describe("frases de uma resposta a chegar", () => {
+  const stream = (text: string) => {
+    const sentences = new Sentences();
+    const out: string[] = [];
+    for (let i = 1; i <= text.length; i++) out.push(...sentences.push(text.slice(0, i)));
+    return [...out, ...sentences.end()];
+  };
+  test("saem uma a uma e completas", () => {
+    assert.deepEqual(stream("Amanhã vai chover em Lisboa. Leve um guarda-chuva grande, por via das dúvidas."),
+      ["Amanhã vai chover em Lisboa.", "Leve um guarda-chuva grande, por via das dúvidas."]);
+  });
+  test("números, horas e abreviaturas não as partem", () => {
+    const text = "A consulta com o Dr. Silva custa 1.250,00 reais e começa às 15.30 em ponto.";
+    assert.deepEqual(stream(text), [text]);
+  });
+  test("as muito curtas juntam-se à seguinte", () => {
+    assert.deepEqual(stream("Claro. Já marquei a reunião para sexta."), ["Claro. Já marquei a reunião para sexta."]);
+  });
+  test("tabelas não se leem e o código segue inteiro", () => {
+    assert.deepEqual(stream("Aqui está a comparação que pediu.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n\n```js\na. b\nc. d\n```\n"),
+      ["Aqui está a comparação que pediu.", "```js\na. b\nc. d\n```"]);
+  });
+  test("um passo novo não perde o fim do anterior", () => {
+    const sentences = new Sentences();
+    assert.deepEqual(sentences.push("Vou procurar"), []);
+    assert.deepEqual(sentences.push("Encontrei três restaurantes perto de você. Q"), ["Encontrei três restaurantes perto de você."]);
+  });
+});
+
+describe("a vez de falar", () => {
+  const step = new Float32Array(STEP);
+  const run = (turn: Turn, count: number, wake: number, voice: number, over = false): TurnEvent[] =>
+    Array.from({ length: count }, () => turn.hear(step, { wake, voice }, over)).filter((e) => e !== undefined);
+
+  test("ouve depois da palavra e acaba com o silêncio", () => {
+    const turn = new Turn(0.3, 0.6);
+    assert.deepEqual(run(turn, 50, 0, 1), []);
+    assert.deepEqual(run(turn, 1, 0.9, 1), [], "um só passo não chega");
+    assert.deepEqual(run(turn, 1, 0.9, 1), [{ kind: "woke", named: true, sure: true }]);
+    assert.deepEqual(run(turn, 25, 0, 1), []);
+    const [said] = run(turn, 10, 0, 0);
+    assert.ok(said?.kind === "said" && said.named);
+    assert.equal(said.audio.length, (25 + 25 + 10) * STEP, "leva dois segundos de antes");
+    assert.equal(turn.listening, false);
+  });
+  test("na dúvida grava, mas diz que não tem a certeza", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 1, 0.9, 1);
+    assert.deepEqual(run(turn, 1, 0.4, 1), [{ kind: "woke", named: true, sure: false }]);
+    assert.deepEqual(run(turn, 3, 0.8, 1), [{ kind: "woke", named: true, sure: true }], "avisa uma vez, quando passa a ter");
+  });
+  test("deixa de fora a conversa que acabou antes da palavra", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 15, 0, 1);
+    run(turn, 3, 0, 0);
+    run(turn, 6, 0, 1);
+    run(turn, 2, 1, 1);
+    run(turn, 10, 0, 1);
+    const [said] = run(turn, 10, 0, 0);
+    assert.ok(said?.kind === "said");
+    assert.equal(said.audio.length, (2 + 8 + 20) * STEP);
+  });
+  test("espera se a pessoa fizer uma pausa depois do nome", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 1, 1);
+    assert.deepEqual(run(turn, 40, 0, 0), []);
+    run(turn, 10, 0, 1);
+    assert.equal(run(turn, 10, 0, 0)[0]?.kind, "said");
+  });
+  test("desiste se ninguém disser nada, e nunca grava sem fim", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 1, 0);
+    assert.equal(run(turn, 75, 0, 0).length, 1);
+    run(turn, 2, 1, 1);
+    assert.equal(run(turn, 375, 0, 1).length, 1);
+  });
+  test("pode começar sem a palavra, se já foi dita noutro sítio", () => {
+    const turn = new Turn(0.3, 0.6);
+    assert.deepEqual(turn.begin(), { kind: "woke", named: false, sure: true });
+    run(turn, 10, 0, 1);
+    const [said] = run(turn, 10, 0, 0);
+    assert.ok(said?.kind === "said" && !said.named);
+  });
+  test("falar por cima só conta quando o ASTRO está a falar, e uma tosse não chega", () => {
+    const turn = new Turn(0.3, 0.6);
+    assert.deepEqual(run(turn, 3, 0, 1, true), []);
+    run(turn, 1, 0, 0, true);
+    assert.deepEqual(run(turn, 5, 0, 1, true), [{ kind: "woke", named: false, sure: true }]);
+  });
+});

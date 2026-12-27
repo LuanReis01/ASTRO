@@ -7,7 +7,8 @@ import { after, test } from "node:test";
 import { InputError, RATE, split } from "../src/audio.ts";
 import type { Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
-import { ask, createVoiceServer } from "../src/server.ts";
+import { ask } from "../src/client.ts";
+import { createVoiceServer } from "../src/server.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "astro-voz-teste-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
