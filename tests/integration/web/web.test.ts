@@ -151,6 +151,14 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     assert.equal(await pc.page.locator(".said").count(), 2);
   });
 
+  test("se o Gateway aceita a ligação e não responde, desiste e liga outra vez", async () => {
+    serve.mute(true);
+    await pc.page.reload();
+    await pc.page.getByRole("status").waitFor();
+    serve.mute(false);
+    await reply(pc.page, "guarda-chuva").waitFor({ timeout: 25_000 });
+  });
+
   test("parar interrompe a resposta e guarda o que já tinha chegado", async () => {
     const { page } = pc;
     await write(page, answer("Conta até cem", { text: Array.from({ length: 100 }, (_, i) => `n${i}`).join(" "), pauseMs: 100 }));

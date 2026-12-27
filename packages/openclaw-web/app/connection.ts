@@ -66,7 +66,9 @@ export class Connection {
         return {
           isOpen: () => socket.readyState === WebSocket.OPEN,
           send: (data) => socket.send(data),
-          close: (code, reason) => socket.close(code, reason),
+          // O cliente fecha com 1008 quando o Gateway não responde, e o navegador só aceita 1000 ou 3000 a 4999.
+          // Sem a troca, dá erro e a página nunca volta a tentar.
+          close: (code, reason) => socket.close(code === undefined || code === 1000 || code >= 3000 ? code : 4008, reason),
         };
       },
       createRequestId: () => crypto.randomUUID(),

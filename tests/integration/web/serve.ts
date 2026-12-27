@@ -17,6 +17,7 @@ export async function startServe() {
   rmSync(dir, { recursive: true });
 
   let target = 0;
+  let mute = false;
   const forward = (req: IncomingMessage) => request({
     host: "127.0.0.1", port: target, method: req.method, path: req.url,
     headers: {
@@ -32,17 +33,25 @@ export async function startServe() {
     });
     req.pipe(out);
   });
-  server.on("upgrade", (req: IncomingMessage, near: Socket) => {
-    forward(req).on("error", () => near.destroy()).on("upgrade", (reply, far) => {
+  server.on("upgrade", (req: IncomingMessage, near: Socket, early: Buffer) => {
+    forward(req).on("error", () => near.destroy()).on("upgrade", (reply, far, first: Buffer) => {
+      // Os primeiros dados podem chegar colados à resposta HTTP.
+      if (first.length) far.unshift(first);
+      if (early.length) near.unshift(early);
       const headers = Object.entries(reply.headers).map(([k, v]) => `${k}: ${String(v)}\r\n`).join("");
       near.write(`HTTP/1.1 101 Switching Protocols\r\n${headers}\r\n`);
-      for (const [a, b] of [[near, far], [far, near]] as const) a.on("error", () => {}).on("close", () => b.destroy()).pipe(b);
+      for (const [a, b] of [[near, far], [far, near]] as const) a.on("error", () => {}).on("close", () => b.destroy());
+      near.pipe(far);
+      if (mute) far.resume();
+      else far.pipe(near);
     }).end();
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return {
     origin: `https://${NAME}:${(server.address() as AddressInfo).port}`,
     to: (port: number) => { target = port; },
+    /** As ligações seguintes abrem, mas o Gateway nunca chega a falar. */
+    mute: (on: boolean) => { mute = on; },
     stop: () => new Promise<void>((ok) => { server.closeAllConnections(); server.close(() => ok()); }),
   };
 }
