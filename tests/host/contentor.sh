@@ -17,6 +17,7 @@ docker cp -q dist/astro-instalador.tar.gz astro-teste:/root/
 docker cp -q tests/host/instalacao.sh astro-teste:/root/
 docker cp -q tests/host/navegador.mjs astro-teste:/root/
 docker cp -q tests/host/ia-falsa.mjs astro-teste:/root/
+docker cp -q tests/integration/fake-google.ts astro-teste:/root/
 if [[ -n ${TESTE_CA:-} ]]; then
   docker cp -q "$TESTE_CA" astro-teste:/usr/local/share/ca-certificates/teste.crt
   docker exec astro-teste update-ca-certificates >/dev/null 2>&1

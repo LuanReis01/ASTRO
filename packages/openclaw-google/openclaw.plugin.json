@@ -1,0 +1,9 @@
+{
+  "id": "astro-google",
+  "name": "ASTRO Google",
+  "description": "Calendário e e-mail do Google",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send"] },
+  "activation": { "onStartup": true },
+  "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
+}

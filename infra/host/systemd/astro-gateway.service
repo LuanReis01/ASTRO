@@ -14,6 +14,7 @@ WorkingDirectory=/var/lib/astro/casa
 EnvironmentFile=/opt/astro/host/sistema/ambiente.env
 EnvironmentFile=/etc/astro/gateway.env
 EnvironmentFile=-/etc/astro/modelo.env
+EnvironmentFile=-/etc/astro/google.env
 ExecStart=/opt/astro/node/bin/node /opt/astro/runtime/node_modules/openclaw/openclaw.mjs gateway --port 18789
 # Só conta como arrancado depois de provar que o plugin de autorização decide.
 ExecStartPost=/opt/astro/host/verificar-arranque.sh
