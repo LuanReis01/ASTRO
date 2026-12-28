@@ -177,6 +177,11 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
       await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor()));
       assert.match(await card(iphone.page).innerText(), /Apagar isto da memória.*O carro é um Clio/s);
       await shot(iphone.page, `iphone-autorizar-${outcome}`);
+      if (outcome === "allow-once") {
+        // Apagar é de nível 3. Ainda não há PIN: cria-se ali mesmo.
+        await card(iphone.page).getByLabel("PIN novo").fill("482913");
+        await card(iphone.page).getByLabel("Repita o PIN").fill("482913");
+      }
       await card(iphone.page).getByRole("button", { name: choice }).click();
       await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor({ state: "detached" })));
       await idle(pc.page);

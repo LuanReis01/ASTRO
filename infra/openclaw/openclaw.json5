@@ -168,7 +168,8 @@
       ],
     },
     entries: {
-      "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" } },
+      // Com o travão puxado, recusa a mensagem antes de ela chegar ao modelo, por isso tem de a poder ver.
+      "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" }, hooks: { allowConversationAccess: true } },
       "astro-memory": {
         enabled: true,
         config: { modelDir: "/opt/astro/modelos" },

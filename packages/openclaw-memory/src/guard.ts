@@ -1,4 +1,4 @@
-import { describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
 
 /** Conversas que já leram conteúdo externo. */
 export interface Exposure {
@@ -52,28 +52,17 @@ export function createGuard(exposure: Exposure) {
       const inHisName = teaches || (params["origin"] === "user"
         && (toolName === "astro_memory_save" || toolName === "astro_memory_correct"));
       if (!inHisName && toolName !== "astro_memory_forget" && toolName !== "astro_procedure_forget") return undefined;
-      if (call.senderIsOwner !== true || toolCallId === undefined) {
+      if (toolCallId === undefined || !isFromOwner(call)) {
         return block("só um pedido do próprio usuário pode fazer isto.");
       }
-      // A confirmação de esquecer é pedida pela política, que a classifica no nível 2.
+      // A confirmação de esquecer é pedida pela política, que a classifica no nível 3.
       if (!inHisName) return undefined;
 
       if (sessionId !== undefined && !(await exposure.isExposed(sessionId))) {
         recordApproval(runId, toolCallId);
         return undefined;
       }
-      return {
-        requireApproval: {
-          title: teaches ? "ASTRO: aprender este procedimento?" : "ASTRO: guardar isto como dito por você?",
-          description: describe(params),
-          severity: "warning",
-          allowedDecisions: ["allow-once", "deny"],
-          timeoutMs: 600_000,
-          onResolution: (decision) => {
-            if (decision === "allow-once") recordApproval(runId, toolCallId);
-          },
-        },
-      };
+      return ask({ title: teaches ? "ASTRO: aprender este procedimento?" : "ASTRO: guardar isto como dito por você?", params, runId, toolCallId });
     },
   };
 }

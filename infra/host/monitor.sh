@@ -7,6 +7,7 @@ mkdir -p "$estado"
 problemas=()
 
 # --- Gateway ---
+[[ ! -e /var/lib/astro/policy/pausa ]] || problemas+=("O ASTRO foi parado na página dele. Para o voltar a ligar, abre a página ou corre: sudo astro soltar")
 falhas=$(cat "$estado/falhas" 2>/dev/null || echo 0)
 if [[ -e /var/lib/astro/policy/brake ]]; then
   problemas+=("Travão de emergência puxado: o ASTRO está parado.")

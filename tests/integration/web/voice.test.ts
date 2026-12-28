@@ -248,6 +248,35 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await phone.locator(".reply:not(.live)", { hasText: "Já são quase três da tarde." }).waitFor();
   });
 
+  test("“ASTRO, para tudo” cala-o, para tudo sem passar pelo modelo e confirma em voz alta", async () => {
+    const file = join(dir, "parar.wav");
+    writeFileSync(file, scene(40, [10, QUESTION], [20, QUESTION]));
+    voice.expect("Astro, que horas é a reunião?", "Astro.", "Astro, para tudo!");
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const target = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(target, serve.origin);
+    await target.goto(`${serve.origin}/astro/`);
+    await pair(target);
+    await target.getByRole("button", { name: "Nova conversa" }).last().click();
+    const spoken = voice.spoken.length;
+    await listen(target);
+    await until("preparar as frases", () => voice.spoken.length >= spoken + 8);
+    voice.speakFor(20);
+    await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Já são quase três da tarde."));
+    await mode(target, "speaking");
+    await target.getByText("O ASTRO está parado.").waitFor({ timeout: 20_000 });
+    const asked = model.requestCount();
+    await mode(target, "speaking");
+    await mode(target, "waiting", 10_000);
+    assert.equal(await target.locator(".said").count(), 1, "a ordem não vai para a conversa");
+    assert.equal(model.requestCount(), asked);
+    assert.equal((await gw.invoke("sessions_list")).status, 403);
+    await browser.close();
+  });
+
   test("a página não fez pedidos para fora nem teve erros", () => {
     assert.deepEqual(errors, []);
   });

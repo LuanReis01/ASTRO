@@ -1,4 +1,4 @@
-import { describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { ask, recordApproval, type ApprovalRequest } from "@astro/policy";
 import type { Appliance } from "./home.ts";
 
 export interface GuardCall {
@@ -10,13 +10,6 @@ export interface GuardCall {
 }
 
 export interface GuardResult { requireApproval?: ApprovalRequest }
-
-const ask = (title: string, params: GuardCall["params"], runId: string | undefined, toolCallId: string): GuardResult => ({
-  requireApproval: {
-    title, description: describe(params), severity: "warning", allowedDecisions: ["allow-once", "deny"], timeoutMs: 600_000,
-    onResolution: (decision) => { if (decision === "allow-once") recordApproval(runId, toolCallId); },
-  },
-});
 
 /**
  * Uma lâmpada muda-se sem perguntar. Numa tomada pode estar um aquecedor: se a conversa já leu
@@ -31,11 +24,11 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
       recordApproval(runId, toolCallId);
       return undefined;
     }
-    if (running) return ask("ASTRO: correr esta rotina da casa?", params, runId, toolCallId);
+    if (running) return ask({ title: "ASTRO: correr esta rotina da casa?", params, runId, toolCallId });
     const wanted = typeof params["device"] === "string" ? params["device"] : undefined;
     // Se não se encontra, a ferramenta explica porquê. E sem aprovação registada só mexe em lâmpadas.
     const device = await find(wanted).catch(() => undefined);
     if (!device || device.kind === "light") return undefined;
-    return ask("ASTRO: mexer neste aparelho?", params, runId, toolCallId);
+    return ask({ title: "ASTRO: mexer neste aparelho?", params, runId, toolCallId });
   };
 }

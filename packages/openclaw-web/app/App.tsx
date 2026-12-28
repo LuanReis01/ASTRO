@@ -5,6 +5,7 @@ import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { Logo, Mark } from "./Logo.tsx";
 import { Pairing } from "./Pairing.tsx";
+import { Safety } from "./Safety.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
 import type { Training } from "./voice/training.ts";
@@ -46,8 +47,10 @@ function Refused({ reason }: { reason: string }) {
 
 function Talk({ store, voice, training, alerts, state }: Parts & { state: State }) {
   const [lesson, setLesson] = useState(false);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const { link, chats, current } = state;
+  const { link, chats, current, safety } = state;
+  const later = safety?.later.length ?? 0;
   const online = link.kind === "online";
   const title = current ? chats.find((c) => c.key === current)?.title ?? "Conversa" : "Nova conversa";
 
@@ -68,11 +71,14 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
     return () => { removeEventListener("pagehide", resume); resume(); };
   }, [lesson, voice]);
   if (lesson) return <VoiceTraining store={store} training={training} onClose={() => setLesson(false)} />;
+  if (safetyOpen) return <Safety store={store} state={state} onClose={() => setSafetyOpen(false)} />;
 
   return (
     <div className="talk">
       <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go}>
         <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
+        <button className="wide-button" onClick={() => { setListOpen(false); setSafetyOpen(true); }}>Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
+        {!safety?.stopped && <button className="halt" disabled={!online} onClick={() => { setListOpen(false); void store.stopAll(); }}>Parar tudo</button>}
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
       <main
@@ -95,6 +101,8 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
           </button>
         </header>
         {link.kind === "offline" && <p className="banner" role="status">Sem conexão com o ASTRO. Tentando de novo…</p>}
+        {safety?.stopped && <p className="banner alarm" role="status">O ASTRO está parado. <button onClick={() => setSafetyOpen(true)}>Voltar a ligar</button></p>}
+        {!safety?.stopped && later > 0 && <p className="banner" role="status">{later === 1 ? "Um pedido espera" : `${later} pedidos esperam`} a sua autorização. <button onClick={() => setSafetyOpen(true)}>Ver</button></p>}
         <Conversation key={current ?? ""} store={store} state={state} />
         <VoiceBar voice={voice} />
         <Composer store={store} attached={state.attached} online={online} running={state.run !== undefined} />

@@ -7,6 +7,8 @@ CFG=/etc/astro
 DADOS=/var/lib/astro
 COPIAS=/var/backups/astro
 TRAVAO=$DADOS/policy/brake
+# O da página: o serviço continua vivo, para se poder voltar a ligar por lá.
+PAUSA=$DADOS/policy/pausa
 MANTER_COPIAS=14
 
 # shellcheck source=memoria.sh
@@ -72,6 +74,7 @@ cmd_estado() {
   local ts mem ultima factos voz
   echo "ASTRO $(cat /opt/astro/VERSAO 2>/dev/null || echo '?'), OpenClaw $(versao_openclaw)"
   if [[ -e $TRAVAO ]]; then echo "Gateway:       parado pelo travão de emergência"
+  elif [[ -e $PAUSA ]]; then echo "Gateway:       parado na página do ASTRO (Voltar a ligar, ou sudo astro soltar)"
   elif systemctl is-active --quiet astro-gateway; then echo "Gateway:       a funcionar, com o plugin de autorização confirmado"
   else echo "Gateway:       $(systemctl is-active astro-gateway || true)"; fi
 
@@ -124,9 +127,15 @@ cmd_travar() {
 }
 
 cmd_soltar() {
-  rm -f "$TRAVAO"
+  rm -f "$TRAVAO" "$PAUSA"
   systemctl start astro-gateway || erro "O Gateway não arrancou. Ver: sudo astro registos"
   ok "Travão solto. O ASTRO está a funcionar."
+}
+
+cmd_pin() {
+  [[ ${1:-} == apagar ]] || erro "Uso: sudo astro pin apagar"
+  rm -f "$DADOS/policy/pin.json"
+  ok "PIN apagado. Cria outro na página do ASTRO, em Segurança."
 }
 
 # --- Modelo de IA -------------------------------------------------------------
@@ -750,6 +759,7 @@ Uso: sudo astro COMANDO
   estado                     Mostra se está tudo bem
   registos                   Mostra as últimas mensagens do serviço
   travar | soltar            Travão de emergência
+  pin apagar                 Apaga o PIN esquecido, para criares outro na página
   rede                       Liga a VM à rede privada Tailscale
   ssh fechar                 Fecha a porta SSH pública por 10 minutos, à experiência
   ssh confirmar | abrir      Fecha de vez | volta a abrir
@@ -788,6 +798,7 @@ case $comando in
   registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -u astro-casa-contas -n 80 --no-pager ;;
   travar) cmd_travar ;;
   soltar) cmd_soltar ;;
+  pin) cmd_pin "$@" ;;
   modelo) cmd_modelo "$@" ;;
   voz) cmd_voz "$@" ;;
   rede) cmd_rede ;;

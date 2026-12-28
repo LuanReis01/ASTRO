@@ -127,6 +127,7 @@ export async function startFakeModel() {
     streaming: () => streaming,
     /** Os pedidos que contêm este texto, por ordem, com as ferramentas oferecidas. */
     requestsWith: (text: string) => seen.filter(({ body }) => body.includes(text)),
+    requestCount: () => requests.length,
     /** Tudo o que o último pedido enviou ao modelo. */
     lastRequest: () => (requests.at(-1) ?? []).map((m) => plain(m.content ?? "")).join("\n"),
     stop: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),
