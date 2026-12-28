@@ -65,6 +65,10 @@ describe("juntar leituras", () => {
 describe("textos", () => {
   test("o pedido de autorização mostra tudo, mesmo cortado", () => {
     assert.deepEqual(details('{"id":"1","content":"a","n":[2]}'), [["id", "1"], ["conteúdo", "a"], ["n", "[2]"]]);
+    assert.deepEqual(details(JSON.stringify({ action: "save", days: ["mon"], steps: [
+      { do: "device", device: "Luz", on: true, level: 30 }, { do: "say", text: "Olá" }, { do: "alexa_routine", text: "Café" }, { do: "alexa", text: "toca samba", device: "Luz" },
+    ] })), [["ação", "guardar"], ["dias", "segunda"], ["passos",
+      '1. ligar Luz, nível (%): 30\n2. dizer na Alexa: “Olá”\n3. correr a rotina da Alexa “Café”\n4. {"do":"alexa","text":"toca samba","device":"Luz"}']]);
     assert.deepEqual(details('{"content":"a [CORTADO'), [["", '{"content":"a [CORTADO']]);
   });
   test("datas relativas ao dia", () => {

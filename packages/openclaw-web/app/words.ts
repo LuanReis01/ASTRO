@@ -22,6 +22,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_home_set: "Mexer neste aparelho de casa?",
+  astro_home_routine: "Mexer nesta rotina da casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
@@ -48,17 +49,45 @@ const NAMES: Readonly<Record<string, string>> = {
   to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
+  do: "fazer", alexa: "Alexa", text: "texto",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === "string");
+
+const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar" },
+};
+
+/** Um passo de uma rotina da casa. O que não se reconhecer mostra-se tal como veio. */
+function step(value: unknown): string {
+  const { do: kind, device, text, alexa, on, ...rest } = value as Record<string, unknown>;
+  const more = Object.entries(rest).map(([name, one]) => `, ${NAMES[name] ?? name}: ${typeof one === "string" ? one : JSON.stringify(one)}`).join("");
+  const where = alexa === undefined ? "" : ` (${String(alexa)})`;
+  if (kind === "device" && typeof on === "boolean" && text === undefined && alexa === undefined) return `${on ? "ligar" : "desligar"} ${String(device ?? "a luz")}${more}`;
+  if (typeof text === "string" && device === undefined && on === undefined && !more) {
+    if (kind === "say") return `dizer na Alexa${where}: “${text}”`;
+    if (kind === "alexa") return `mandar na Alexa${where}: “${text}”`;
+    if (kind === "alexa_routine" && !where) return `correr a rotina da Alexa “${text}”`;
+  }
+  return JSON.stringify(value);
+}
+
+function valueOf(name: string, value: unknown): string {
+  const words = VALUES[name] ?? {};
+  if (typeof value === "string") return words[value] ?? value;
+  if (isTexts(value)) return value.map((one) => words[one] ?? one).join(", ");
+  if (Array.isArray(value) && value.every((one) => typeof one === "object" && one !== null && "do" in one)) return value.map((one, i) => `${i + 1}. ${step(one)}`).join("\n");
+  return JSON.stringify(value);
+}
 
 /** O pedido vem em JSON. Se não se conseguir ler, por estar cortado, mostra-se tal como veio. */
 export function details(description: string): ReadonlyArray<readonly [name: string, value: string]> {
   try {
     const parsed: unknown = JSON.parse(description);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return Object.entries(parsed).map(([name, value]) => [NAMES[name] ?? name, typeof value === "string" ? value : isTexts(value) ? value.join(", ") : JSON.stringify(value)]);
+      return Object.entries(parsed).map(([name, value]) => [NAMES[name] ?? name, valueOf(NAMES[name] ?? name, value)]);
     }
   } catch {
     // Mostra-se o texto original.
