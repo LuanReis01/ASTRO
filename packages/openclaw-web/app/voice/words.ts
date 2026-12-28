@@ -66,6 +66,10 @@ export function isEcho(heard: string, saying: string): boolean {
   return words.length > 0 && words.filter(known).length >= words.length * 0.8;
 }
 
+/** O que se ouviu por cima do ASTRO não era um pedido: era o eco dele, um barulho ou uma palavra solta. */
+export const isMistaken = (heard: string, saying: string): boolean =>
+  !isHush(heard) && (tokens(heard).length < 2 || isEcho(heard, saying));
+
 /** Abaixo disto, junta-se à frase seguinte: frases muito curtas soam cortadas. */
 const SHORT = 25;
 /** Letras do princípio que chegam para ver se é ainda o mesmo passo da resposta. */

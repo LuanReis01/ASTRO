@@ -4,7 +4,7 @@ import { Mouth, type Sound } from "./mouth.ts";
 import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type TurnEvent } from "./turn.ts";
-import { afterName, isEcho, isHush, Sentences } from "./words.ts";
+import { afterName, isHush, isMistaken, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
@@ -55,7 +55,7 @@ export class Voice {
   #request = 0;
   #transcribing = false;
   #called = false;
-  /** O som das colunas volta pelo microfone, apesar do navegador: a partir daí, só o nome interrompe o ASTRO. */
+  /** Já se enganou com o eco ou com um barulho. O som das colunas volta pelo microfone, apesar do navegador: a partir daí, só o nome interrompe o ASTRO. */
   #echoes = false;
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
@@ -306,9 +306,11 @@ export class Voice {
     if (request !== this.#request) return;
     this.#transcribing = false;
 
-    const echo = !named && isEcho(heard, this.#mouth?.saying ?? "");
-    if (echo) this.#echoes = true;
-    const wanted = named ? afterName(heard, this.#personal?.names) : echo ? undefined : heard;
+    const over = !named && this.#mouth?.busy === true;
+    const mistaken = over && isMistaken(heard, this.#mouth?.saying ?? "");
+    if (over) this.#store.note(mistaken ? "engano" : "interrompeu");
+    if (mistaken) this.#echoes = true;
+    const wanted = named ? afterName(heard, this.#personal?.names) : mistaken ? undefined : heard;
     if (!wanted) {
       // Não era para o ASTRO: continua o que estava a dizer.
       this.#mouth?.resume();

@@ -40,6 +40,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
       memory: { databaseUrl: "postgres://ninguem@127.0.0.1:1/nada", modelBaseUrl: model.baseUrl },
     });
     serve.to(gw.port);
+    answer("Que horas são?", { text: "Já são quase três da tarde. Ainda dá tempo de um café antes da reunião.", pauseMs: 30 });
+    answer("E amanhã, será que vai chover?", { text: "Amanhã não chove." });
   });
   after(async () => {
     await Promise.all(browsers.map((b) => b.close()));
@@ -90,8 +92,6 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     writeFileSync(file, scene(55, [10, QUESTION], [24, OVER], [42, QUESTION]));
     voice.expect("Astro, que horas são?", "E amanhã, será que vai chover?", "Nosso outro carro.");
     voice.speakFor(1);
-    answer("Que horas são?", { text: "Já são quase três da tarde. Ainda dá tempo de um café antes da reunião.", pauseMs: 30 });
-    answer("E amanhã, será que vai chover?", { text: "Amanhã não chove." });
 
     const screen = hearing(file);
     const browser = await screen.launch();
@@ -162,7 +162,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   test("o eco dele próprio não lhe corta a resposta, e a partir daí só o nome o interrompe", async () => {
     const file = join(dir, "eco.wav");
     writeFileSync(file, scene(45, [10, QUESTION], [20, OVER], [28, OVER]));
-    voice.expect("Astro, que horas são?", "quase três da tar", "Isto já não se transcreve.");
+    voice.expect("Astro, que horas são?", "quase três da tar");
     voice.speakFor(1);
     const screen = hearing(file);
     const browser = await screen.launch();

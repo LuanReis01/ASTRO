@@ -508,6 +508,9 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
   }
 
+  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou. */
+  note(over: "engano" | "interrompeu"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.

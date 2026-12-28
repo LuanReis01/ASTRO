@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isEcho, isHush, Sentences } from "../app/voice/words.ts";
+import { afterName, isEcho, isHush, isMistaken, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -51,6 +51,11 @@ test("reconhece a própria voz do ASTRO no microfone", () => {
   assert.ok(isEcho("ace", "Acesa."));
   assert.ok(isEcho("nhã vai chover à tar", saying));
   assert.ok(!isEcho("apaga", "Acesa."));
+});
+
+test("por cima do ASTRO, um barulho ou uma palavra solta não é um pedido", () => {
+  for (const heard of ["", "Casa.", "Acesa.", "a luz está"]) assert.ok(isMistaken(heard, "Pronto, a luz está acesa."), heard);
+  for (const heard of ["Para.", "Agora apaga a luz.", "Cala a boca"]) assert.ok(!isMistaken(heard, "Pronto, a luz está acesa."), heard);
 });
 
 describe("frases de uma resposta a chegar", () => {
