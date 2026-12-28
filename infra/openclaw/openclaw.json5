@@ -1,6 +1,6 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
-// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento, enviar um e-mail e mandar na Alexa.
-// O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
+// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento, enviar um e-mail, mandar na
+// Alexa e aprovar uma melhoria. O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
 {
   // A identidade do ASTRO, só de leitura.
   agents: { defaults: { workspace: "/opt/astro/agents/astro", skipBootstrap: true, userTimezone: "Europe/Lisbon" } },
@@ -62,6 +62,7 @@
       "astro_home_light",
       "astro_home_say",
       "astro_home_alexa",
+      "astro_improvements",
       "sessions_list",
       "sessions_history",
       "sessions_search",
@@ -122,7 +123,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-home", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-home", "astro-improvements", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -133,6 +134,7 @@
         "/opt/astro/packages/openclaw-documents",
         "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
+        "/opt/astro/packages/openclaw-improvements",
         "/opt/astro/packages/openclaw-web",
         "/opt/astro/packages/openclaw-models",
         "/opt/astro/runtime/node_modules/@openclaw/parallel-plugin",
@@ -154,6 +156,8 @@
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
       "astro-google": { enabled: true },
       "astro-home": { enabled: true },
+      // Precisa de saber em que conversa a pessoa está, para lhe contar as novidades.
+      "astro-improvements": { enabled: true, hooks: { allowConversationAccess: true } },
       // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.
       "astro-web": { enabled: true, hooks: { allowConversationAccess: true } },
       // Sem isto, a memória nativa continua a correr em segundo plano.

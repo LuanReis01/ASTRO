@@ -35,7 +35,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/index.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -169,6 +169,7 @@ instalar_astro() {
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-memory/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-agenda/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-google/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-improvements/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
   install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
   chown -R root:root /opt/astro

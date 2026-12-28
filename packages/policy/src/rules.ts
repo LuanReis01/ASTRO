@@ -58,5 +58,8 @@ export const RULES: Rules = {
   astro_home_say: 1,
   astro_home_alexa: 2,
 
+  // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
+  astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

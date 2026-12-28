@@ -17,6 +17,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), e avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |
 | `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) |
+| `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) |
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)). [Identidade visual](docs/adr/0020-identidade-visual.md) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |

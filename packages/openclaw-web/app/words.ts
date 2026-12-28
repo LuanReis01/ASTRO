@@ -20,6 +20,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
+  astro_improvements: "Aprovar esta melhoria do ASTRO?",
 };
 
 const DAY = 86_400_000;
@@ -42,6 +43,7 @@ const NAMES: Readonly<Record<string, string>> = {
   date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
   to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
+  action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === "string");

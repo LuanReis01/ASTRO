@@ -1,0 +1,49 @@
+import runtime from "../../../infra/host/runtime/package.json" with { type: "json" };
+
+/** O que o ASTRO já faz. Atualizar quando ganha uma capacidade, para não a propor outra vez. */
+const TODAY = [
+  "conversa por texto e voz, em português do Brasil, com a palavra de ativação \"ASTRO\" (openWakeWord), Whisper/sherpa-onnx e voz própria na VM",
+  "página web instalável no iPhone e no PC, com histórico partilhado, autorizações e avisos (Web Push)",
+  "memória em PostgreSQL com pgvector: fatos, preferências, revisão da conversa e procedimentos ensinados",
+  "agenda: lembretes, tarefas agendadas e resumo da manhã",
+  "pesquisa na internet, só por trechos",
+  "ler PDFs e fotos enviados na página",
+  "casa: luzes Smart Life e colunas Alexa",
+  "ver a tela do PC a pedido, sem clicar nem escrever",
+  "Google Calendar e Gmail, com autorização antes de enviar",
+  "escolha automática entre modelos gratuitos (Qwen na Cloudflare, ChatGPT) e o Claude Pro",
+  "níveis de autorização, registro de ações e travão de emergência",
+];
+
+/** O que não vale a pena propor. */
+const LIMITS = [
+  "nada pago, com cartão, período de teste ou limite grátis pequeno: só código aberto ou serviços realmente grátis",
+  "nada que precise de GPU ou de comprar equipamento: a VM é ARM64 com 2 CPUs e 12 GB, partilhados com tudo o resto",
+  "nada que envie a memória, a voz ou os e-mails da pessoa para outro serviço",
+  "nada que tire autorizações ou deixe o ASTRO alterar-se sozinho",
+  "não trocar OpenClaw, PostgreSQL, Tailscale, Home Assistant ou n8n; já foram recusados: Gemini, Nemotron, FreeLLMAPI, clicar e escrever nos programas do PC",
+];
+
+export const ABOUT = { today: TODAY, limits: LIMITS };
+
+/** As peças que correm na VM, nas versões que o instalador fixa. A pesquisa acompanha sempre a versão do OpenClaw. */
+export const PARTS: ReadonlyArray<{ readonly name: string; readonly version: string; readonly tag: string }> = [
+  ...Object.entries(runtime.dependencies).filter(([name]) => name !== "@openclaw/parallel-plugin")
+    .map(([name, version]) => ({ name, version, tag: name === "openclaw" ? "extended-stable" : "latest" })),
+  { name: "@anthropic-ai/claude-code", version: Object.values(runtime.optionalDependencies)[0]!, tag: "latest" },
+];
+
+/** Uma por semana, à vez. São fixas: nada do que a pessoa disse sai nestas pesquisas. */
+const TOPICS: readonly (readonly string[])[] = [
+  ["open source real-time voice assistant natural speech Portuguese", "new open source text to speech model CPU Brazilian Portuguese"],
+  ["AI agent long-term memory open source new", "proactive personal AI assistant open source anticipates needs"],
+  ["Home Assistant release AI voice assistant new features", "free tier LLM API new open weights model tool calling"],
+  ["JARVIS style assistant interface open source holographic HUD", "AI agent safe computer control Windows open source"],
+];
+
+/** `week` conta semanas, para dar a volta aos temas. */
+export function queriesFor(now: Date): string[] {
+  const month = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(now);
+  const week = Math.floor(now.getTime() / (7 * 86_400_000));
+  return ["OpenClaw new features release", "open source personal AI assistant like JARVIS", ...TOPICS[week % TOPICS.length]!].map((q) => `${q} ${month}`);
+}
