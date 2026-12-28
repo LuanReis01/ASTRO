@@ -4,7 +4,7 @@ import { recordApproval } from "@astro/policy";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import type { Proposal } from "../../src/research.ts";
 import { Improvements } from "../../src/store.ts";
-import { alertOf, bodyOf } from "../../src/tell.ts";
+import { alertOf, bodyOf, deliveryOf } from "../../src/tell.ts";
 import { createTool } from "../../src/tools.ts";
 
 const LISBON = "Europe/Lisbon";
@@ -96,7 +96,7 @@ describe("propostas de melhoria", () => {
   test("aprovar exige a autorização da pessoa e o título certo; recusar não", async () => {
     await store.prepare(MONDAY);
     await store.finish([proposal("Voz"), proposal("Casa")], undefined);
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {} });
+    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {} }, false);
     const approve = { action: "approve", number: 1, title: "Voz", adjustments: " só no PC " };
     await assert.rejects(tool.execute("c", approve), /Falta a autorização/);
     recordApproval("r", "c");
@@ -111,5 +111,57 @@ describe("propostas de melhoria", () => {
     // Uma recusada conta como conhecida, para não voltar a ser proposta.
     assert.deepEqual(await store.titles(), ["Voz", "Casa"]);
     await assert.rejects(tool.execute("e", { action: "apagar" }), /desconhecida/);
+  });
+
+  describe("entregar a quem constrói", () => {
+    const later = (minutes: number) => new Date(MONDAY.getTime() + minutes * 60_000);
+    beforeEach(async () => {
+      await store.prepare(MONDAY);
+      await store.follow("agent:main:a");
+      await store.finish([proposal("Voz"), proposal("Casa")], undefined);
+      await store.decide(1, "Voz", "approved", "só no PC");
+    });
+
+    test("só entrega as aprovadas, uma vez, e conta-o uma vez", async () => {
+      const claims = await Promise.all([store.claimDelivery(MONDAY), store.claimDelivery(MONDAY)]);
+      assert.deepEqual(claims.filter(Boolean).map((c) => [c!.number, c!.adjustments, c!.attempts]), [[1, "só no PC", 1]]);
+      assert.equal(await store.untoldDelivery(), undefined);
+      await store.delivered(1, 1, { kind: "sent", url: "https://claude.ai/code/session_1" }, MONDAY);
+      assert.equal(await store.claimDelivery(later(9999)), undefined);
+      const news = (await store.untoldDelivery())!;
+      assert.equal(news.sessionKey, "agent:main:a");
+      assert.match(deliveryOf(news), /Melhoria 1, Voz.*entreguei ao Claude.*session_1/s);
+      await store.toldDelivery(1);
+      assert.equal(await store.untoldDelivery(), undefined);
+      assert.equal(await store.decide(1, "Voz", "approved"), "delivered");
+      assert.equal(await store.decide(1, "Voz", "rejected"), "delivered");
+      assert.deepEqual((await store.open()).map((p) => p.delivery?.state), ["sent", undefined]);
+    });
+
+    test("com o limite gasto, espera o tempo pedido e desiste ao fim de um dia", async () => {
+      await store.claimDelivery(MONDAY);
+      await store.delivered(1, 1, { kind: "later", seconds: 7200 }, MONDAY);
+      assert.equal(await store.claimDelivery(later(119)), undefined);
+      assert.equal((await store.claimDelivery(later(121)))!.attempts, 2);
+      await store.delivered(1, 48, { kind: "later", seconds: 0 }, later(121));
+      assert.match(deliveryOf((await store.untoldDelivery())!), /não consegui.*durante um dia.*aprova de novo a 1/s);
+    });
+
+    test("um pedido que ficou a meio não se repete sozinho; aprovar outra vez repete-o", async () => {
+      await store.claimDelivery(MONDAY);
+      assert.equal(await store.claimDelivery(later(4)), undefined);
+      assert.equal((await store.open())[0]!.delivery!.state, "sending");
+      assert.equal(await store.claimDelivery(later(6)), undefined);
+      assert.match((await store.untoldDelivery())!.note!, /não sei se o pedido chegou/);
+      await store.decide(1, "Voz", "approved");
+      assert.equal((await store.claimDelivery(later(7)))!.number, 1);
+    });
+
+    test("recusar enquanto espera cancela a entrega", async () => {
+      await store.claimDelivery(MONDAY);
+      await store.delivered(1, 1, { kind: "later", seconds: 0 }, MONDAY);
+      await store.decide(1, "Voz", "rejected");
+      assert.equal(await store.claimDelivery(later(9999)), undefined);
+    });
   });
 });

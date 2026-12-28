@@ -6,6 +6,7 @@ import { createTestDatabase, type TestDatabase } from "../../../packages/memory/
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { answer, script, startFakeModel } from "../fake-model.ts";
 import { startFakeSearch } from "../fake-search.ts";
+import { SESSION, startFakeTask, TASK } from "../fake-task.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";
 
@@ -38,18 +39,19 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let web: Awaited<ReturnType<typeof startFakeSearch>>;
   let npm: Awaited<ReturnType<typeof startFakeRegistry>>;
+  let cloud: Awaited<ReturnType<typeof startFakeTask>>;
   let gw: Gateway;
   let app: Paired;
 
   before(async () => {
-    [db, model, web, npm] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeSearch(PAGES), startFakeRegistry()]);
-    gw = await startGateway({ plugin: true, env: web.env, registry: npm.url, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    [db, model, web, npm, cloud] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeSearch(PAGES), startFakeRegistry(), startFakeTask()]);
+    gw = await startGateway({ plugin: true, env: { ...web.env, ...cloud.env }, registry: npm.url, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
     app = await pair(gw, { answer: "deny" });
   });
   after(async () => {
     app?.close();
     await gw?.stop();
-    await Promise.all([model?.stop(), web?.stop(), npm?.stop()]);
+    await Promise.all([model?.stop(), web?.stop(), npm?.stop(), cloud?.stop()]);
     await db?.drop();
   });
 
@@ -91,6 +93,7 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
     assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-policy"]);
     assert.match(app.approvals[0]!.description, /Voz mais natural.*só no PC/);
     assert.deepEqual(await status(), [{ status: "proposed", adjustments: null }]);
+    assert.equal(cloud.asked(), 0);
   });
 
   test("um dispositivo com acesso limitado não vê nem decide", async () => {
@@ -112,6 +115,16 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
       assert.deepEqual(await status(), [{ status: "approved", adjustments: "só no PC" }]);
       await yes.say("depois", "Olá");
       assert.doesNotMatch(model.lastRequest(), /à espera da decisão/);
+
+      // O Claude na nuvem recebe-a, e a pessoa sabe onde a acompanhar.
+      const seen = await eventually(gw, "contar a entrega", async () => {
+        const text = JSON.stringify(await yes.request("chat.history", { sessionKey: "agent:main:depois", limit: 50 }));
+        return text.includes("entreguei ao Claude") ? text : undefined;
+      });
+      assert.ok(seen.includes(SESSION));
+      assert.equal(cloud.started.length, 1);
+      assert.match(cloud.started[0]!, /"titulo": "Voz mais natural"[^]*"ajustes_do_dono": "só no PC"/);
+      assert.ok(!gw.log().includes(TASK.token));
     } finally {
       yes.close();
     }

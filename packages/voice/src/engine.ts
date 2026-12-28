@@ -75,7 +75,7 @@ async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
   return { speak, async *stream(text) { yield await speak(text, "wav"); } };
 }
 
-/** Carrega os modelos uma vez. Os pedidos correm um de cada vez, porque cada um já usa os dois processadores. */
+/** Carrega os modelos uma vez. Ouve um pedido de cada vez e diz um de cada vez, porque cada um já usa os dois processadores. */
 export async function createEngine(dir: string, voice: VoiceId): Promise<Engine> {
   const parakeet = (name: string) => join(dir, "parakeet", name);
   const recognizer = await sherpa.OfflineRecognizer.createAsync({
@@ -110,12 +110,17 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     return tokens.filter((_, i) => timestamps[i]! >= start).join("").replace(/^[\s\p{P}]+/u, "");
   };
 
-  let last: Promise<unknown> = Promise.resolve();
-  const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
-    const result = last.then(work);
-    last = result.catch(() => undefined);
-    return result;
+  const queue = () => {
+    let last: Promise<unknown> = Promise.resolve();
+    return <T>(work: () => Promise<T>): Promise<T> => {
+      const result = last.then(work);
+      last = result.catch(() => undefined);
+      return result;
+    };
   };
+  // Filas à parte: quem fala por cima do ASTRO não espera que ele acabe de preparar as frases seguintes.
+  const hearing = queue();
+  const speaking = queue();
 
   const prepare = (text: string): string => {
     const spoken = speakable(text);
@@ -128,7 +133,7 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     voice,
     async transcribe(audio, called = false) {
       const samples = await decode(audio);
-      return inTurn(async () => {
+      return hearing(async () => {
         const texts: string[] = [];
         for (const part of split(samples)) {
           if (part.length === 0) continue;
@@ -139,12 +144,12 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     },
     async speak(text, format) {
       const spoken = prepare(text);
-      return inTurn(() => speaker.speak(spoken, format));
+      return speaking(() => speaker.speak(spoken, format));
     },
     async *stream(text, signal) {
       const spoken = prepare(text);
       const { promise: finished, resolve: finish } = Promise.withResolvers<void>();
-      await new Promise<void>((ok) => void inTurn(() => { ok(); return finished; }));
+      await new Promise<void>((ok) => void speaking(() => { ok(); return finished; }));
       try {
         if (!signal.aborted) yield* speaker.stream(spoken, signal);
       } finally {

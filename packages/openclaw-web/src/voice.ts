@@ -44,6 +44,13 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     }
   }, { scope: "operator.write" });
 
+  api.registerGatewayMethod("astro.voice.note", ({ params, respond }) => {
+    const { over } = params;
+    if (over !== "engano" && over !== "interrompeu") return respond(false, undefined, { code: "INVALID_REQUEST", message: "Nota desconhecida." });
+    api.logger.info(`astro-web: voz por cima da resposta: ${over}`);
+    respond(true, {});
+  }, { scope: "operator.write" });
+
   // O identificador do envio é também o da resposta que ele desencadeia.
   api.on("before_prompt_build", (_event, { runId }) =>
     runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN } : undefined);

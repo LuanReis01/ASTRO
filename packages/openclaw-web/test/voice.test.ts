@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isEcho, isHush, Sentences } from "../app/voice/words.ts";
+import { afterName, isEcho, isHush, isMistaken, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -47,6 +47,15 @@ test("reconhece a própria voz do ASTRO no microfone", () => {
   assert.ok(isEcho("vai chover à tarde então leve", saying));
   assert.ok(!isEcho("e depois de amanhã?", saying));
   assert.ok(!isEcho("", saying));
+  // Uma gravação que apanhou só metade de uma palavra.
+  assert.ok(isEcho("ace", "Acesa."));
+  assert.ok(isEcho("nhã vai chover à tar", saying));
+  assert.ok(!isEcho("apaga", "Acesa."));
+});
+
+test("por cima do ASTRO, um barulho ou uma palavra solta não é um pedido", () => {
+  for (const heard of ["", "Casa.", "Acesa.", "a luz está"]) assert.ok(isMistaken(heard, "Pronto, a luz está acesa."), heard);
+  for (const heard of ["Para.", "Agora apaga a luz.", "Cala a boca"]) assert.ok(!isMistaken(heard, "Pronto, a luz está acesa."), heard);
 });
 
 describe("frases de uma resposta a chegar", () => {
@@ -59,6 +68,11 @@ describe("frases de uma resposta a chegar", () => {
   test("saem uma a uma e completas", () => {
     assert.deepEqual(stream("Amanhã vai chover em Lisboa. Leve um guarda-chuva grande, por via das dúvidas."),
       ["Amanhã vai chover em Lisboa.", "Leve um guarda-chuva grande, por via das dúvidas."]);
+  });
+  test("um passo curto não se perde quando a resposta recomeça, nem se repete", () => {
+    const sentences = new Sentences();
+    assert.deepEqual([...sentences.push("Vou acender."), ...sentences.push("Acesa."), ...sentences.end()], ["Vou acender.", "Acesa."]);
+    assert.deepEqual([...sentences.push("\nAcesa. "), ...sentences.push("Acesa."), ...sentences.end()], ["Acesa."]);
   });
   test("números, horas e abreviaturas não as partem", () => {
     const text = "A consulta com o Dr. Silva custa 1.250,00 reais e começa às 15.30 em ponto.";
@@ -74,7 +88,7 @@ describe("frases de uma resposta a chegar", () => {
   test("um passo novo não perde o fim do anterior", () => {
     const sentences = new Sentences();
     assert.deepEqual(sentences.push("Vou procurar"), []);
-    assert.deepEqual(sentences.push("Encontrei três restaurantes perto de você. Q"), ["Encontrei três restaurantes perto de você."]);
+    assert.deepEqual(sentences.push("Encontrei três restaurantes perto de você. Q"), ["Vou procurar", "Encontrei três restaurantes perto de você."]);
   });
 });
 

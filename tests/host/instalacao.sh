@@ -288,6 +288,29 @@ google_ligar() {
 }
 teste "google: liga a conta, com as credenciais protegidas" google_ligar
 
+# A tarefa do Claude na nuvem também é falsa.
+tarefa_falsa=$aqui/fake-task.ts
+[[ -f $tarefa_falsa ]] || tarefa_falsa=$aqui/../integration/fake-task.ts
+export ASTRO_MELHORIAS_FALSO=http://127.0.0.1:8789
+/opt/astro/node/bin/node "$tarefa_falsa" 8789 &
+tarefa_pid=$!
+fogo=https://api.anthropic.com/v1/claude_code/routines/trig_01Teste/fire
+codigo_tarefa=sk-ant-oat01-falso
+esperar 20 bash -c 'curl -s -o /dev/null http://127.0.0.1:8789'
+melhorias_mau() {
+  falha_com "O endereço tem de ser" bash -c "printf 'https://exemplo.org/fire\nx\n' | astro melhorias" || return 1
+  falha_com "já não serve" bash -c "printf '$fogo\nsk-ant-oat01-errado\n' | astro melhorias" || return 1
+  ! compgen -G '/etc/astro/melhorias.env*' && pronto
+}
+teste "melhorias: um endereço ou código errado não muda nada" melhorias_mau
+melhorias_ligar() {
+  printf '%s\n%s\n' "$fogo" "$codigo_tarefa" | astro melhorias >"$trabalho/melhorias.txt" 2>&1 || { cat "$trabalho/melhorias.txt"; return 1; }
+  [[ $(stat -c '%a %U' /etc/astro/melhorias.env) == "600 root" ]] || return 1
+  ! grep -qF "$codigo_tarefa" "$trabalho/melhorias.txt" || { echo "o código apareceu no ecrã"; return 1; }
+  astro melhorias testar && astro estado | grep -F "vão para o Claude na nuvem" && pronto
+}
+teste "melhorias: liga a tarefa, com o código protegido" melhorias_ligar
+
 # --- Casa ---
 # O Home Assistant é o real e descarrega cerca de 700 MB, por isso é a pedido. O Smart Life e a Amazon são falsos.
 casa_falsa=$aqui/casa-falsa
@@ -382,6 +405,10 @@ if [[ ${TESTE_CASA:-} == 1 ]]; then
   teste "casa: a cópia repõe as ligações" casa_reposta
 fi
 
+melhorias_desligar() { astro melhorias testar && astro melhorias desligar && [[ ! -e /etc/astro/melhorias.env ]] && astro estado | grep -F "sudo astro melhorias" && pronto; }
+teste "melhorias: a cópia repôs a ligação, e desligar apaga-a" melhorias_desligar
+kill "$tarefa_pid"
+unset ASTRO_MELHORIAS_FALSO
 google_desligar() { astro google desligar && [[ ! -e /etc/astro/google.env ]] && astro estado | grep -F "sudo astro google" && pronto; }
 teste "google: desligar retira o acesso e apaga as credenciais" google_desligar
 kill "$google_pid"

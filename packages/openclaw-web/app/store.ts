@@ -3,7 +3,7 @@ import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { defaultRequest, FileProblem, MAX_FILES, NOT_SENT, prepare, type Attached, type Doc } from "./files.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
-import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
+import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { continues, FAILURE, FAILURES, isCut } from "./words.ts";
 
@@ -125,6 +125,8 @@ const pack = (weights: Float32Array) => btoa(String.fromCharCode(...new Uint8Arr
 const unpack = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
 
 const PAGE = 60;
+const PERSONAL_TRIES = 8;
+const PERSONAL_RETRY_MS = 5_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -413,6 +415,8 @@ export class Store {
       if (text) this.#tell({ id: event.runId, text });
       return;
     }
+    // Diz que respondeu uma reserva. Tomá-lo pela resposta deixava a verdadeira por dizer.
+    if (isNotice(event.message)) return;
     const problem = event.state === "error" ? FAILURES[event.errorKind ?? ""] ?? FAILURE : undefined;
     if (problem) this.#set({ problem });
     const text = readText(event.message);
@@ -552,6 +556,9 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
   }
 
+  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou. */
+  note(over: "engano" | "interrompeu"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
@@ -561,10 +568,12 @@ export class Store {
     return response.body;
   }
 
-  async readPersonal(): Promise<void> {
+  async readPersonal(tries = PERSONAL_TRIES): Promise<void> {
     // Sem isto, o ASTRO ouve na mesma, com o modelo geral.
     const saved = await this.#connection.request<SavedPersonal>("astro.voice.personal.get", {}).catch(() => undefined);
-    if (saved) this.#usePersonal(saved);
+    if (saved) return this.#usePersonal(saved);
+    // Quando o Gateway arranca, aceita ligações uns segundos antes de ter todos os métodos.
+    if (tries > 1) setTimeout(() => void this.readPersonal(tries - 1), PERSONAL_RETRY_MS);
   }
 
   #usePersonal({ personal }: SavedPersonal): void {
