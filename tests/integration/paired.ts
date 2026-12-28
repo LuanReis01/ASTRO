@@ -21,6 +21,8 @@ export interface Attachment {
 export interface Paired {
   /** Envia uma mensagem e espera pelo fim da resposta. */
   say(session: string, message: string, attachments?: readonly Attachment[]): Promise<void>;
+  /** O identificador que o próximo say vai usar nesta conversa. */
+  nextId(session: string): string;
   /** Um pedido direto ao Gateway. */
   request(method: string, params: Record<string, unknown>): Promise<unknown>;
   /** Pedidos de aprovação mostrados neste dispositivo. */
@@ -32,6 +34,7 @@ const LIMITED = ["operator.read", "operator.write", "operator.approvals"];
 
 // Os ids não se podem repetir quando se volta a ligar ao mesmo Gateway.
 let turns = 0;
+const turnId = (turn: number, session: string) => `turno-${process.pid}-${turn}-${session}`;
 
 /** Liga-se ao Gateway como uma aplicação, com acesso total ou limitado, e responde sempre o mesmo às aprovações. */
 export async function pair(
@@ -70,9 +73,10 @@ export async function pair(
 
   return {
     approvals,
+    nextId: (session) => turnId(turns + 1, session),
     request: (method, params) => client.request(method, params),
     async say(session, message, attachments = []) {
-      const runId = `turno-${process.pid}-${++turns}-${session}`;
+      const runId = turnId(++turns, session);
       const done = new Promise<void>((ok, fail) => {
         const timer = setTimeout(() => fail(new Error("o agente não respondeu a tempo")), 40_000);
         finished.set(runId, () => { clearTimeout(timer); ok(); });

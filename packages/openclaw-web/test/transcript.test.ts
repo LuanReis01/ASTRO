@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { liveText, mergeTail, toEntries, type Entry } from "../app/transcript.ts";
+import { isNotice, liveText, mergeTail, toEntries, type Entry } from "../app/transcript.ts";
 import { details, when } from "../app/words.ts";
 
 const row = (seq: number, over: object = {}) =>
@@ -73,4 +73,12 @@ describe("textos", () => {
     assert.equal(when(new Date(2026, 11, 26, 23, 0).getTime(), now), "ontem");
     assert.match(when(new Date(2026, 11, 3).getTime(), now), /^3 de dez/);
   });
+});
+
+test("o aviso de que respondeu outro modelo não é a resposta", () => {
+  // Como o Gateway o manda quando a quota gratuita acaba, com o mesmo identificador da resposta.
+  const notice = { role: "assistant", content: [{ type: "text", text: "↪️ Model Fallback: anthropic/claude-haiku-5-5", openclawStatusNotice: true, openclawFallback: true }] };
+  assert.ok(isNotice(notice));
+  assert.ok(!isNotice({ role: "assistant", content: [{ type: "text", text: "Acesa." }] }));
+  assert.ok(!isNotice(undefined));
 });

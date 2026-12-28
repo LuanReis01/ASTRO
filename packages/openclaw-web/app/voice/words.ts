@@ -58,13 +58,22 @@ export const isHush = (request: string): boolean => HUSH.has(tokens(request).joi
 
 /** O microfone apanhou o próprio ASTRO: quase tudo o que se ouviu é o que ele estava a dizer. */
 export function isEcho(heard: string, saying: string): boolean {
-  const said = new Set(tokens(saying));
+  const said = tokens(saying);
   const words = tokens(heard);
-  return words.length > 0 && words.filter((word) => said.has(word)).length >= words.length * 0.8;
+  // A gravação pode começar ou acabar a meio de uma palavra.
+  const known = (word: string, at: number) => said.some((whole) => whole === word
+    || word.length > 1 && (at === 0 && whole.endsWith(word) || at === words.length - 1 && whole.startsWith(word)));
+  return words.length > 0 && words.filter(known).length >= words.length * 0.8;
 }
+
+/** O que se ouviu por cima do ASTRO não era um pedido: era o eco dele, um barulho ou uma palavra solta. */
+export const isMistaken = (heard: string, saying: string): boolean =>
+  !isHush(heard) && (tokens(heard).length < 2 || isEcho(heard, saying));
 
 /** Abaixo disto, junta-se à frase seguinte: frases muito curtas soam cortadas. */
 const SHORT = 25;
+/** Letras do princípio que chegam para ver se é ainda o mesmo passo da resposta. */
+const SAME = 8;
 
 /** Parte uma resposta que ainda está a chegar em frases inteiras, para a voz começar cedo. */
 export class Sentences {
@@ -74,7 +83,9 @@ export class Sentences {
   /** O texto todo até agora. Devolve só as frases novas que já acabaram. */
   push(text: string): string[] {
     // Um passo novo da resposta recomeça o texto.
-    const before = text.startsWith(this.#seen.slice(0, this.#at)) ? [] : this.end();
+    // Do que ainda não se disse basta o princípio: o fim pode mudar enquanto chega.
+    const known = this.#seen.slice(0, Math.max(this.#at, SAME)).trim();
+    const before = text.trimStart().startsWith(known) ? [] : this.end();
     this.#seen = text;
     return [...before, ...this.#take(false)];
   }
