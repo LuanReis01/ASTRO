@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type Scene, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isBye, isHush, isNoise, Sentences } from "../app/voice/words.ts";
+import { afterName, isBye, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -40,6 +40,11 @@ test("o som que chega aos pedaços fica igual ao que chega inteiro", () => {
 test("pedidos para se calar não vão ao modelo, os outros vão", () => {
   for (const request of ["Para.", "Chega!", "Silêncio", "Deixa pra lá."]) assert.ok(isHush(request), request);
   for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", ""]) assert.ok(!isHush(request), request);
+});
+
+test("a paragem de emergência reconhece-se falada e escrita, e não se confunde com outros pedidos", () => {
+  for (const request of ["Para tudo!", "Pára tudo.", "Pare tudo agora", "ASTRO, para tudo", "Paratudo", "Parada de emergência", "Puxa o freio de emergência", "Pode parar tudo, por favor."]) assert.ok(isStopAll(request), request);
+  for (const request of ["Para.", "Desliga tudo", "Para tudo isso eu preciso de quanto?", "Quanto custa para tudo?", "O que é uma parada de emergência?", "Prepara tudo para amanhã", ""]) assert.ok(!isStopAll(request), request);
 });
 
 test("uma despedida acaba a conversa, um pedido que a tenha não", () => {

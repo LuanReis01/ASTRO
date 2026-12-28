@@ -1,4 +1,4 @@
-import { agentOf, describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { agentOf, ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
 import type { Run } from "./runs.ts";
 
 export interface GuardCall {
@@ -55,22 +55,13 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
       const { toolName, params, runId, toolCallId, sessionId } = call;
       if (agentOf(call.sessionKey) !== undefined) return inside(call);
       if (!TOOLS.includes(toolName)) return undefined;
-      if (call.senderIsOwner !== true || toolCallId === undefined) return block("só um pedido do próprio usuário pode fazer isto.");
+      if (toolCallId === undefined || !isFromOwner(call)) return block("só um pedido do próprio usuário pode fazer isto.");
       if (!changes(toolName, params)) return undefined;
       if (sessionId !== undefined && !(await isExposed(sessionId))) {
         recordApproval(runId, toolCallId);
         return undefined;
       }
-      return {
-        requireApproval: {
-          title: toolName === PLAN ? "ASTRO: planejar isto na sua lista de tarefas?" : "ASTRO: mudar a sua lista de tarefas?",
-          description: describe(params),
-          severity: "warning",
-          allowedDecisions: ["allow-once", "deny"],
-          timeoutMs: 600_000,
-          onResolution: (decision) => { if (decision === "allow-once") recordApproval(runId, toolCallId); },
-        },
-      };
+      return ask({ title: toolName === PLAN ? "ASTRO: planejar isto na sua lista de tarefas?" : "ASTRO: mudar a sua lista de tarefas?", params, runId, toolCallId });
     },
   };
 }

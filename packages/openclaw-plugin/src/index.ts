@@ -1,6 +1,14 @@
-import { agentOf, offerVerdict } from "@astro/policy";
+import { join } from "node:path";
+import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { agentOf, offerStopped, offerVerdict, onUnanswered } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
+import { LaterList } from "./later.ts";
+import { registerMethods } from "./methods.ts";
+import { Pin } from "./pin.ts";
+
+const RESTING = "Estou parado: a parada de emergência foi acionada. Para eu voltar, toque em “Voltar a ligar” na página.";
+const WAITING = "Um pedido ficou à espera da sua autorização.";
 
 export default definePluginEntry({
   id: "astro-policy",
@@ -11,19 +19,56 @@ export default definePluginEntry({
     if (typeof dataDir !== "string" || !dataDir.startsWith("/")) {
       throw new Error("astro-policy: dataDir tem de ser um caminho absoluto");
     }
-    const gate = createGate(dataDir);
+    let emit = () => {};
+    /** Conversas em que se escreveu com o ASTRO parado. */
+    const missed = new Set<string>();
+    const later = new LaterList(join(dataDir, "por-autorizar.json"));
+    const gate = createGate(dataDir, {
+      keep: (request) => {
+        later.add(request);
+        emit();
+        // Sem o que se pediu: o aviso aparece no ecrã bloqueado.
+        askAlert({ title: "ASTRO", text: WAITING, spoken: WAITING, sessionKey: request.sessionKey })
+          .catch((error: unknown) => api.logger.warn(`astro-policy: aviso não enviado: ${String(error)}`));
+      },
+    });
     // Só o que a política deixa fazer sem perguntar. O que precisa de autorização segue pelo modelo.
     offerVerdict((call) => gate.evaluate(call) === undefined);
+    offerStopped(gate.stopped);
+    onUnanswered(gate.unanswered);
 
     api.registerTrustedToolPolicy({
       id: "astro-levels",
       description: "Classifica cada chamada por nível e recusa o que não conhece",
-      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey) }),
+      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey), sessionKey: context.sessionKey, signal: context.abortSignal }),
     });
-    // A página do ASTRO mostra por inteiro o que a pessoa vai aprovar, como o texto de um e-mail.
-    api.registerGatewayMethod("astro.approval.full", async ({ params, respond }) => {
-      respond(true, { text: gate.pending(String(params["toolCallId"])) ?? null });
-    }, { scope: "operator.admin" });
-    api.on("before_tool_call", () => gate.recheckBrake());
+    api.on("before_tool_call", (event, context) =>
+      gate.recheck({ toolName: event.toolName, params: event.params, runId: event.runId ?? context.runId, toolCallId: event.toolCallId, agent: agentOf(context.sessionKey) }));
+
+    // Parado, nem o modelo é chamado. A primeira responde na conversa; a segunda apanha o que não passar por ela.
+    api.on("before_agent_reply", (_event, { sessionKey }) => {
+      if (!gate.stopped()) return undefined;
+      if (sessionKey) missed.add(sessionKey);
+      return { handled: true, reply: { text: RESTING } };
+    }, { priority: 100 });
+    api.on("before_agent_run", () => gate.stopped() ? { outcome: "block", reason: "travão de emergência", message: RESTING } : undefined);
+    api.on("before_prompt_build", (_event, { sessionKey }) => {
+      if (!sessionKey) return undefined;
+      const news = later.news(sessionKey);
+      const notes = [
+        ...news.length ? [`Pedidos seus que tinham ficado por autorizar: ${news.join(" ")} Não os repita.`] : [],
+        // O OpenClaw esconde do modelo a resposta dada enquanto parado: as ordens pareceriam por cumprir.
+        ...missed.delete(sessionKey) ? ["Você esteve parado pela parada de emergência. Não cumpra o que foi pedido antes desta mensagem, a não ser que o usuário peça de novo."] : [],
+      ];
+      return notes.length ? { prependContext: notes.join("\n") } : undefined;
+    });
+
+    registerMethods(api, { gate, later, pin: new Pin(join(dataDir, "pin.json")), changed: () => emit() });
+    api.registerService({
+      id: "astro-policy", apiVersion: 2,
+      start: ({ gatewayEvents }) => { emit = () => gatewayEvents?.emit("changed", {}, { scope: "operator.admin" }); },
+      stop: () => { emit = () => {}; },
+    });
   },
 });
+

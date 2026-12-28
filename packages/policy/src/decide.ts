@@ -1,7 +1,7 @@
 import { AGENT_TOOLS, type Agent } from "./agents.ts";
 import type { Rules } from "./rules.ts";
 
-/** 1: autonomia. 2: confirmação. 3: autorização reforçada. */
+/** 1: autonomia. 2: confirmação. 3: confirmação com o PIN. */
 export type Level = 1 | 2 | 3;
 
 export interface ToolCall {
@@ -13,8 +13,8 @@ export interface ToolCall {
 
 export type Decision =
   | { readonly outcome: "allow"; readonly level: 1 }
-  | { readonly outcome: "confirm"; readonly level: 2 }
-  | { readonly outcome: "deny"; readonly level: 3 | null; readonly reason: string };
+  | { readonly outcome: "confirm"; readonly level: 2 | 3 }
+  | { readonly outcome: "deny"; readonly level: null; readonly reason: string };
 
 function levelOf(call: ToolCall, rules: Rules): Level | null {
   // hasOwn evita que nomes como "constructor" encontrem algo no protótipo.
@@ -37,18 +37,7 @@ export function decide(call: ToolCall, rules: Rules, brakeEngaged: boolean): Dec
   if (call.agent !== undefined && !(AGENT_TOOLS[call.agent] as readonly string[]).includes(call.toolName)) {
     return { outcome: "deny", level: null, reason: "Esta ferramenta não é deste agente." };
   }
-  switch (levelOf(call, rules)) {
-    case 1:
-      return { outcome: "allow", level: 1 };
-    case 2:
-      return { outcome: "confirm", level: 2 };
-    case 3:
-      return {
-        outcome: "deny",
-        level: 3,
-        reason: "Ação de nível 3: bloqueada até existir autorização reforçada.",
-      };
-    default:
-      return { outcome: "deny", level: null, reason: "Ferramenta ou ação não classificada." };
-  }
+  const level = levelOf(call, rules);
+  if (level === null) return { outcome: "deny", level, reason: "Ferramenta ou ação não classificada." };
+  return level === 1 ? { outcome: "allow", level } : { outcome: "confirm", level };
 }

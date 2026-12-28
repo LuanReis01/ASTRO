@@ -1,4 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { fire, orderFor, takeTask } from "./handoff.ts";
@@ -141,10 +142,10 @@ export default definePluginEntry({
         const guarded = (what: string, run: () => Promise<void>) => async () => {
           try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
         };
-        scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { await improvements.prepare(); await search(scheduler.signal); }) });
+        scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { if (isStopped()) return; await improvements.prepare(); await search(scheduler.signal); }) });
         // À parte, para uma pesquisa demorada não atrasar o que já está pronto.
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("contar", tell) });
-        scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", deliver) });
+        scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", async () => { if (!isStopped()) await deliver(); }) });
       },
       stop: () => pool.end(),
     });

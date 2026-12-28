@@ -1,4 +1,4 @@
-import { describe, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
 
 export interface GuardCall {
   readonly toolName: string;
@@ -42,21 +42,12 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>) 
       if (isTask(sessionKey) && !TASK_TOOLS.has(toolName)) return block("uma tarefa agendada só pode consultar.");
       const title = Object.hasOwn(TITLES, toolName) ? TITLES[toolName] : undefined;
       if (title === undefined) return undefined;
-      if (senderIsOwner !== true || toolCallId === undefined) return block("só um pedido do próprio usuário pode mexer na agenda.");
+      if (toolCallId === undefined || !isFromOwner({ senderIsOwner, runId, toolCallId })) return block("só um pedido do próprio usuário pode mexer na agenda.");
       if (sessionId !== undefined && !(await isExposed(sessionId))) {
         recordApproval(runId, toolCallId);
         return undefined;
       }
-      return {
-        requireApproval: {
-          title,
-          description: describe(params),
-          severity: "warning",
-          allowedDecisions: ["allow-once", "deny"],
-          timeoutMs: 600_000,
-          onResolution: (decision) => { if (decision === "allow-once") recordApproval(runId, toolCallId); },
-        },
-      };
+      return ask({ title, params, runId, toolCallId });
     },
   };
 }
