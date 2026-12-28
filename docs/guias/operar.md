@@ -16,6 +16,10 @@
 | Receber lembretes no PC com a página fechada | Na página, em baixo na lista de conversas, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
 | Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone e tocar em **Receber avisos aqui** |
 | Deixar o ASTRO ver o ecrã do PC | Seguir [este guia](../../infra/windows/ver-ecra.md), uma vez. Depois basta dizer "olha para o meu ecrã" |
+| Pedir uma investigação | "Pesquisa a fundo qual é o melhor aspirador até 200 euros", ou mandar um link e perguntar. Um agente lê as páginas e o ASTRO resume, com os links. Demora de 1 a 5 minutos |
+| Analisar documentos longos ou comparar vários | Enviar os PDFs na página e pedir: "compara estes dois contratos". Um agente lê tudo e o ASTRO resume, com as páginas |
+| Planear algo com muitos passos | "Planeia a minha mudança para dia 30 de janeiro". Os passos ficam na lista de tarefas, com prazos |
+| Usar a lista de tarefas | "Põe na lista comprar tinta", "o que tenho para fazer?", "já comprei a tinta". As de hoje entram no resumo da manhã. Para tocar a uma hora certa, pedir um lembrete |
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
 | O ASTRO diz que o Google recusou a ligação | `sudo astro google testar` diz porquê. Mudar a palavra-passe do Google retira o acesso: correr `sudo astro google` outra vez |
 | Tirar ao ASTRO o acesso ao Google | `sudo astro google desligar` |
@@ -102,4 +106,4 @@ Voltam a memória, as conversas, os dispositivos, o token, as contas de IA e o r
 
 Correr o instalador novo por cima do antigo. Antes de trocar o OpenClaw, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia.
 
-Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-agenda/package.json`, `packages/openclaw-screen/package.json`, `packages/openclaw-documents/package.json`, `packages/openclaw-google/package.json`, `packages/openclaw-home/package.json`, `packages/openclaw-improvements/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`, que inclui o plugin da pesquisa na Internet. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.
+Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-agenda/package.json`, `packages/openclaw-screen/package.json`, `packages/openclaw-documents/package.json`, `packages/openclaw-google/package.json`, `packages/openclaw-agents/package.json`, `packages/openclaw-home/package.json`, `packages/openclaw-improvements/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`, que inclui o plugin da pesquisa na Internet. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.

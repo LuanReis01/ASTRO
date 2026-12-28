@@ -29,6 +29,7 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
     appendAudit(auditPath, {
       tool: call.toolName.slice(0, 200),
       action: typeof action === "string" ? action.slice(0, 200) : undefined,
+      agent: call.agent,
       level,
       outcome,
       reason,

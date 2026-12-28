@@ -1,17 +1,20 @@
+import type { Agent } from "./agents.ts";
 import type { Level } from "./decide.ts";
 
-/** Um nível para a ferramenta toda, ou um nível por valor do parâmetro `action`. */
-export type ToolRule = Level | { readonly actions: Readonly<Record<string, Level>> };
+/** Um nível para a ferramenta toda, ou um por valor do parâmetro `action`. `only` reserva-a a um agente. */
+export type ToolRule = Level | { readonly actions: Readonly<Record<string, Level>> } | { readonly only: Agent; readonly level: Level };
 export type Rules = Readonly<Record<string, ToolRule>>;
 
 /**
  * Classificação das ferramentas. O que não está aqui é recusado.
  *
- * `web_fetch` e `browser` ficam de fora de propósito: um URL escolhido pelo
- * modelo pode levar dados da memória para fora. Entram com o agente leitor.
+ * `browser` fica de fora de propósito: um URL escolhido pelo modelo pode levar
+ * dados da memória para fora. Por isso, `web_fetch` é só do agente de pesquisa,
+ * que não vê a memória nem escreve endereços seus.
  */
 export const RULES: Rules = {
   web_search: 1,
+  web_fetch: { only: "pesquisa", level: 1 },
   memory_search: 1,
   memory_get: 1,
   session_status: 1,
@@ -57,6 +60,14 @@ export const RULES: Rules = {
   astro_home_light: 1,
   astro_home_say: 1,
   astro_home_alexa: 2,
+  // Pedir trabalho a um agente. O plugin dos agentes pede aprovação para planear depois de conteúdo externo.
+  astro_agent_research: 1,
+  astro_agent_document: 1,
+  astro_agent_plan: 1,
+  astro_document_pages: { only: "documentos", level: 1 },
+
+  // Nada se apaga: uma tarefa posta de parte continua guardada.
+  astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
   astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },

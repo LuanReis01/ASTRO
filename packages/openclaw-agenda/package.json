@@ -9,7 +9,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --external:openclaw --external:openclaw/* --external:pg \"--banner:js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=dist/index.js"
   },
   "dependencies": { "pg": "8.23.1" },
-  "devDependencies": { "@astro/memory": "workspace:*", "@astro/openclaw-google": "workspace:*", "@astro/policy": "workspace:*", "@types/pg": "8.23.1", "@types/web-push": "3.6.4", "web-push": "3.6.7" },
+  "devDependencies": { "@astro/memory": "workspace:*", "@astro/openclaw-agents": "workspace:*", "@astro/openclaw-google": "workspace:*", "@astro/policy": "workspace:*", "@types/pg": "8.23.1", "@types/web-push": "3.6.4", "web-push": "3.6.7" },
   "peerDependencies": { "openclaw": "2026.11.35" },
   "openclaw": {
     "extensions": ["./dist/index.js"],

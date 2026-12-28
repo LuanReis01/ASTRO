@@ -1,0 +1,104 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
+import type { Agent } from "@astro/policy";
+import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import { Seen } from "./links.ts";
+
+/** Quanto se espera por um agente. Quem pediu está à espera da resposta. */
+const WORK_MS: Readonly<Partial<Record<Agent, number>>> = { pesquisa: 5 * 60_000, documentos: 5 * 60_000 };
+const DEFAULT_MS = 3 * 60_000;
+const MOST_AT_ONCE = 3;
+const LONGEST_REPORT = 20_000;
+
+/** Os documentos que se entregam a um agente, e a conversa a que pertencem. */
+export interface Handed {
+  readonly sessionKey: string;
+  readonly ids: readonly string[];
+}
+
+/** O que um agente já fez neste trabalho. */
+export interface Run {
+  readonly agent: Agent;
+  readonly seen: Seen;
+  readonly calls: Map<string, number>;
+  readonly documents?: Handed | undefined;
+}
+
+export interface Order {
+  readonly agent: Agent;
+  readonly task: string;
+  /** O que ele precisa de saber além do pedido. */
+  readonly brief: string;
+  /** Os endereços que a pessoa escreveu. */
+  readonly links?: readonly string[];
+  readonly documents?: Handed | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+type Subagent = OpenClawPluginApi["runtime"]["subagent"];
+
+/** Entrega trabalhos aos agentes. Cada um corre numa conversa nova, que se apaga no fim. */
+export class Runs {
+  readonly #active = new Map<string, Run>();
+  readonly #subagent: Subagent;
+  readonly #warn: (message: string) => void;
+  #outside: (<T>(work: () => T) => T) | undefined;
+
+  constructor(subagent: Subagent, warn: (message: string) => void) {
+    this.#subagent = subagent;
+    this.#warn = warn;
+  }
+
+  /**
+   * Chama-se ao arrancar o serviço. Os agentes correm em nome do plugin, e não da mensagem em curso:
+   * não herdam a autoridade do dono, e podem ser parados depois de ele interromper a resposta.
+   */
+  open(): void { this.#outside = AsyncLocalStorage.snapshot(); }
+
+  of(sessionKey: string | undefined): Run | undefined { return this.#active.get(sessionKey ?? ""); }
+
+  work(order: Order): Promise<{ report: string; run: Run }> {
+    if (!this.#outside) throw new Error("Os agentes ainda estão começando. Tente de novo.");
+    return this.#outside(() => this.#work(order));
+  }
+
+  async #work({ agent, task, brief, links, documents, signal }: Order): Promise<{ report: string; run: Run }> {
+    if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
+    const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
+    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents };
+    this.#active.set(sessionKey, run);
+    const stop = AbortSignal.any([AbortSignal.timeout(WORK_MS[agent] ?? DEFAULT_MS), ...(signal ? [signal] : [])]);
+    try {
+      const { runId } = await this.#subagent.run({
+        sessionKey, message: task, extraSystemPrompt: brief, deliver: false, idempotencyKey: sessionKey,
+      });
+      const result = await Promise.race([this.#subagent.waitForRun({ runId, timeoutMs: WORK_MS[agent] ?? DEFAULT_MS }), stopped(stop, signal)]);
+      if (result.status !== "ok") throw new Error(`O agente não terminou: ${result.error ?? result.status}`);
+      const { messages } = await this.#subagent.getSessionMessages({ sessionKey, limit: 20 });
+      const report = answerOf(messages);
+      if (!report) throw new Error("O agente terminou sem responder.");
+      return { report: report.slice(0, LONGEST_REPORT), run };
+    } finally {
+      this.#active.delete(sessionKey);
+      // Apagar a conversa também para o agente, se ainda estiver a trabalhar.
+      await this.#subagent.deleteSession({ sessionKey }).catch((error: unknown) => this.#warn(`conversa de um agente por apagar: ${String(error)}`));
+    }
+  }
+}
+
+const stopped = (stop: AbortSignal, asked: AbortSignal | undefined) =>
+  new Promise<never>((_, fail) => {
+    const end = () => fail(new Error(asked?.aborted ? "O pedido foi interrompido." : "O agente demorou demais e foi parado."));
+    if (stop.aborted) end();
+    else stop.addEventListener("abort", end, { once: true });
+  });
+
+/** O texto da última mensagem do agente. */
+export function answerOf(messages: readonly unknown[]): string {
+  const last = messages.findLast((m) => (m as { role?: unknown }).role === "assistant") as { content?: unknown; stopReason?: unknown } | undefined;
+  if (last?.stopReason === "error") return "";
+  const content = last?.content;
+  if (typeof content === "string") return content.trim();
+  if (!Array.isArray(content)) return "";
+  return content.flatMap((b: { type?: unknown; text?: unknown }) => (b.type === "text" && typeof b.text === "string" ? [b.text] : [])).join("\n\n").trim();
+}
