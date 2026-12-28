@@ -1,6 +1,6 @@
 import { ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
 
-export const TOOLS = ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send"];
+export const TOOLS = ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage"];
 
 export interface GuardCall {
   readonly toolName: string;

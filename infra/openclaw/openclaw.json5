@@ -79,6 +79,7 @@
       "astro_mail_search",
       "astro_mail_read",
       "astro_mail_send",
+      "astro_mail_triage",
       // Só aparecem com a casa ligada (ver docs/adr/0022-casa.md).
       "astro_home_list",
       "astro_home_set",
@@ -189,7 +190,8 @@
       "astro-pc": { enabled: true, config: { dataDir: "/var/lib/astro/pc" } },
       // Diz ao modelo que documentos há na conversa. Ficam 30 dias e não vão nas cópias de segurança.
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
-      "astro-google": { enabled: true },
+      // Precisa de saber em que conversa a pessoa está, para lhe contar a triagem do e-mail.
+      "astro-google": { enabled: true, hooks: { allowConversationAccess: true } },
       // Cumpre "acende a luz" sem esperar pelo modelo, por isso tem de a ler.
       "astro-home": { enabled: true, hooks: { allowConversationAccess: true } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar as novidades.

@@ -1,4 +1,5 @@
 import { createExposure } from "@astro/memory/exposure";
+import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
@@ -6,7 +7,13 @@ import { offerDay } from "./bridge.ts";
 import { Calendar } from "./calendar.ts";
 import { createGuard, TOOLS } from "./guard.ts";
 import { Mail } from "./mail.ts";
+import { Desk } from "./store.ts";
 import { createTools } from "./tools.ts";
+import { bodyOf, mentionOf, triage, type Ask } from "./triage.ts";
+
+const TICK_MS = 10_000;
+const ASK_MS = 2 * 60_000;
+const TRIAGE = "astro_mail_triage";
 
 export default definePluginEntry({
   id: "astro-google",
@@ -24,6 +31,40 @@ export default definePluginEntry({
     pool.on("error", (error) => api.logger.warn(`astro-google: ${error.message}`));
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
+    const desk = new Desk(pool, zone);
+    const { model } = (api.pluginConfig ?? {}) as { model?: string };
+    const warn = (message: string) => api.logger.warn(`astro-google: ${message}`);
+
+    // Sem ferramentas nem memória: o que um e-mail disser só pode mudar o texto que a pessoa vai ler.
+    const ask: Ask = async (instructions, message, signal) => (await api.runtime.llm.complete({
+      systemPrompt: instructions, messages: [{ role: "user", content: message }], purpose: "astro-google.triage", signal,
+      ...(model !== undefined && { model }),
+      execution: { mode: "isolated-agent-runtime", timeoutMs: ASK_MS },
+    })).text;
+
+    async function sortMail(signal: AbortSignal): Promise<void> {
+      const day = await desk.claimTriage();
+      if (day === undefined) return;
+      const items = await triage(new Mail(account!, zone!), ask, signal);
+      await desk.saveTriage(day, items);
+      api.logger.info(`astro-google: triagem do e-mail feita, ${items.length} para a pessoa`);
+    }
+
+    /** Fica na conversa sem avisar o telemóvel: a esta hora ele pode estar a dormir. */
+    async function tellMail(): Promise<void> {
+      const ready = await desk.unposted();
+      if (ready && await post(ready.sessionKey, "mail-triage", bodyOf(ready.items), ready.day)) await desk.posted(ready.day);
+    }
+
+    /** Falso se a conversa foi apagada: a próxima em que ele falar toma o lugar dela. */
+    async function post(sessionKey: string, type: string, text: string, key: string): Promise<boolean> {
+      const { system } = api.runtime;
+      const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
+      if (!generation) return false;
+      const result = await system.postSessionNotice({ generation, notice: { type, text, data: {} }, idempotencyKey: `astro-google:${type}:${key}` });
+      if (result.status === "failed") throw new Error(String(result.error));
+      return result.status === "posted";
+    }
 
     api.registerTool({
       contextVersion: 2,
@@ -32,7 +73,7 @@ export default definePluginEntry({
         const { sessionId } = context;
         if (!account || context.senderIsOwner !== true || sessionId === undefined) return null;
         return createTools(new Calendar(account, zone), new Mail(account, zone), zone, {
-          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId),
+          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), triage: () => desk.today(),
         });
       },
     }, { names: TOOLS });
@@ -46,13 +87,33 @@ export default definePluginEntry({
       senderIsOwner: context.requester?.senderIsOwner,
     }));
 
+    api.on("before_prompt_build", async (_event, { sessionKey, runId, toolAuthority }) => {
+      // Só as conversas do dono têm esta ferramenta.
+      if (!account || !sessionKey || !runId || !toolAuthority?.allows(TRIAGE)) return undefined;
+      try {
+        await desk.follow(sessionKey);
+        const items = await desk.unmentioned(runId);
+        toolAuthority.assertActive();
+        return items && { prependContext: mentionOf(items) };
+      } catch (error) {
+        warn(`não foi possível ler a triagem: ${String(error)}`);
+        return undefined;
+      }
+    }, { requiresToolAuthority: true });
+
     api.registerService({
       id: "astro-google",
-      start() {
+      apiVersion: 2,
+      start({ scheduler }) {
         if (!account) return;
         const calendar = new Calendar(account, zone);
         // Atrasar a primeira resposta do dia seria pior do que não ter o calendário nela.
         offerDay((date) => calendar.list(date, date, undefined, AbortSignal.timeout(5_000)));
+        const guarded = (what: string, run: () => Promise<void>) => async () => {
+          try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
+        };
+        scheduler.schedule({ id: "triagem", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem do e-mail falhou", async () => { if (!isStopped()) await sortMail(scheduler.signal); }) });
+        scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem não ficou na conversa", tellMail) });
       },
       stop: () => { offerDay(undefined); return pool.end(); },
     });
