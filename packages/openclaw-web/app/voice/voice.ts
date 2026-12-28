@@ -6,7 +6,7 @@ import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type Scene, type TurnEvent } from "./turn.ts";
 import { isCut } from "../words.ts";
-import { afterName, isBye, isCertain, isHush, isNoise, Sentences } from "./words.ts";
+import { afterName, isBye, isCertain, isHush, isNoise, isStopAll, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
@@ -60,6 +60,8 @@ const PAUSE_MS = 350;
 const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
 const BYE = "Até já.";
+const STOPPED = "Parei tudo. Para eu voltar, use a página.";
+const NOT_STOPPED = "Não consegui parar. Use o botão na tela.";
 /** Silêncio, depois de uma resposta, que acaba a conversa. */
 const OPEN_MS = 10_000;
 /** Depois de um ruído, ainda se espera pelo menos isto. */
@@ -293,7 +295,7 @@ export class Voice {
 
   /** Pede de avanço as frases que têm de sair logo. */
   async #prepare(signal: AbortSignal): Promise<void> {
-    for (const text of [...WAIT, NEEDS_APPROVAL, UNCLEAR, BYE]) {
+    for (const text of [...WAIT, NEEDS_APPROVAL, UNCLEAR, BYE, STOPPED, NOT_STOPPED]) {
       if (signal.aborted || this.#ready.has(text)) continue;
       // Sem ligação, fica para o pedido seguinte.
       const sound = this.#mouth?.prepare(text);
@@ -432,7 +434,7 @@ export class Voice {
     try {
       const again = () => this.#store.hear(toWavBase64(audio), id, named && !free);
       // "ASTRO, para" já se percebeu. A gravação inteira tem também a voz do ASTRO até se calar, e confundia-o.
-      if (complete && confirmed && isHush(confirmed)) heard = `ASTRO, ${confirmed}`;
+      if (complete && confirmed && (isHush(confirmed) || isStopAll(confirmed))) heard = `ASTRO, ${confirmed}`;
       else heard = await (early ? early.text.catch(again) : again());
     } catch (error) {
       console.error(error);
@@ -456,6 +458,14 @@ export class Voice {
     if (!wanted) {
       // Não era para o ASTRO: continua o que estava a dizer.
       this.#mouth?.resume();
+      return this.#settle();
+    }
+    // Antes de tudo o resto: não espera pelo modelo nem pela resposta a um e-mail.
+    if (isStopAll(wanted)) {
+      this.#mouth?.quiet();
+      this.#forget();
+      this.#endConversation();
+      this.#sayReady(await this.#store.stopAll() ? STOPPED : NOT_STOPPED);
       return this.#settle();
     }
     if (this.#offer) {

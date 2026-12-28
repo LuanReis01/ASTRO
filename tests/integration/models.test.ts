@@ -50,6 +50,13 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.ok(!free.lastTools().includes("ask_user"), free.lastTools().join(", "));
   });
 
+  test("a auditoria não tem nada crítico, e o modelo pequeno não abre páginas", async () => {
+    const out = await gw.cli("security", "audit", "--json");
+    const report = JSON.parse(out.slice(out.indexOf("{"))) as { summary: { critical: number }; suppressedFindings: Array<{ finding?: { detail: string }; detail?: string }> };
+    assert.equal(report.summary.critical, 0, out);
+    assert.match(JSON.stringify(report.suppressedFindings), /qwen3\.8.*web=\[web_search\]/);
+  });
+
   test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {
     await app.say("dia", "Cria uma planilha com as despesas dele");
     assert.equal(claude.requests.length, 1);

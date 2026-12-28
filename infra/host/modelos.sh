@@ -48,6 +48,12 @@ modelos_config() {
             models: [{id: $qwen, name: "Qwen 3.8 27B", input: ["text", "image"], reasoning: true, contextWindow: 262144, maxTokens: 4096,
               compat: {supportedReasoningEfforts: ["low", "medium", "xhigh"]}}]
           }}}
+        # Um modelo pequeno resiste pior a instruções escondidas numa página. Só vê trechos de pesquisa, e nunca abre páginas,
+        # mesmo quando substitui o Claude no agente de pesquisa (ver docs/adr/0028-autorizacao-reforcada.md).
+        | .tools.byProvider["workers-ai"] = {deny: ["web_fetch", "browser"]}
+        # O texto só coincide enquanto a pesquisa for a única: se mais alguma ferramenta abrir, o aviso volta a crítico.
+        | .security.audit.suppressions = [{checkId: "models.small_params", detailIncludes: "tools allowed: web_search.",
+            reason: "O modelo gratuito só lê trechos de pesquisa. Depois disso, enviar, marcar, apagar e mexer em tomadas pede a autorização do dono."}]
       else . end' --args "$@"
 }
 

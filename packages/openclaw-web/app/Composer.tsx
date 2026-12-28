@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Waiting } from "./Documents.tsx";
 import { ACCEPT, type Attached } from "./files.ts";
 import type { Store } from "./store.ts";
+import { isStopAll } from "./voice/words.ts";
 
 export function Composer({ store, attached, online, running }: {
   store: Store;
@@ -13,7 +14,9 @@ export function Composer({ store, attached, online, running }: {
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const uploading = attached.some(({ doc, problem }) => !doc && !problem);
-  const ready = online && !running && !uploading && (text.trim() !== "" || attached.some(({ doc }) => doc));
+  // A paragem de emergência não espera pelo fim de uma resposta.
+  const halts = isStopAll(text);
+  const ready = online && (!running || halts) && !uploading && (text.trim() !== "" || attached.some(({ doc }) => doc));
 
   useLayoutEffect(() => {
     const box = area.current;
@@ -67,7 +70,7 @@ export function Composer({ store, attached, online, running }: {
           }
         }}
       />
-      {running ? (
+      {running && !halts ? (
         <button className="round" aria-label="Parar a resposta" disabled={!online} onClick={() => void store.stop()}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect className="solid" x="7" y="7" width="10" height="10" rx="1.5" /></svg>
         </button>

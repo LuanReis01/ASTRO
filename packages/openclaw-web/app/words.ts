@@ -24,9 +24,27 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_home_set: "Mexer neste aparelho de casa?",
   astro_home_routine: "Mexer nesta rotina da casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
+  astro_watch: "Mexer nas páginas que eu vigio?",
   astro_pc: "Fazer isto no seu PC?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
+
+/** Porque é que o plugin da política não aceitou (packages/openclaw-plugin/src/methods.ts). */
+export interface Refusal { readonly reason: string; readonly left?: number; readonly minutes?: number; readonly message?: string }
+
+export function refusal({ reason, left, minutes, message }: Refusal): string {
+  switch (reason) {
+    case "missing": return "Ainda não há um PIN. Crie um primeiro.";
+    case "weak": return "Escolha 6 números menos óbvios. Sequências e repetições, como 123456 ou 111111, não servem.";
+    case "wrong": return left === 1 ? "PIN errado. Resta 1 tentativa." : `PIN errado. Restam ${left} tentativas.`;
+    case "locked": return `Tentativas demais. Espere ${minutes} min e tente de novo.`;
+    case "gone": return "Este pedido já não está à espera.";
+    case "stopped": return "O ASTRO está parado. Volte a ligá-lo primeiro.";
+    case "vm": return "O ASTRO foi travado na VM. Para soltar, use lá: sudo astro soltar";
+    case "failed": return `Foi autorizado, mas não deu certo: ${message}`;
+    default: return "Não deu certo. Tente de novo.";
+  }
+}
 
 const DAY = 86_400_000;
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0);
@@ -51,6 +69,7 @@ const NAMES: Readonly<Record<string, string>> = {
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   do: "fazer", alexa: "Alexa", text: "texto",
+  label: "o quê", url: "endereço", wanted: "avisar quando", price: "abaixo de", phrase: "texto",
   path: "caminho", target: "alvo",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
@@ -59,7 +78,8 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", add: "juntar", remove: "parar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };
 
 /** Um passo de uma rotina da casa. O que não se reconhecer mostra-se tal como veio. */

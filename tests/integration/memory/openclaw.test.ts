@@ -95,6 +95,20 @@ describe("OpenClaw real com a memória do ASTRO", () => {
     }
   });
 
+  test("um “sim” sem o PIN não apaga", async () => {
+    const app = await pair(gw, { answer: "allow-once", pin: false });
+    try {
+      await app.say("p1", script("Gosto de favas", save("Gosta de favas")));
+      const [{ id }] = await facts();
+      await app.say("p1", script("Esquece", { tool: "astro_memory_forget", args: { id, content: "Gosta de favas" } }));
+      assert.equal(app.approvals[0]?.severity, "critical");
+      assert.equal((await facts()).length, 1);
+      assert.match(model.lastRequest(), /precisa do PIN/);
+    } finally {
+      app.close();
+    }
+  });
+
   test("recusar mantém o facto", async () => {
     const app = await pair(gw, { answer: "deny" });
     try {

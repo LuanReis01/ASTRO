@@ -32,12 +32,13 @@ export const RULES: Rules = {
   astro_memory_search: 1,
   astro_memory_save: 1,
   astro_memory_correct: 1,
-  astro_memory_forget: 2,
+  // Apagar é definitivo, por isso pede o PIN.
+  astro_memory_forget: 3,
 
   // Um procedimento muda o que o ASTRO faz daí em diante: depois de conteúdo externo, o plugin pede aprovação.
   astro_procedure_read: 1,
   astro_procedure_save: 1,
-  astro_procedure_forget: 2,
+  astro_procedure_forget: 3,
 
   // O plugin da agenda pede aprovação para marcar ou cancelar numa conversa que já leu conteúdo externo.
   astro_agenda_create: 1,
@@ -55,7 +56,8 @@ export const RULES: Rules = {
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,
-  // Ligar um aparelho ou falar em casa desfaz-se logo, e o plugin da casa pergunta quando a conversa já leu conteúdo externo.
+  // Uma lâmpada desfaz-se logo e uma frase em casa é só som. Para uma tomada ou uma rotina, o plugin da casa pergunta
+  // quando a conversa já leu conteúdo externo.
   // Sincronizar só procura, e uma conta nova liga-a a própria pessoa. Uma ordem livre à Alexa pode comprar ou telefonar.
   astro_home_list: 1,
   astro_home_set: 1,
@@ -69,6 +71,10 @@ export const RULES: Rules = {
   astro_agent_document: 1,
   astro_agent_plan: 1,
   astro_document_pages: { only: "documentos", level: 1 },
+
+  // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
+  astro_weather: 1,
+  astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
 
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },

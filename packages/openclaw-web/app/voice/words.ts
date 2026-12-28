@@ -64,6 +64,10 @@ const HUSH = new Set([
 /** Pedidos para se calar, que não precisam do modelo. */
 export const isHush = (request: string): boolean => HUSH.has(tokens(request).join(" "));
 
+const STOP_ALL = /^(?:astro )?(?:(?:para|pare|parar|pode parar|interrompe|interrompa) (?:com )?tudo|paratudo|(?:(?:faz|faca|aciona|acione|ativa|ative|puxa|puxe) )?(?:a |o )?(?:parada|freio|travao) de emergencia)(?: (?:agora|ja|agora mesmo|imediatamente|por favor|astro))*$/u;
+/** A paragem de emergência. "Desliga tudo" fica de fora: é das luzes. */
+export const isStopAll = (request: string): boolean => STOP_ALL.test(flatten(request));
+
 const BYE = /\b(?:tchau(?: tchau)?|adeus|ate (?:logo|mais|ja|amanha|depois)|(?:muito )?obrigad[oa]|valeu|(?:por (?:hoje|agora|enquanto) )?(?:e|era) (?:so|tudo)(?: isso)?(?: (?:por (?:hoje|agora|enquanto)|mesmo))?|(?:pode )?(?:descansar|parar de ouvir|para de ouvir)|(?:encerra|encerrar|termina|terminar|acaba|acabar|acabou|fim)(?: (?:a|da|de))? conversa)\b/gu;
 /** Palavras que acompanham uma despedida sem pedirem nada. */
 const WITH_BYE = /\b(?:astro|ok|entao|pronto|ja|esta|bom|bem|certo|beleza|por|hoje|agora|enquanto|e|ate|a|o|voce|pode|boa|noite|por tudo|mais nada)\b/gu;
