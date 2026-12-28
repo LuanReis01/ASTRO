@@ -1,0 +1,75 @@
+/**
+ * Escreve os pedidos que o ASTRO real mandaria ao modelo gratuito para cada caso, sem falar com ele: o
+ * OpenClaw, os plugins, a casa e a base de dados são os verdadeiros, e o modelo, o Google e o Claude são falsos.
+ * Uso, na raiz, depois de "pnpm build": node tests/pedidos/gera.ts pedidos.json
+ */
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createTestDatabase } from "../../packages/memory/test/db/database.ts";
+import { GROUPS, OPEN } from "../../packages/openclaw-models/src/tools.ts";
+import { accountsConfig, startFakeClaude } from "../integration/claude-code.ts";
+import { startFakeGoogle } from "../integration/fake-google.ts";
+import { answer, startFakeModel } from "../integration/fake-model.ts";
+import { startGateway } from "../integration/gateway.ts";
+import { startHouse } from "../integration/home/house.ts";
+import { pair } from "../integration/paired.ts";
+import { CASES } from "./casos.ts";
+
+interface Tool { readonly type: string; readonly function: { readonly name: string; readonly description: string } }
+interface Body { readonly messages: Array<{ readonly role: string; readonly content: unknown }>; readonly tools: Tool[]; readonly [name: string]: unknown }
+
+const target = process.argv[2];
+if (!target) throw new Error("Falta o ficheiro de saída.");
+const [db, claude, free, google, house] = await Promise.all([createTestDatabase(), startFakeClaude(), startFakeModel(), startFakeGoogle(), startHouse()]);
+const { out } = await house.cli(["preparar"]);
+for (const line of out.trim().split("\n")) house.env[line.split("=")[0]!] = line.slice(line.indexOf("=") + 1);
+await house.cli(["ligar", "luz"], "teste12\n\n\n");
+const gw = await startGateway({
+  plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: free.baseUrl, ...process.env["ASTRO_MODEL_DIR"] && { modelDir: process.env["ASTRO_MODEL_DIR"] } },
+  accounts: { config: accountsConfig(free.baseUrl, "claude", "cloudflare"), env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x" } },
+  env: { ...google.env, ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]! },
+});
+// Um PC registado e desligado: basta para o modelo ver a ferramenta.
+await gw.restart((config) => {
+  const folder = join(dirname(gw.healthFile), "pc");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "computador.json"), JSON.stringify({ name: "PC de teste", keyHash: "0".repeat(64), since: new Date().toISOString() }));
+  return config;
+});
+const app = await pair(gw, { answer: "deny" });
+
+/** Diz isto e devolve o pedido que chegou ao modelo, ou quem respondeu em vez dele. */
+async function ask(session: string, said: string, reply = "Certo."): Promise<Body | "sem modelo" | "claude"> {
+  const [before, thought] = [free.requestCount(), claude.requests.length];
+  await app.say(session, answer(said, { text: reply }));
+  if (free.requestCount() === before) return claude.requests.length > thought ? "claude" : "sem modelo";
+  const { headers: _headers, stream_options: _usage, ...options } = free.lastOptions() as Record<string, unknown>;
+  return { ...options, messages: JSON.parse(free.lastBody()) } as unknown as Body;
+}
+
+// Tudo aberto, para o corredor saber o que juntar quando o modelo abre um conjunto.
+const everything = await ask("tudo", "Mostra e-mail, lembrete, lista de tarefas, pesquisa, luz, melhorias, tela, PC, tempo, notícias, PDF, procedimento, esquece e a conversa de ontem.");
+if (typeof everything === "string") throw new Error(`O pedido completo não chegou ao modelo: ${everything}`);
+const offered = new Set(everything.tools.map((tool) => tool.function.name));
+const absent = GROUPS.flatMap(({ tools }) => tools).filter((name) => !offered.has(name));
+if (absent.length) console.log("Sem estas ferramentas:", absent.join(", "));
+
+const requests = [];
+for (const one of CASES) {
+  const { variantes: _v, antes = [], ...rest } = one;
+  for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
+  const got = await ask(`caso-${one.id}`, one.diz);
+  requests.push({ ...rest, ...typeof got === "string" ? { quem: got } : { body: got } });
+  console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas`);
+}
+const closedTools = new Set(GROUPS.flatMap(({ tools }) => tools));
+writeFileSync(target, JSON.stringify({
+  open: OPEN,
+  groups: GROUPS.map(({ name, tools, sections }) => ({ name, sections, tools: everything.tools.filter((tool) => tools.includes(tool.function.name)) })),
+  system: everything.messages[0], always: everything.tools.map((tool) => tool.function.name).filter((name) => !closedTools.has(name)), requests,
+}));
+app.close();
+await gw.stop();
+await Promise.all([claude.stop(), free.stop(), google.stop(), house.stop()]);
+await db.drop();
+process.exit(0);
