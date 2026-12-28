@@ -196,4 +196,20 @@ describe("a vez de falar", () => {
     assert.ok(said?.kind === "said" && said.named);
     assert.ok(said.audio.length <= 33 * STEP, `${said.audio.length / STEP} passos`);
   });
+  test("por cima da fala, pergunta logo se foi o nome, mesmo sem haver silêncio", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 30, 0, 1, "speaking");
+    run(turn, 2, 0.4, 1, "speaking");
+    const [asked, ...rest] = run(turn, 8, 0, 1, "speaking");
+    assert.ok(asked?.kind === "named" && !rest.length);
+    assert.ok(asked.audio.length <= 17 * STEP, "sem o que o ASTRO disse antes");
+    assert.deepEqual(turn.confirm(asked.audio), { kind: "woke", named: true, sure: true });
+  });
+  test("por cima da fala, um engano não fica a gravar muito tempo", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 0.4, 1, "speaking");
+    const events = run(turn, 60, 0, 1, "speaking");
+    assert.equal(events.at(-1)?.kind, "said");
+    assert.equal(turn.listening, false);
+  });
 });

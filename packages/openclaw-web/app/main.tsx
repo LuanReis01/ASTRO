@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Alerts } from "./alerts.ts";
 import { App } from "./App.tsx";
+import { Fresh, nothingTyped } from "./fresh.ts";
 import { Store } from "./store.ts";
 import { Training } from "./voice/training.ts";
 import { Voice } from "./voice/voice.ts";
@@ -11,6 +12,17 @@ const store = new Store();
 const voice = new Voice(store);
 const training = new Training(store);
 const alerts = new Alerts(store, (text) => voice.announce(text));
+const fresh = new Fresh(() => {
+  const { run, outgoing, attached } = store.get();
+  return ["off", "waiting", "blocked", "elsewhere"].includes(voice.get().mode) && !run && !outgoing.length && !attached.length
+    && ["ready", "done"].includes(training.get().kind) && nothingTyped();
+});
+let link = store.get().link.kind;
+store.watch(() => {
+  const before = link;
+  link = store.get().link.kind;
+  if (link === "online" && before !== "online") void fresh.check();
+});
 void store.start();
 void alerts.start();
 voice.restore();

@@ -49,8 +49,17 @@ describe("OpenClaw real com a agenda do ASTRO", { timeout: 180_000 }, () => {
   }
 
   test("o modelo sabe que horas são", async () => {
-    await app.say("horas", "Que horas são?");
+    await app.say("horas", "Falta muito para o almoço?");
     assert.match(model.lastRequest(), /Agora: .+ às \d\d:\d\d \(Europe\/Lisbon\)/);
+  });
+
+  test("as horas, sem mais nada, vêm do relógio e não do modelo", async () => {
+    const before = model.lastRequest();
+    await app.say("relogio", "Que horas são?");
+    await eventually("relogio", /(?:São|É) \d{1,2}h/);
+    assert.equal(model.lastRequest(), before);
+    await app.say("relogio", "Obrigado, era só isso");
+    assert.match(model.lastRequest(), /perguntaram as horas ou o dia, e você já respondeu/);
   });
 
   test("um lembrete chega sozinho à conversa onde foi pedido, sem gastar o modelo", async () => {

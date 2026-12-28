@@ -40,7 +40,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
       memory: { databaseUrl: "postgres://ninguem@127.0.0.1:1/nada", modelBaseUrl: model.baseUrl },
     });
     serve.to(gw.port);
-    answer("Que horas são?", { text: "Já são quase três da tarde. Ainda dá tempo de um café antes da reunião.", pauseMs: 30 });
+    answer("Que horas é a reunião?", { text: "Já são quase três da tarde. Ainda dá tempo de um café antes da reunião.", pauseMs: 30 });
     answer("E amanhã, será que vai chover?", { text: "Amanhã não chove." });
   });
   after(async () => {
@@ -90,7 +90,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     const file = join(dir, "pc.wav");
     // A mesma fala volta aos 42 segundos, mas a transcrição combinada para essa vez não tem a palavra.
     writeFileSync(file, scene(55, [10, QUESTION], [24, OVER], [42, QUESTION]));
-    voice.expect("Astro, que horas são?", "E amanhã, será que vai chover?", "Nosso outro carro.");
+    voice.expect("Astro, que horas é a reunião?", "E amanhã, será que vai chover?", "Nosso outro carro.");
     voice.speakFor(1);
 
     const screen = hearing(file);
@@ -110,8 +110,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
 
     await mode(page, "hearing");
     await shot(page, "pc-voz-ouvir");
-    await page.locator(".said", { hasText: "Que horas são?" }).waitFor();
-    assert.equal(await page.locator(".said").innerText(), "Que horas são?", "o nome não faz parte do pedido");
+    await page.locator(".said", { hasText: "Que horas é a reunião?" }).waitFor();
+    assert.equal(await page.locator(".said").innerText(), "Que horas é a reunião?", "o nome não faz parte do pedido");
     await mode(page, "speaking");
     await shot(page, "pc-voz-falar");
     // Numa máquina lenta, o "um instante" pode vir antes.
@@ -121,12 +121,13 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   });
 
   test("o modelo fica a saber que o pedido foi falado", () => {
-    assert.match(model.lastRequest(), /dita em voz alta e transcrita[\s\S]*Que horas são\?/);
+    assert.match(model.lastRequest(), /dita em voz alta e transcrita[\s\S]*Que horas é a reunião\?/);
   });
 
-  test("o registo diz quanto demorou até se ouvir a resposta, só em números", () => {
-    const times = /resposta falada, em ms desde o fim do pedido: enviado (\d+), primeira frase (\d+), primeiro som (\d+)/.exec(gw.log());
-    assert.ok(times);
+  test("o registo diz quanto demorou até se ouvir a resposta, só em números", async () => {
+    const find = () => /resposta falada, em ms desde o fim do pedido: enviado (\d+), primeira frase (\d+), primeiro som (\d+)/.exec(gw.log());
+    await until("registar os tempos", () => find() !== null);
+    const times = find()!;
     const [sent, text, sound] = times.slice(1).map(Number);
     assert.ok(sent! <= text! && text! < sound!, times[0]);
   });
@@ -173,7 +174,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   test("um ruído ou a voz de alguém não o calam, e o nome cala-o", async () => {
     const file = join(dir, "ruido.wav");
     writeFileSync(file, scene(60, [10, QUESTION], [20, OVER], [28, OVER], [36, QUESTION]));
-    voice.expect("Astro, que horas são?", "Astro, para.");
+    voice.expect("Astro, que horas é a reunião?", "Astro.", "Astro, para.");
     voice.speakFor(1);
     const screen = hearing(file);
     const browser = await screen.launch();
@@ -207,13 +208,14 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.equal(voice.heard.length, heard + 1, "o ruído nem se transcreve");
     assert.equal(await noisy.evaluate(() => (window as any).cuts), 0, "a resposta parou a meio");
     await mode(noisy, "open");
-    assert.equal(voice.heard.length, heard + 2);
+    // Primeiro só o nome, para parar logo, e depois o pedido.
+    assert.equal(voice.heard.length, heard + 3);
     assert.equal(await noisy.locator(".said").count(), 1);
     await browser.close();
   });
 
   test(`a escuta também corre no ${IPHONE.name}`, async () => {
-    voice.expect("Astro, que horas são?");
+    voice.expect("Astro, que horas é a reunião?");
     voice.speakFor(1);
     const browser = await IPHONE.launch();
     browsers.push(browser);

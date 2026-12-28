@@ -92,6 +92,8 @@ export class Voice {
   #offerEnds: ReturnType<typeof setTimeout> | undefined;
   /** O que se está a ouvir começou com o ASTRO calado e à espera da resposta. */
   #answering: boolean | undefined;
+  /** A transcrição já encontrou o nome no princípio do que se está a ouvir. */
+  #confirmed = false;
   /** A conversa do último pedido falado. */
   #chat: string | undefined;
   /** Muda a cada pedido, para deitar fora transcrições atrasadas. */
@@ -206,6 +208,7 @@ export class Voice {
     this.#mouth = undefined;
     this.#turn = new Turn(MAYBE, SURE);
     this.#answering = undefined;
+    this.#confirmed = false;
     this.#listeningTo = 0;
     this.#transcribing = false;
     this.#early = undefined;
@@ -336,7 +339,7 @@ export class Voice {
 
   #scene(): Scene {
     // Entre duas frases não há som, mas ele ainda está a falar.
-    if (this.#mouth?.busy) return "speaking";
+    if (this.#mouth?.busy || this.#asked?.answered && !this.#offer) return "speaking";
     return this.#talking && !this.#transcribing && (!this.#asked || this.#awaits()) ? "open" : undefined;
   }
 
@@ -372,16 +375,22 @@ export class Voice {
     this.#settle();
   }
 
-  /** Disse só o nome, e o detetor ficou na dúvida: a transcrição confirma-o, para responder com o sinal sonoro. */
+  /** O detetor ficou na dúvida: a transcrição confirma o nome, para parar de falar e responder com o sinal sonoro. */
   async #confirm(audio: Float32Array): Promise<void> {
     const heard = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => "");
     const request = afterName(heard, this.#personal?.names);
-    if (request === "") {
+    if (request !== undefined) {
       const event = this.#turn.confirm(audio);
-      if (event) this.#take(event);
-    } else if (request === undefined) {
+      if (!event) return;
+      this.#confirmed = true;
+      this.#take(event);
+    } else {
       this.#turn.dismiss(audio);
-      if (this.#turn.listening) return;
+      if (this.#turn.listening) {
+        // Fica a gravar mais um pouco, mas já sem baixar a voz.
+        if (!this.#turn.sure) this.#mouth?.resume();
+        return;
+      }
       this.#answering = undefined;
       if (this.#mouth?.busy) this.#store.note("engano");
       this.#mouth?.resume();
@@ -390,6 +399,8 @@ export class Voice {
 
   async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
     const silent = performance.now();
+    const confirmed = this.#confirmed;
+    this.#confirmed = false;
     const request = ++this.#request;
     const answering = this.#answering === true;
     this.#answering = undefined;
@@ -411,9 +422,10 @@ export class Voice {
 
     const level = strength(audio);
     const called = afterName(heard, this.#personal?.names);
-    const wanted = named ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
+    // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
+    const wanted = named && !confirmed ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
     if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
-    else if (!named && wanted === undefined) this.#store.note("ignorou");
+    else if (wanted === undefined) this.#store.note(named ? "sem-nome" : "ignorou");
     if (wanted === "") {
       // Só chamou, e ainda não disse para quê.
       this.#voice = level;
