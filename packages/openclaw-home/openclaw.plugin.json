@@ -1,9 +1,9 @@
 {
   "id": "astro-home",
   "name": "ASTRO Home",
-  "description": "Controla as lâmpadas de casa e fala pela Alexa, através do Home Assistant",
+  "description": "Controla os aparelhos de casa e fala pela Alexa, através do Home Assistant",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_home_list", "astro_home_light", "astro_home_say", "astro_home_alexa"] },
+  "contracts": { "tools": ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }

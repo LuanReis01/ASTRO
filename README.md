@@ -13,7 +13,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw |
 | `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0016-procedimentos.md)) |
 | `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)) |
-| `packages/openclaw-home` | Luzes do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)) |
+| `packages/openclaw-home` | Aparelhos do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)) |
 | `packages/openclaw-agents` | Agentes de pesquisa, de documentos e de tarefas, e a lista de tarefas ([decisões](docs/adr/0025-agentes.md)) |
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), e avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |

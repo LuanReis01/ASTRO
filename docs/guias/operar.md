@@ -27,6 +27,7 @@
 | O ASTRO diz que não conseguiu entregar uma melhoria | `sudo astro melhorias testar` diz porquê. Depois, dizer-lhe "aprova de novo a 1" |
 | Deixar de as entregar | `sudo astro melhorias desligar` |
 | Ligar a luz e a Alexa | Seguir [este guia](../../infra/casa/ligar.md), uma vez |
+| Juntar um aparelho novo | Juntá-lo no Smart Life e dizer ao ASTRO: "Sincroniza os aparelhos" |
 | A luz ou a Alexa deixaram de responder ao ASTRO | `sudo astro casa testar` diz qual falha e o que correr |
 | Tirar ao ASTRO a luz e a Alexa | `sudo astro casa desligar` |
 | Perdi um dispositivo | Primeiro, retirá-lo em https://login.tailscale.com/admin/machines (**... > Remove**), senão volta a entrar sozinho. Depois, `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |

@@ -44,6 +44,15 @@ export interface Approval {
   readonly run: string | undefined;
 }
 
+/** Como o plugin da casa descreve a ligação de uma conta (packages/openclaw-home/src/link.ts). */
+export interface HomeLink {
+  readonly account: "smartlife" | "alexa";
+  readonly step: "code" | "scan" | "login" | "working" | "done";
+  readonly problem?: string;
+  readonly qr?: readonly string[];
+  readonly found?: readonly string[];
+}
+
 export interface State {
   readonly link: Link;
   readonly chats: readonly Chat[];
@@ -61,6 +70,8 @@ export interface State {
   readonly documents: readonly Doc[];
   /** Os que vão com a próxima mensagem, escrita ou falada. */
   readonly attached: readonly Attached[];
+  /** Uma conta de aparelhos de casa que se está a ligar nesta conversa. */
+  readonly homeLink: HomeLink | undefined;
   /** O que se aprendeu da voz do dono, neste ou noutro aparelho. */
   readonly personal: Personal | undefined;
 }
@@ -151,7 +162,7 @@ export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
     outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], attached: [],
-    personal: undefined,
+    homeLink: undefined, personal: undefined,
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
@@ -164,6 +175,7 @@ export class Store {
   /** Muda a cada leitura do histórico, para deitar fora as respostas atrasadas. */
   #reading = 0;
   readonly #readSoon = soon(() => void this.#readTail(), 120);
+  readonly #homeLinkSoon = soon(() => { if (this.#state.current) void this.#readHomeLink(this.#state.current); }, 1000);
   readonly #listSoon = soon(() => void this.#readChats(), 300);
 
   constructor() {
@@ -274,7 +286,7 @@ export class Store {
     const previous = this.#state.current;
     this.#reading += 1;
     this.#stream = undefined;
-    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], run: undefined, problem: undefined });
+    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], homeLink: undefined, run: undefined, problem: undefined });
     if (previous && previous !== key) this.#connection.request("sessions.messages.unsubscribe", { key: previous }).catch(() => {});
     if (key) void this.#follow(key);
   }
@@ -294,6 +306,7 @@ export class Store {
     if (!key) return;
     const reading = ++this.#reading;
     void this.#readDocuments(key);
+    void this.#readHomeLink(key);
     let page: HistoryPage;
     try {
       page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: key, limit: PAGE });
@@ -326,6 +339,39 @@ export class Store {
     // Sem isto, a conversa lê-se na mesma, sem os nomes dos ficheiros.
     const found = await this.#connection.request<{ documents: Doc[] }>("astro.documents.list", { sessionKey: key }).catch(() => undefined);
     if (found && this.#state.current === key && JSON.stringify(found.documents) !== JSON.stringify(this.#state.documents)) this.#set({ documents: found.documents });
+  }
+
+  // --- Ligar uma conta da casa ---
+
+  async #readHomeLink(key: string): Promise<void> {
+    // Sem a casa instalada, o pedido não existe.
+    const answer = await this.#connection.request<{ link: HomeLink | null }>("astro.home.link.get", { sessionKey: key }).catch(() => undefined);
+    if (answer) this.#useHomeLink(key, answer.link);
+    else if (this.#state.homeLink?.step === "working") this.#homeLinkSoon();
+  }
+
+  #useHomeLink(key: string, link: HomeLink | null): void {
+    if (this.#state.current !== key) return;
+    if (JSON.stringify(link ?? undefined) !== JSON.stringify(this.#state.homeLink)) this.#set({ homeLink: link ?? undefined });
+    if (link?.step === "working") this.#homeLinkSoon();
+  }
+
+  /** O que a pessoa escreveu vai pela ligação autenticada, e não fica na página nem na conversa. */
+  async answerHomeLink(input: Record<string, string>): Promise<void> {
+    const { current: key, homeLink } = this.#state;
+    if (!key || !homeLink) return;
+    try {
+      this.#useHomeLink(key, (await this.#connection.request<{ link: HomeLink | null }>("astro.home.link.answer", { ...input, sessionKey: key })).link);
+    } catch (error) {
+      console.error(error);
+      this.#set({ homeLink: { ...homeLink, problem: "Não consegui enviar. Tente de novo." } });
+    }
+  }
+
+  closeHomeLink(): void {
+    const { current: key } = this.#state;
+    this.#set({ homeLink: undefined });
+    if (key) this.#connection.request("astro.home.link.stop", { sessionKey: key }).catch((error: unknown) => console.error(error));
   }
 
   async readOlder(): Promise<void> {
@@ -423,6 +469,8 @@ export class Store {
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
+      // Uma ordem curta pode ser para a casa, que a cumpre sem esperar pelo modelo. Sem casa ligada, este pedido não existe.
+      if (message.text.length <= 60 && !message.docs.length) this.#connection.request("astro.home.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.
