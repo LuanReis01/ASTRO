@@ -68,6 +68,27 @@ describe("frases de uma resposta a chegar", () => {
     assert.deepEqual([...sentences.push("Vou acender."), ...sentences.push("Acesa."), ...sentences.end()], ["Vou acender.", "Acesa."]);
     assert.deepEqual([...sentences.push("\nAcesa. "), ...sentences.push("Acesa."), ...sentences.end()], ["Acesa."]);
   });
+  test("se a resposta para no fim de uma frase, ela sai logo, uma só vez", () => {
+    const sentences = new Sentences();
+    assert.deepEqual([...sentences.push("Vou ver a previsão"), ...sentences.pause()], []);
+    assert.deepEqual([...sentences.push("Vou ver a previsão."), ...sentences.pause(), ...sentences.pause()], ["Vou ver a previsão."]);
+    assert.deepEqual([...sentences.push("Amanhã chove. Custa 3."), ...sentences.pause()], []);
+    assert.deepEqual([...sentences.push("Amanhã chove. Custa 3.50."), ...sentences.end()], ["Amanhã chove. Custa 3.50."]);
+  });
+  test("o fim traz todos os passos juntos, ou só o último, e nada se repete", () => {
+    for (const [end, rest] of [
+      ["Vou ver a previsão.\n\nAmanhã vai chover em Lisboa. Leve guarda-chuva.", ["Leve guarda-chuva."]], ["Amanhã vai chover em Lisboa. Leve guarda-chuva.", ["Leve guarda-chuva."]],
+      ["Outra coisa.", ["Leve", "Outra coisa."]],
+    ] as const) {
+      const sentences = new Sentences();
+      assert.deepEqual([...sentences.push("Vou ver a previsão."), ...sentences.push("")], ["Vou ver a previsão."]);
+      assert.deepEqual(sentences.push("Amanhã vai chover em Lisboa. Leve"), ["Amanhã vai chover em Lisboa."]);
+      assert.deepEqual(sentences.finish(end), rest, end);
+    }
+    const said = new Sentences();
+    assert.deepEqual([...said.push("Vou ver."), ...said.push(""), ...said.push("Chove."), ...said.push(""), ...said.finish("Vou ver.\n\nChove.")], ["Vou ver.", "Chove."]);
+    assert.deepEqual(new Sentences().finish("São 14h."), ["São 14h."]);
+  });
   test("números, horas e abreviaturas não as partem", () => {
     const text = "A consulta com o Dr. Silva custa 1.250,00 reais e começa às 15.30 em ponto.";
     assert.deepEqual(stream(text), [text]);
