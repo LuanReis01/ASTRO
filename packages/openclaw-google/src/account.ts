@@ -67,11 +67,15 @@ export class Account {
   readonly #credentials: Credentials;
   #access: { readonly token: string; readonly until: number } | undefined;
   #renewing: Promise<string> | undefined;
+  #refusedSince: number | undefined;
 
   constructor(credentials: Credentials, at: Hosts = hosts()) {
     this.#credentials = credentials;
     this.hosts = at;
   }
+
+  /** Desde quando o Google recusa a conta. Só passa ligando-a de novo. */
+  get refusedSince(): number | undefined { return this.#refusedSince; }
 
   async get<T>(url: string, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, undefined, signal); }
   async post<T>(url: string, body: object, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, body, signal); }
@@ -107,9 +111,13 @@ export class Account {
       method: "POST",
       body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, refresh_token: refreshToken, grant_type: "refresh_token" }),
     });
-    if (/invalid_grant|invalid_client|unauthorized_client/.test(answer.text) && !answer.ok) throw new GoogleError(RELINK, 401);
+    if (/invalid_grant|invalid_client|unauthorized_client/.test(answer.text) && !answer.ok) {
+      this.#refusedSince ??= Date.now();
+      throw new GoogleError(RELINK, 401);
+    }
     if (!answer.ok) throw explain(answer.status, answer.text);
     const { access_token, expires_in = 3600 } = JSON.parse(answer.text) as { access_token: string; expires_in?: number };
+    this.#refusedSince = undefined;
     this.#access = { token: access_token, until: Date.now() + (expires_in - 60) * 1000 };
     return access_token;
   }

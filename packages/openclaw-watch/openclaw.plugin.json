@@ -1,13 +1,17 @@
 {
   "id": "astro-watch",
   "name": "ASTRO Vigia",
-  "description": "Previsão do tempo com avisos, e páginas vigiadas até algo acontecer",
+  "description": "Previsão do tempo com avisos, e páginas vigiadas até algo acontecer, e o estado do próprio ASTRO",
   "categories": ["other"],
   "contracts": { "tools": ["astro_weather", "astro_watch"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": { "trustedProxy": { "type": "boolean", "description": "Sair pelo proxy do ambiente. Só para os testes." } }
+    "required": ["dataDir", "healthFile"],
+    "properties": {
+      "dataDir": { "type": "string", "description": "Onde fica o que já foi avisado" },
+      "healthFile": { "type": "string", "description": "O que a monitorização da VM escreve a cada minuto" },
+      "trustedProxy": { "type": "boolean", "description": "Sair pelo proxy do ambiente. Só para os testes." } }
   }
 }

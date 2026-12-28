@@ -24,8 +24,10 @@ describe("um modelo que recusou", () => {
   test("quando volta a responder, a conta recomeça", () => {
     const models = chain(QWEN, HAIKU);
     models.refused(QWEN);
+    assert.deepEqual(models.resting(), [QWEN]);
     time += 10 * MIN;
     models.answered(QWEN);
+    assert.deepEqual(models.resting(), []);
     models.refused(QWEN);
     time += 10 * MIN;
     assert.equal(models.route(), undefined);

@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { createExposure } from "@astro/memory/exposure";
+import { offerSigns } from "@astro/openclaw-watch/signs";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { registerDoor } from "./door.ts";
@@ -20,6 +21,7 @@ export default definePluginEntry({
     const connectionString = process.env["ASTRO_DATABASE_URL"];
     if (!connectionString) throw new Error("astro-pc: falta a variável ASTRO_DATABASE_URL");
     const hub = (shared[KEY] ??= new Hub(join(dataDir, "computador.json")));
+    offerSigns({ pc: () => (hub.name === undefined ? undefined : hub.online) });
     const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-pc: ${error.message}`));

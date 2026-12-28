@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, CDPSession, Page } from "playwright-core";
@@ -7,7 +7,7 @@ import { createTestDatabase, type TestDatabase } from "../../../packages/memory/
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { startPushService } from "../push-service.ts";
-import { PC } from "../web/browser.ts";
+import { openTalk, PC } from "../web/browser.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
 const REMINDER = script("Lembra-me do bolo", { tool: "astro_agenda_create", args: { kind: "reminder", content: "Tirar o bolo do forno", in_minutes: 60 } });
@@ -51,7 +51,7 @@ describe("avisos no navegador, com a página aberta ou fechada", { timeout: 180_
     await page.goto(`${origin()}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
   });
   after(async () => {
     await browser?.close();
@@ -123,6 +123,17 @@ describe("avisos no navegador, com a página aberta ou fechada", { timeout: 180_
     await refused;
     await other.close();
     assert.deepEqual(await devices(), before);
+  });
+
+  // De noite, o ASTRO guarda estes avisos para a manhã.
+  const hour = new Date().getHours();
+  test("uma avaria do próprio ASTRO chega ao dispositivo", { skip: hour < 8 || hour >= 21 }, async () => {
+    const now = Math.floor(Date.now() / 1000);
+    writeFileSync(gw.healthFile, JSON.stringify({ at: now, home: false, disk: 41, memory: 62, backup: null, problems: { "voz": now - 720, "copia-chave": now - 60 } }));
+    // Só se vê de minuto a minuto.
+    for (let i = 0; i < 700 && push.received.length < 3; i++) await new Promise((ok) => setTimeout(ok, 100));
+    const { title, text } = JSON.parse((await next(3)).payload);
+    assert.deepEqual([title, text], ["Estado do ASTRO", "A voz não responde, por isso só funciono por texto."]);
   });
 
   test("desativar esquece o dispositivo", async () => {

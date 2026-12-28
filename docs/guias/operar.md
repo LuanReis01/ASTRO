@@ -50,7 +50,8 @@
 - **Claude Pro no limite:** o ASTRO avisa e não troca sozinho para um modelo mais fraco. Espera, ou escreve "usa o gratuito".
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
-- **Avisos:** aparecem em `sudo astro estado` e quando entras por SSH. Para os receberes no telemóvel falta escolher um serviço e indicá-lo com `sudo astro alertas`.
+- **Avisos:** o ASTRO avisa os dispositivos onde carregaste em "Receber avisos aqui", entre as 8h e as 22h, quando algo está avariado há 5 minutos e quando volta. Também aparecem em `sudo astro estado` e quando entras por SSH. Se o próprio ASTRO parar, não consegue avisar: para isso, escolhe um serviço e indica-o com `sudo astro alertas`.
+- **"ASTRO, relatório de sistemas":** diz na hora como estão a memória, a voz, a casa, o disco, as cópias e o PC, mesmo que nenhuma IA responda.
 
 A monitorização corre dentro da VM. Se a VM inteira parar, não chega nenhum aviso.
 

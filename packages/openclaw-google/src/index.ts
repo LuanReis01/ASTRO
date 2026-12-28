@@ -1,4 +1,5 @@
 import { createExposure } from "@astro/memory/exposure";
+import { offerSigns } from "@astro/openclaw-watch/signs";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
@@ -50,6 +51,7 @@ export default definePluginEntry({
       id: "astro-google",
       start() {
         if (!account) return;
+        offerSigns({ googleRefusedSince: () => account.refusedSince });
         const calendar = new Calendar(account, zone);
         // Atrasar a primeira resposta do dia seria pior do que não ter o calendário nela.
         offerDay((date) => calendar.list(date, date, undefined, AbortSignal.timeout(5_000)));

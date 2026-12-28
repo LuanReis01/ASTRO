@@ -102,15 +102,21 @@ teste "memória: encontra-o pelo significado" recordar
 sem_aprovacao() { ! invocar astro_memory_forget '{"id":"00000000-0000-0000-0000-000000000000","content":"x"}' | grep -F '"ok":true'; }
 teste "memória: esquecer sem aprovação é recusado" sem_aprovacao
 teste "memória: o estado conta os factos" bash -c 'astro estado | grep -E "Memória: +2 factos"'
+# O ficheiro com que o ASTRO responde a "relatório de sistemas".
+lido_pelo_servico() { setpriv --reuid=astro --regid=astro --init-groups cat /var/lib/astro-monitor/estado.json | tee /dev/stderr | jq -e "$1"; }
 sem_base() {
   systemctl stop postgresql@16-main
   /opt/astro/host/monitor.sh
   local rc=0
   grep -q "memória não responde" /var/lib/astro-monitor/problemas && pronto || rc=1
+  lido_pelo_servico '.problems.memoria > 0' || rc=1
   systemctl start postgresql@16-main
   ((rc == 0)) && esperar 30 recordar
 }
 teste "memória: sem base de dados o ASTRO continua, avisa e recupera" sem_base
+
+estado_lido() { /opt/astro/host/monitor.sh; lido_pelo_servico '.disk > 0 and .memory > 0 and (.problems | has("memoria") | not) and .problems["copia-chave"] > 0'; }
+teste "estado: o serviço lê a verificação da VM, com a memória já recuperada" estado_lido
 
 # --- Voz ---
 voz() { ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js "$@"; }

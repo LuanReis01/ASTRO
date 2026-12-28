@@ -194,8 +194,8 @@
       "astro-home": { enabled: true, hooks: { allowConversationAccess: true } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar as novidades.
       "astro-improvements": { enabled: true, hooks: { allowConversationAccess: true } },
-      // Leva a previsão a quem fala do tempo e só vigia sem perguntar um endereço que a pessoa escreveu, por isso tem de a ler.
-      "astro-watch": { enabled: true, hooks: { allowConversationAccess: true } },
+      // Leva a previsão a quem fala do tempo e só vigia sem perguntar um endereço que a pessoa escreveu, por isso tem de a ler. Também responde sozinho a "relatório de sistemas".
+      "astro-watch": { enabled: true, config: { dataDir: "/var/lib/astro/vigia", healthFile: "/var/lib/astro-monitor/estado.json" }, hooks: { allowConversationAccess: true } },
       // Só abre os endereços que a pessoa escreveu ou que apareceram na pesquisa, por isso tem de a ler.
       "astro-agents": { enabled: true, hooks: { allowConversationAccess: true } },
       // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.

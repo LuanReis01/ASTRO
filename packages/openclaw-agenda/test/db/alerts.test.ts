@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
+import pg from "pg";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import { Alerts, readSubscription } from "../../src/alerts.ts";
 
@@ -54,6 +55,18 @@ describe("avisos", () => {
     assert.equal(await alerts.send(alert), 2);
     assert.deepEqual(sent.sort(), ["fcm.googleapis.com Chá", "web.push.apple.com Chá"]);
     assert.equal(await alerts.send(alert, "pc"), 1);
+  });
+
+  test("sem base de dados, avisa os últimos dispositivos que conheceu", async () => {
+    const { alerts } = setup();
+    await alerts.subscribe("phone", phone);
+    const down = new pg.Pool({ connectionString: db.url, max: 1 });
+    const sent: string[] = [];
+    const lonely = new Alerts(down, { send: async (to) => { sent.push(to.endpoint); }, approved: async () => new Set(["phone"]), warn: () => {} });
+    await lonely.remember();
+    await down.end();
+    assert.equal(await lonely.send(alert), 1);
+    assert.deepEqual(sent, [phone.endpoint]);
   });
 
   test("um dispositivo retirado na VM deixa de receber", async () => {
