@@ -27,8 +27,35 @@ const GREETING = fileURLToPath(new URL("../vozes/ola-astro.wav", import.meta.url
 /** Silêncio entre as duas, para se ver onde uma acaba. */
 const GAP = 0.25 * RATE;
 
+/**
+ * O modelo brasileiro soa mais natural, mas repete muitas vezes as frases curtas ("Acesa, acesa."). Medido: até 21
+ * letras repetia, a partir de 27 não. Abaixo disto fala o outro, que é mais baixo.
+ */
+const SHORT = 30;
+const SHORT_GAIN = 1.6;
+
 const POCKET_RATE = 24_000;
 const WAV_HEADER = 44;
+
+/** Aumenta o volume de um WAV de 16 bits que está a chegar. */
+export async function* louder(sound: AsyncIterable<Uint8Array>, gain: number): AsyncGenerator<Uint8Array> {
+  let header = WAV_HEADER;
+  let odd = Buffer.alloc(0);
+  for await (const chunk of sound) {
+    let part = Buffer.concat([odd, chunk]);
+    if (header) {
+      const skip = Math.min(header, part.length);
+      yield part.subarray(0, skip);
+      header -= skip;
+      part = part.subarray(skip);
+    }
+    const whole = part.length & ~1;
+    odd = part.subarray(whole);
+    const out = Buffer.alloc(whole);
+    for (let i = 0; i < whole; i += 2) out.writeInt16LE(Math.max(-32_768, Math.min(32_767, Math.round(part.readInt16LE(i) * gain))), i);
+    if (whole) yield out;
+  }
+}
 
 interface Speaker {
   speak(text: string, format: Format): Promise<Buffer>;
@@ -38,7 +65,13 @@ interface Speaker {
 async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
   const voice = VOICES[id];
   if (voice.engine === "pocket") {
-    const pocket = new Pocket(join(dir, id), id, THREADS);
+    const program = join(dir, id, "pocket-tts");
+    const natural = new Pocket(program, join(dir, "astro-br"), "astro-br", THREADS);
+    const short = new Pocket(program, join(dir, id), id, THREADS);
+    const pocket = {
+      speak: async (text: string, signal?: AbortSignal): Promise<AsyncIterable<Uint8Array>> =>
+        text.length < SHORT ? louder(await short.speak(text, signal), SHORT_GAIN) : natural.speak(text, signal),
+    };
     const speaker: Speaker = {
       async speak(text, format) {
         const parts: Buffer[] = [];
@@ -52,6 +85,7 @@ async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
     };
     // Uma voz que não funciona falha ao arrancar, e não na primeira resposta.
     await speaker.speak("Pronto.", "wav");
+    await speaker.speak("Pronto, já estou a postos para ajudar.", "wav");
     return speaker;
   }
   const tts = await sherpa.OfflineTts.createAsync({

@@ -9,17 +9,22 @@ let google: Awaited<ReturnType<typeof startFakeGoogle>>;
 beforeEach(async () => { google = await startFakeGoogle(); });
 afterEach(() => google.stop());
 
-/** Faz o que a pessoa faz: abre o endereço, aceita, e cola o que ficou na barra do browser. */
-async function run(action: string, env: Record<string, string>, change = (address: string) => address) {
+/** Faz o que a pessoa faz: abre o endereço, aceita, e cola o que ficou na barra do browser. Cada `change` responde a uma pergunta. */
+async function run(action: string, env: Record<string, string>, ...changes: ((address: string) => string)[]) {
   const child = spawn(process.execPath, [CLI, action], { env: { PATH: process.env["PATH"]!, ASTRO_GOOGLE_FALSO: google.url, ...env } });
-  let [out, err, answered] = ["", "", false];
+  if (!changes.length) changes = [(address) => address];
+  let [out, err, answered] = ["", "", 0];
   child.stdout.on("data", (d) => { out += d; });
   child.stderr.on("data", (d) => {
     err += d;
     const address = /^http:\S+\/auth\?\S+$/m.exec(err)?.[0];
-    if (answered || !address || !err.includes("Cola aqui")) return;
-    answered = true;
-    void fetch(address, { redirect: "manual" }).then((response) => child.stdin.end(`${change(response.headers.get("location")!)}\n`));
+    if (!address || answered >= changes.length || err.split("Cola aqui").length - 1 <= answered) return;
+    const change = changes[answered++]!;
+    const last = answered === changes.length;
+    void fetch(address, { redirect: "manual" }).then((response) => {
+      child.stdin.write(`${change(response.headers.get("location")!)}\n`);
+      if (last) child.stdin.end();
+    });
   });
   const code = await new Promise((ok) => child.once("close", ok));
   return { code, out, err };
@@ -32,6 +37,22 @@ test("liga a conta e só devolve as credenciais depois de o calendário e o e-ma
   assert.equal(out, `ASTRO_GOOGLE_ID=${CLIENT.id}\nASTRO_GOOGLE_SECRET=${CLIENT.secret}\nASTRO_GOOGLE_TOKEN=${google.env.ASTRO_GOOGLE_TOKEN}\n`);
   assert.equal(google.asked.length, 2);
   assert.ok(!err.includes(CLIENT.secret) && !err.includes(google.env.ASTRO_GOOGLE_TOKEN), "nenhum segredo no ecrã");
+});
+
+test("volta a perguntar quando o endereço colado está errado, sem perder o ID e o segredo", async () => {
+  const { code, out, err } = await run("ligar", client,
+    () => "https://console.cloud.google.com/auth/clients", () => "", (address) => address.replace(/state=\w+/, "state=outro"), (address) => address);
+  assert.equal(code, 0, err);
+  assert.match(out, /^ASTRO_GOOGLE_TOKEN=/m);
+  assert.match(err, /começa por http:\/\/127\.0\.0\.1:8765\//);
+  assert.match(err, /outra tentativa/);
+  assert.equal(err.split("Cola aqui").length - 1, 4);
+});
+
+test("não insiste quando a pessoa recusou no Google", async () => {
+  const { code, out, err } = await run("ligar", client, () => "http://127.0.0.1:8765/?error=access_denied");
+  assert.deepEqual([code, out], [1, ""]);
+  assert.match(err, /não autorizou/);
 });
 
 test("recusa um endereço de outra tentativa, permissões em falta e um segredo errado", async () => {

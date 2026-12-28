@@ -15,8 +15,8 @@ RestartMaxDelaySec=120
 TimeoutStopSec=15
 # Se faltar processador, o Gateway vai à frente.
 CPUWeight=50
-MemoryHigh=2500M
-MemoryMax=3G
+MemoryHigh=3300M
+MemoryMax=4G
 TasksMax=128
 
 # Utilizador só deste serviço, sem rede: o que se diz ao ASTRO não sai da VM por aqui.
