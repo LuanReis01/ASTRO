@@ -1,6 +1,13 @@
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { earlier } from "./history.ts";
+import { createOpener } from "./opener.ts";
 import { createRouter } from "./router.ts";
+import { Said } from "./said.ts";
+import { slim, type Request } from "./slim.ts";
+import { OPEN } from "./tools.ts";
+
+/** O nome que infra/host/modelos.sh dá à Cloudflare. */
+const FREE = "workers-ai";
 
 export default definePluginEntry({
   id: "astro-models",
@@ -10,14 +17,26 @@ export default definePluginEntry({
     const complex = api.pluginConfig?.["complex"];
     if (typeof complex !== "string") throw new Error("astro-models: falta o modelo complexo");
     const router = createRouter(complex);
+    const said = new Said();
     api.on("before_model_resolve", (event, context) => router.route(context.sessionKey ?? "", event.prompt));
     // Nesta fase o OpenClaw já decidiu se o Claude Code retoma a conversa. Os outros modelos
     // recebem sempre o histórico completo e não dizem nada aqui.
     api.on("before_prompt_build", (event) => {
+      said.note(event.currentUserMessage ?? event.prompt);
       if (event.continuity === undefined || event.continuity.state === "resumed") return undefined;
       const prependContext = earlier(event.messages, event.currentUserMessage ?? event.prompt);
       return prependContext === undefined ? undefined : { prependContext };
     }, { requiresToolAuthority: true });
+    // A quota gratuita gasta-se sobretudo com o que cada pedido leva. Isto corre a cada volta, por isso
+    // as ferramentas que o modelo pede a meio aparecem logo na seguinte. O Claude não passa por aqui.
+    api.registerProvider({
+      id: FREE, label: "Cloudflare Workers AI", auth: [],
+      wrapStreamFn: ({ streamFn }) => streamFn && Object.assign(
+        ((model, context, options) => streamFn(model, slim(context as Request, said) as typeof context, options)) as typeof streamFn,
+        { preservesGenericCompatibility: true as const },
+      ),
+    });
+    api.registerTool({ contextVersion: 2, create: (context) => context.senderIsOwner === true ? createOpener() : null }, { names: [OPEN] });
     api.on("session_end", (event) => { if (event.sessionKey) router.forget(event.sessionKey); });
   },
 });

@@ -59,6 +59,7 @@
       "sessions_list",
       "sessions_history",
       "sessions_search",
+      "astro_tools_open",
     ],
     deny: ["group:runtime", "group:fs", "group:automation", "group:nodes", "group:ui", "sessions_spawn", "sessions_send"],
     // Sem isto, o modelo só chega às ferramentas por "dispatch_action", que a política recusa.

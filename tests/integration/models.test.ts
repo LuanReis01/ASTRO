@@ -50,10 +50,28 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.ok(!free.lastTools().includes("ask_user"), free.lastTools().join(", "));
   });
 
+  test("o modelo gratuito recebe um pedido pequeno e abre as ferramentas de que precisa", async () => {
+    await app.say("leve", answer("Bom dia, ASTRO", { text: "Bom dia!" }));
+    assert.ok(!free.lastTools().includes("sessions_search"), free.lastTools().join(", "));
+    const size = free.lastBody().length + JSON.stringify(free.lastOptions()["tools"]).length;
+    // Era de uns 35 000 caracteres, e a quota da Cloudflare só dava para umas 20 mensagens por dia.
+    assert.ok(size < 17_000, `o pedido tem ${size} caracteres`);
+    assert.match(free.lastRequest(), /## Autorização.*## Conteúdo de fora/s);
+
+    await app.say("leve", script("E a Joana?", tool("astro_tools_open", { groups: ["conversas"] }), tool("sessions_search", { query: "Joana" })));
+    assert.ok(free.lastTools().includes("sessions_search"), free.lastTools().join(", "));
+    const audit = readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8");
+    assert.match(audit, /"tool":"astro_tools_open","level":1,"outcome":"allow"/);
+    assert.match(audit, /"tool":"sessions_search","level":1,"outcome":"allow"/);
+  });
+
   test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {
     await app.say("dia", "Cria uma planilha com as despesas dele");
     assert.equal(claude.requests.length, 1);
     assert.equal(claude.requests[0]?.model, "claude-sonnet-5-6");
+    // Ao Claude vão todas as ferramentas, por isso não precisa da que as abre.
+    assert.ok(claude.requests[0].tools.includes("mcp__openclaw__sessions_search"), claude.requests[0].tools.join(", "));
+    assert.ok(!claude.requests[0].tools.includes("mcp__openclaw__astro_tools_open"));
     assert.match(claude.requests[0].body, /Usuário: O gato chama-se Faísca.*ASTRO: Que nome luminoso!/);
   });
 

@@ -29,7 +29,7 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel",
   // Quando o calendário traz texto de outras pessoas, é o próprio plugin do Google que regista a leitura.
   "astro_calendar_list", "astro_calendar_create", "astro_mail_send",
-  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
+  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user", "astro_tools_open",
 ]);
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });

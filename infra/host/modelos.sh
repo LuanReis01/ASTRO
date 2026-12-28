@@ -19,7 +19,9 @@ modelos_config() {
       if ligado("cloudflare") then "workers-ai/" + $qwen else empty end,
       if ligado("claude") then $dia else empty end ] as $ordem
     # Títulos e resumos automáticos gastariam os poucos pedidos gratuitos.
-    | {agents: {defaults: {model: {primary: $ordem[0], fallbacks: $ordem[1:]}, models: {}, utilityModel: ""}}, plugins: {allow: [], entries: {}}}
+    | {agents: {defaults: {model: {primary: $ordem[0], fallbacks: $ordem[1:]}, models: {}, utilityModel: ""}}, plugins: {allow: [], entries: {}},
+        # Só o modelo da Cloudflare recebe uma lista reduzida, por isso só ele precisa de a abrir.
+        tools: {byProvider: {anthropic: {deny: ["astro_tools_open"]}, openai: {deny: ["astro_tools_open"]}}}}
     | if ligado("claude") then
         # O Claude Code responde com a conta do dono. As ferramentas continuam a ser só as do Gateway.
         {agentRuntime: {id: "claude-cli"}} as $cli
@@ -39,7 +41,7 @@ modelos_config() {
             baseUrl: $url,
             api: "openai-completions",
             apiKey: {source: "env", provider: "default", id: "CLOUDFLARE_API_TOKEN"},
-            # Manda os pedidos para a mesma máquina, onde a parte repetida sai nove vezes mais barata.
+            # Manda os pedidos para a mesma máquina, para aproveitar a parte repetida se a Cloudflare a descontar.
             headers: {"x-session-affinity": "astro"},
             models: [{id: $qwen, name: "Qwen 3.8 27B", input: ["text", "image"], reasoning: true, contextWindow: 262144, maxTokens: 4096,
               compat: {supportedReasoningEfforts: ["low", "medium", "xhigh"]}}]

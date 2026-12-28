@@ -23,6 +23,7 @@ export const isTask = (sessionKey: string | undefined): boolean => sessionKey?.i
 /** Uma tarefa corre sem ninguém a ver: só lê. */
 const TASK_TOOLS: ReadonlySet<string> = new Set([
   "web_search", "astro_memory_search", "astro_agenda_list", "session_status", "sessions_list", "sessions_history", "sessions_search",
+  "astro_tools_open",
 ]);
 
 const TITLES: Readonly<Record<string, string>> = {

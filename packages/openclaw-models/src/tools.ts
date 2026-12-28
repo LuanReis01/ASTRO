@@ -1,0 +1,85 @@
+/** Um conjunto de ferramentas que só faz falta a alguns pedidos. */
+export interface Group {
+  readonly name: string;
+  /** O que o modelo lê para saber que o conjunto existe. */
+  readonly about: string;
+  readonly tools: readonly string[];
+  /** Palavras que o abrem logo, sem o modelo ter de o pedir. */
+  readonly words: RegExp;
+  /** Partes do AGENTS.md que só falam destas ferramentas. */
+  readonly sections: readonly string[];
+}
+
+export const OPEN = "astro_tools_open";
+
+/** Compara sem acentos nem maiúsculas, que a transcrição da voz nem sempre põe. */
+const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("|")})`);
+
+/**
+ * As ferramentas que não estão aqui vão em todos os pedidos. Uma nova começa assim, e só entra num
+ * conjunto se for grande e pouco usada.
+ */
+export const GROUPS: readonly Group[] = [
+  {
+    name: "google",
+    about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails",
+    tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send"],
+    words: words(
+      "e-?mails?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
+      "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "convite", "convid",
+      "horario", "livre", "ocupad", "disponib", "encontro", "aniversario", "viage", "voo", "reserva", "medic", "dentista",
+      "(?:meu|o) dia", "(?:tenho|tem|temos|ha) (?:algo|alguma coisa|algum|alguma|o que|para|pra|hoje|amanha)",
+      "que (?:e que )?(?:eu )?(?:tenho|temos)", "semana", "amanha", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo",
+    ),
+    sections: ["Calendário e e-mail"],
+  },
+  {
+    name: "agenda",
+    about: "ver e cancelar os lembretes e tarefas já marcados",
+    tools: ["astro_agenda_list", "astro_agenda_cancel"],
+    words: words(
+      "lembr", "avis", "alarme", "despert", "tarefa", "agend", "marc", "desmarc", "cancel", "apag", "tir", "remov", "adi", "mud", "pendente",
+      "(?:meu|o) dia", "que (?:e que )?(?:eu )?(?:tenho|temos)", "todos os dias", "toda", "resumo",
+    ),
+    sections: [],
+  },
+  {
+    name: "tela",
+    about: "ver a tela do PC quando a pessoa pede",
+    tools: ["astro_screen_look"],
+    words: words("tela", "ecra", "monitor", "olh", "ve(?:r|ja|s)?(?![a-z])", "vendo", "enxerg", "mostr", "print", "janela", "pc(?![a-z])", "computador"),
+    sections: ["Tela do PC"],
+  },
+  {
+    name: "procedimentos",
+    about: "guardar ou esquecer os passos de como se faz algo",
+    tools: ["astro_procedure_save", "astro_procedure_forget"],
+    words: words("aprend", "procedimento", "passo", "lembr", "guard", "sempre que", "quando eu (?:diss|ped|fal)", "de agora em diante", "a partir de agora", "da proxima", "rotina", "esquec", "ensin", "como se faz", "assim que"),
+    sections: [],
+  },
+  {
+    name: "esquecer",
+    about: "apagar um fato da memória",
+    tools: ["astro_memory_forget"],
+    words: words("esquec", "apag", "remov", "elimin", "delet", "tir", "memoria", "nao (?:guard|lembr)"),
+    sections: [],
+  },
+  {
+    name: "conversas",
+    about: "procurar e ler o que foi dito em outras conversas",
+    tools: ["sessions_list", "sessions_history", "sessions_search"],
+    words: words(
+      "convers", "chat", "fala(?:mos|ste|do|vamos)", "disse", "diss?emos", "falei", "pedi(?![a-z])", "combin", "discut", "historico", "ontem", "anteontem",
+      "outro dia", "outra vez", "da ultima", "semana passada", "mes passado", "anterior",
+    ),
+    sections: [],
+  },
+];
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Os conjuntos de que estas mensagens da pessoa parecem precisar. */
+export function wanted(messages: readonly string[]): Set<string> {
+  const text = plain(messages.join("\n"));
+  return new Set(GROUPS.filter((group) => group.words.test(text)).map((group) => group.name));
+}
