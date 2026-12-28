@@ -81,6 +81,13 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.ok(!run([...start, user("Um"), reply("Certo"), user("Dois"), reply("Certo"), user("Três")]).names.includes("astro_mail_read"));
   });
 
+  test("abre quando o contexto da mensagem manda usar uma ferramenta", () => {
+    const message = user("E o valor?");
+    const content = message.content.replace(KNOWN, `Documentos já enviados nesta conversa: [{"id":"a"}]. Leia com astro_document_read.\n\n${KNOWN}`);
+    assert.ok(run([{ ...message, content }]).names.includes("astro_document_read"));
+    assert.ok(!run([{ ...message, content }, reply("10"), user("Obrigado")]).names.includes("astro_document_read"));
+  });
+
   test("sem a ferramenta que abre, não esconde nada", () => {
     const offered = tools.filter((t) => t.name !== OPEN);
     assert.deepEqual(run([user("Olá")], offered).names, offered.map((t) => t.name));
@@ -128,7 +135,7 @@ describe("conjuntos que cada pedido abre logo", () => {
     ["Estou livre na sexta à tarde?", "google"], ["Manda uma mensagem à Rita", "google"], ["Quando é a consulta do dentista?", "google"],
     ["Escreve um email ao João", "google"], ["Cancela o jantar de sábado", "agenda"], ["Que lembretes eu tenho?", "agenda"],
     ["Apaga o aviso das seis", "agenda"], ["Olha para a minha tela", "tela"], ["Olha para o ecrã", "tela"], ["Consegues ver este erro?", "tela"],
-    ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
+    ["O que diz o PDF?", "documentos"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
     ["O que é que falamos ontem?", "conversas"], ["O que eu te disse sobre o carro?", "conversas"],
   ];
   for (const [text, group] of cases) test(`${text} → ${group}`, () => assert.ok(wanted([text]).has(group)));

@@ -113,6 +113,22 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .rich table { border-collapse: collapse; font-size: .9375rem; }
 .rich th, .rich td { padding: .4rem .75rem .4rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 
+/* Documentos e fotos */
+.docs { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; white-space: normal; }
+.docs li { display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; }
+.docs .pdf { padding: .25rem .75rem; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+.docs svg { flex: none; }
+.docs .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docs .quiet { flex: none; }
+.docs .photo { max-width: min(100%, 19rem); }
+.docs img { display: block; max-width: 100%; max-height: 14rem; border-radius: 10px; }
+.waiting { flex-basis: 100%; margin: 0; max-height: 30vh; overflow-y: auto; }
+.waiting .pdf { padding-right: 0; }
+.waiting .photo { gap: 0; }
+.waiting img { width: 72px; height: 72px; object-fit: cover; }
+.waiting .problem { font-size: .875rem; }
+.waiting li:has(.problem) { flex-wrap: wrap; }
+
 /* Autorizações */
 .approval { display: flex; flex-direction: column; gap: .75rem; padding: 1rem; background: var(--raised); border: 1px solid var(--ember); border-radius: 12px; }
 .approval h2 { font-size: 1.0625rem; line-height: 1.35; }
@@ -145,9 +161,10 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 }
 
 /* Escrever */
-.composer { display: flex; align-items: flex-end; gap: .5rem; width: 100%; max-width: 44rem; margin: 0 auto; padding: .5rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+.composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; width: 100%; max-width: 44rem; margin: 0 auto; padding: .5rem 1rem max(1rem, env(safe-area-inset-bottom)); }
 .composer textarea { flex: 1; min-width: 0; max-height: 40vh; min-height: 48px; padding: .6875rem 1rem; resize: none; background: var(--raised); border: 1px solid var(--line); border-radius: 24px; }
 .composer textarea::placeholder { color: var(--soft); }
+.attach { flex: none; height: 48px; margin-right: -.25rem; color: var(--soft); }
 .round { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 50%; background: var(--ink); border-color: var(--ink); color: var(--ground); }
 
 @media (max-width: 47.99rem) {

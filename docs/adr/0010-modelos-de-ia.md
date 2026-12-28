@@ -11,6 +11,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **Dia a dia:** ChatGPT gratuito, depois Qwen 3.8 27B na Cloudflare, e só no fim o Haiku do plano Pro. Quando um se esgota ou recusa, o OpenClaw passa ao seguinte na mesma mensagem.
 - **Raciocínio:** Claude Sonnet, sem reserva. Se o Pro chegar ao limite, o ASTRO diz que chegou, em vez de responder pior sem avisar.
 - **A escolha é feita por regras**, no plugin `astro-models`. Perguntar a um modelo que modelo usar gastaria um pedido gratuito por mensagem. Na dúvida, fica o gratuito. "Usa o Pro" e "usa o gratuito" mandam sempre.
+- **Um PDF ou uma foto vai para o Pro** ([decisões](0023-documentos-e-fotos.md)).
 - **Um trabalho difícil continua no Pro.** Uma continuação curta, como "agora muda a coluna B", fica no mesmo modelo durante 30 minutos.
 - **O plano Pro entra pelo Claude Code**, o programa oficial da Anthropic, que o OpenClaw sabe usar. O Pro não dá chave de API.
 - **O Claude Code não tem ferramentas próprias.** Só vê as do Gateway, que passam pela política, pela memória e pelas autorizações. Os testes pedem-lhe a consola, ficheiros e a Internet e confirmam que nada acontece.

@@ -51,6 +51,14 @@ export const GROUPS: readonly Group[] = [
     sections: ["Tela do PC"],
   },
   {
+    name: "documentos",
+    about: "ler um PDF ou uma foto que a pessoa enviou nesta conversa",
+    tools: ["astro_document_read"],
+    // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
+    words: words("documento", "pdf", "arquivo", "ficheiro", "foto", "imagem", "anex", "pagina"),
+    sections: ["Documentos e fotos"],
+  },
+  {
     name: "procedimentos",
     about: "guardar ou esquecer os passos de como se faz algo",
     tools: ["astro_procedure_save", "astro_procedure_forget"],

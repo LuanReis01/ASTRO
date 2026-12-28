@@ -59,6 +59,9 @@ function openGroups(messages: readonly Message[], said: Said): Set<string> {
   const people = messages.flatMap((message, at) => message.role === "user" && !carrier(message) ? [at] : []);
   const recent = messages.slice(people.at(-RECENT) ?? 0);
   const open = wanted(recent.filter((m) => m.role === "user" && !carrier(m)).map((m) => said.find(text(m)) ?? text(m)));
+  // Um plugin que mande usar uma ferramenta, no contexto desta mensagem, precisa dela à vista.
+  const now = messages.slice(people.at(-1) ?? 0).filter((m) => m.role === "user").map(text).join("\n");
+  for (const group of GROUPS) if (group.tools.some((name) => now.includes(name))) open.add(group.name);
   for (const message of recent) {
     if (message.role !== "assistant" || typeof message.content === "string") continue;
     for (const part of message.content ?? []) {

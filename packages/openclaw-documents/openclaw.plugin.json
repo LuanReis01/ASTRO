@@ -1,0 +1,14 @@
+{
+  "id": "astro-documents",
+  "name": "ASTRO Documents",
+  "description": "Guarda e lê os PDFs e as fotos que a pessoa envia pela página",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_document_read"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["dataDir"],
+    "properties": { "dataDir": { "type": "string", "minLength": 1 } }
+  }
+}

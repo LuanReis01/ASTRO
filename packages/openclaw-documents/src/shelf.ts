@@ -1,0 +1,144 @@
+import { randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { DocumentInfo } from "./bridge.ts";
+import { openPdf } from "./pdf.ts";
+
+export const MAX_PDF = 20 * 1024 * 1024;
+/** A página encolhe as fotos antes de as enviar. */
+export const MAX_PHOTO = 4 * 1024 * 1024;
+const MAX_TOTAL = 500 * 1024 * 1024;
+const DAY = 86_400_000;
+const KEEP_MS = 30 * DAY;
+/** O que se escolheu e não se chegou a enviar. */
+const KEEP_UNSENT_MS = DAY;
+
+export type Refusal = "type" | "size" | "password" | "damaged";
+export class RefusedFile extends Error {
+  readonly reason: Refusal;
+  constructor(reason: Refusal) {
+    super(`ficheiro recusado: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+export interface Stored extends DocumentInfo {
+  readonly mimeType: string;
+  readonly size: number;
+  readonly at: number;
+  /** Só depois de enviado numa mensagem. */
+  readonly sessionKey?: string;
+  readonly sendId?: string;
+  readonly sentAt?: number;
+  /** Lugar entre os documentos da mesma mensagem. */
+  readonly place?: number;
+}
+
+const starts = (bytes: Buffer, ...head: number[]) => head.every((byte, i) => bytes[i] === byte);
+
+/** O tipo sai do conteúdo, e não do nome nem do que o navegador diz. */
+function typeOf(bytes: Buffer): string | undefined {
+  if (starts(bytes, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (starts(bytes, 0x89, 0x50, 0x4e, 0x47)) return "image/png";
+  // A norma deixa haver lixo antes do cabeçalho.
+  if (bytes.subarray(0, 1024).includes("%PDF-")) return "application/pdf";
+  return undefined;
+}
+
+/** O nome vai para o pedido ao modelo e foi outra pessoa que o pode ter escolhido: fica curto e sem sinais. */
+export function cleanName(name: string): string {
+  const plain = name.normalize("NFC").replace(/[^\p{L}\p{M}\p{N} ._()-]+/gu, " ").replace(/\s+/g, " ").trim();
+  if (plain.length <= 80) return plain || "sem nome";
+  const dot = plain.lastIndexOf(".");
+  const end = dot > 0 && plain.length - dot <= 6 ? plain.slice(dot) : "";
+  return `${plain.slice(0, 79 - end.length).trim()}…${end}`;
+}
+
+/** Os documentos, cada um na sua pasta: o ficheiro como veio e o que se sabe dele. */
+export class Shelf {
+  readonly #dir: string;
+  readonly #now: () => number;
+  readonly #all = new Map<string, Stored>();
+
+  constructor(dir: string, now: () => number = Date.now) {
+    this.#dir = dir;
+    this.#now = now;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    for (const id of readdirSync(dir)) {
+      try {
+        this.#all.set(id, JSON.parse(readFileSync(join(dir, id, "sobre.json"), "utf8")) as Stored);
+      } catch {
+        // Ficou a meio de ser guardado.
+        rmSync(join(dir, id), { recursive: true, force: true });
+      }
+    }
+    this.tidy();
+  }
+
+  async add(name: string, bytes: Buffer): Promise<Stored> {
+    const mimeType = typeOf(bytes);
+    if (!mimeType) throw new RefusedFile("type");
+    const kind = mimeType === "application/pdf" ? "pdf" : "photo";
+    if (bytes.length > (kind === "pdf" ? MAX_PDF : MAX_PHOTO)) throw new RefusedFile("size");
+    let pages = 1;
+    if (kind === "pdf") {
+      const opened = await openPdf({ bytes });
+      if (!opened.ok) throw new RefusedFile(opened.reason);
+      if (opened.pages < 1) throw new RefusedFile("damaged");
+      pages = opened.pages;
+    }
+    const id = randomBytes(6).toString("hex");
+    const stored: Stored = { id, name: cleanName(name), kind, pages, mimeType, size: bytes.length, at: this.#now() };
+    mkdirSync(join(this.#dir, id), { mode: 0o700 });
+    writeFileSync(join(this.#dir, id, "ficheiro"), bytes, { mode: 0o600 });
+    this.#save(stored);
+    this.tidy();
+    return stored;
+  }
+
+  get(id: string): Stored | undefined { return this.#all.get(id); }
+  bytes(id: string): Promise<Buffer> { return readFile(join(this.#dir, id, "ficheiro")); }
+
+  /** Pela ordem em que a pessoa os pôs, e não pela que acabaram de chegar. */
+  of(sessionKey: string): Stored[] {
+    return [...this.#all.values()].filter((doc) => doc.sessionKey === sessionKey).sort((a, b) => (a.sentAt ?? 0) - (b.sentAt ?? 0) || (a.place ?? 0) - (b.place ?? 0));
+  }
+
+  /** Esta mensagem levou documentos? */
+  sent(sendId: string): boolean { return [...this.#all.values()].some((doc) => doc.sendId === sendId); }
+
+  /** Prende documentos à mensagem que os leva. Um que já foi noutra mensagem não muda de conversa. */
+  attach(ids: readonly string[], sessionKey: string, sendId: string): boolean {
+    const docs = ids.map((id) => this.#all.get(id));
+    if (docs.some((doc) => !doc || (doc.sendId !== undefined && (doc.sendId !== sendId || doc.sessionKey !== sessionKey)))) return false;
+    const sentAt = docs[0]?.sentAt ?? this.#now();
+    docs.forEach((doc, place) => this.#save({ ...doc!, sessionKey, sendId, sentAt, place }));
+    return true;
+  }
+
+  /** Só o que ainda não foi enviado. */
+  discard(id: string): void { if (this.#all.get(id)?.sendId === undefined) this.#remove(id); }
+
+  /** Apaga o que passou do prazo e, se ainda assim ocupar demais, os mais antigos. */
+  tidy(): void {
+    const now = this.#now();
+    let total = 0;
+    for (const doc of [...this.#all.values()].sort((a, b) => b.at - a.at)) {
+      total += doc.size;
+      if (now - doc.at > (doc.sendId === undefined ? KEEP_UNSENT_MS : KEEP_MS) || total > MAX_TOTAL) this.#remove(doc.id);
+    }
+  }
+
+  #save(doc: Stored): void {
+    const file = join(this.#dir, doc.id, "sobre.json");
+    writeFileSync(`${file}.novo`, JSON.stringify(doc), { mode: 0o600 });
+    renameSync(`${file}.novo`, file);
+    this.#all.set(doc.id, doc);
+  }
+
+  #remove(id: string): void {
+    this.#all.delete(id);
+    if (/^[0-9a-f]{12}$/.test(id) && existsSync(join(this.#dir, id))) rmSync(join(this.#dir, id), { recursive: true });
+  }
+}

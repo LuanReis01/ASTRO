@@ -78,6 +78,16 @@ importers:
         specifier: 3.6.7
         version: 3.6.7
 
+  packages/openclaw-documents:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+    devDependencies:
+      clawpdf:
+        specifier: 0.3.2
+        version: 0.3.2
+
   packages/openclaw-google:
     dependencies:
       openclaw:
@@ -124,6 +134,10 @@ importers:
       openclaw:
         specifier: 2026.11.35
         version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+    devDependencies:
+      '@astro/openclaw-documents':
+        specifier: workspace:*
+        version: link:../openclaw-documents
 
   packages/openclaw-plugin:
     dependencies:
