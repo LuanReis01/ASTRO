@@ -122,6 +122,10 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
       const before = claude.requests.length;
       await app.say("fim", "Qual é a capital da Austrália?");
       assert.deepEqual(claude.requests.slice(before).map((r) => r.model), ["claude-haiku-5-5"]);
+      await app.say("outra", "Qual é a capital do Canadá?");
+      assert.equal(claude.requests.at(-1)!.model, "claude-haiku-5-5");
+      // Não volta a tentar o que acabou de recusar.
+      assert.doesNotMatch(free.lastBody(), /capital do Canadá/);
     } finally {
       free.exhaust(false);
     }

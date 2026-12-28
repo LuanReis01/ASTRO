@@ -1,3 +1,4 @@
+import { routeTo } from "./chain.ts";
 import { classify } from "./classify.ts";
 
 export interface Route {
@@ -6,18 +7,13 @@ export interface Route {
   readonly fallbacksOverride: string[];
 }
 
-/** Depois deste tempo sem pedidos difíceis, a conversa volta aos modelos gratuitos. */
-const STAY_MS = 30 * 60_000;
+/** Depois deste tempo parada, a conversa volta aos modelos gratuitos. */
+const STAY_MS = 10 * 60_000;
 const MAX_SESSIONS = 500;
 
 export function createRouter(complex: string, now: () => number = Date.now) {
-  const slash = complex.indexOf("/");
-  const route: Route = {
-    providerOverride: complex.slice(0, slash),
-    modelOverride: complex.slice(slash + 1),
-    // Um trabalho difícil não passa em silêncio para um modelo mais fraco.
-    fallbacksOverride: [],
-  };
+  // Um trabalho difícil não passa em silêncio para um modelo mais fraco.
+  const route = routeTo(complex);
   const working = new Map<string, number>();
 
   return {

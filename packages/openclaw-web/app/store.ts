@@ -561,7 +561,7 @@ export class Store {
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
-  note(over: "engano" | "interrompeu" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  note(over: "engano" | "interrompeu" | "ignorou" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {

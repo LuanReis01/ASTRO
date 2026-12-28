@@ -383,6 +383,7 @@ export class Voice {
       this.#turn.dismiss(audio);
       if (this.#turn.listening) return;
       this.#answering = undefined;
+      if (this.#mouth?.busy) this.#store.note("engano");
       this.#mouth?.resume();
     }
   }
@@ -411,6 +412,7 @@ export class Voice {
     const called = afterName(heard, this.#personal?.names);
     const wanted = named ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
     if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
+    else if (!named && wanted === undefined) this.#store.note("ignorou");
     if (wanted === "") {
       // Só chamou, e ainda não disse para quê.
       this.#voice = level;
