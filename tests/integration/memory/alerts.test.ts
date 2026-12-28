@@ -7,7 +7,7 @@ import { createTestDatabase, type TestDatabase } from "../../../packages/memory/
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { startPushService } from "../push-service.ts";
-import { PC } from "../web/browser.ts";
+import { openTalk, PC } from "../web/browser.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
 const REMINDER = script("Lembra-me do bolo", { tool: "astro_agenda_create", args: { kind: "reminder", content: "Tirar o bolo do forno", in_minutes: 60 } });
@@ -51,7 +51,7 @@ describe("avisos no navegador, com a página aberta ou fechada", { timeout: 180_
     await page.goto(`${origin()}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
   });
   after(async () => {
     await browser?.close();

@@ -14,7 +14,7 @@ describe("triagem do e-mail e próximos compromissos num OpenClaw real", { timeo
   let google: Awaited<ReturnType<typeof startFakeGoogle>>;
   let gw: Gateway;
   let app: Paired;
-  const events: object[] = [];
+  const events: Array<Record<string, unknown>> = [];
 
   before(async () => {
     [db, model, google] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeGoogle({
