@@ -110,8 +110,8 @@ export default definePluginEntry({
     api.on("before_agent_reply", async (event, { runId }) => {
       const text = await shortcut.reply(event.cleanedBody, runId);
       if (text === undefined) return undefined;
-      // O modelo não chega a ver esta ordem, por isso conta-se aqui.
-      await habits.hear(event.cleanedBody).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
+      // O modelo não chega a ver esta ordem, por isso conta-se aqui. Não se espera: a luz já respondeu.
+      void habits.hear(event.cleanedBody).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
       return { handled: true, reply: { text } };
     }, { eligibleTriggers: ["user"] });
     // O OpenClaw esconde do modelo as respostas que não são dele. Sem este aviso, veria uma ordem por cumprir e podia repeti-la.
