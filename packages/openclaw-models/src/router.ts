@@ -21,9 +21,13 @@ export function createRouter(complex: string, now: () => number = Date.now) {
   const working = new Map<string, number>();
 
   return {
-    /** Devolve o desvio para o modelo complexo, ou nada para seguir a configuração. */
-    route(session: string, message: string): Route | undefined {
-      const kind = classify(message);
+    /**
+     * Devolve o desvio para o modelo complexo, ou nada para seguir a configuração. Ler um documento
+     * ou uma foto acabados de enviar é uma análise, diga a mensagem o que disser.
+     */
+    route(session: string, message: string, withDocuments = false): Route | undefined {
+      const asked = classify(message);
+      const kind = withDocuments && asked !== "free" ? "complex" : asked;
       if (kind === "everyday") return undefined;
       if (kind === "free") working.delete(session);
       const since = working.get(session);

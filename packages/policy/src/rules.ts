@@ -44,6 +44,8 @@ export const RULES: Rules = {
   // O plugin do ecrã pede aprovação se a mensagem da pessoa não pedir para olhar.
   astro_screen_look: 1,
 
+  // Lê só o que a pessoa enviou nesta conversa. Conta como conteúdo externo.
+  astro_document_read: 1,
   // O plugin do Google pede aprovação para criar um evento numa conversa que já leu conteúdo externo.
   astro_calendar_list: 1,
   astro_calendar_create: 1,

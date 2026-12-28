@@ -1,6 +1,7 @@
 import { mergeChatStreamMessage, type EventFrame } from "@openclaw/gateway-client/browser";
 import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
+import { defaultRequest, FileProblem, MAX_FILES, NOT_SENT, prepare, type Attached, type Doc } from "./files.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
@@ -22,6 +23,7 @@ export interface Chat {
 export interface Outgoing {
   readonly id: string;
   readonly text: string;
+  readonly docs: readonly Doc[];
   readonly failed: boolean;
 }
 
@@ -51,6 +53,10 @@ export interface State {
   readonly run: Run | undefined;
   readonly problem: string | undefined;
   readonly approvals: readonly Approval[];
+  /** Os documentos desta conversa. */
+  readonly documents: readonly Doc[];
+  /** Os que vão com a próxima mensagem, escrita ou falada. */
+  readonly attached: readonly Attached[];
   /** O que se aprendeu da voz do dono, neste ou noutro aparelho. */
   readonly personal: Personal | undefined;
 }
@@ -138,13 +144,15 @@ const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")
 export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
-    outgoing: [], run: undefined, problem: undefined, approvals: [], personal: undefined,
+    outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], attached: [],
+    personal: undefined,
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
   readonly #connection: Connection;
   #pairing: AbortController | undefined;
   #stream: unknown;
+  readonly #uploads = new Map<string, Promise<void>>();
   /** Já se escolheu a conversa com que a página abre. */
   #opened = false;
   /** Muda a cada leitura do histórico, para deitar fora as respostas atrasadas. */
@@ -260,7 +268,7 @@ export class Store {
     const previous = this.#state.current;
     this.#reading += 1;
     this.#stream = undefined;
-    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], run: undefined, problem: undefined });
+    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], run: undefined, problem: undefined });
     if (previous && previous !== key) this.#connection.request("sessions.messages.unsubscribe", { key: previous }).catch(() => {});
     if (key) void this.#follow(key);
   }
@@ -279,6 +287,7 @@ export class Store {
     const key = this.#state.current;
     if (!key) return;
     const reading = ++this.#reading;
+    void this.#readDocuments(key);
     let page: HistoryPage;
     try {
       page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: key, limit: PAGE });
@@ -305,6 +314,12 @@ export class Store {
       outgoing: outgoing.filter(({ id }) => !saved.has(id)),
       run: live && { id: live.runId, text: liveText(live.text ?? "", run?.id === live.runId ? run.text : "", merged.at(-1)) },
     });
+  }
+
+  async #readDocuments(key: string): Promise<void> {
+    // Sem isto, a conversa lê-se na mesma, sem os nomes dos ficheiros.
+    const found = await this.#connection.request<{ documents: Doc[] }>("astro.documents.list", { sessionKey: key }).catch(() => undefined);
+    if (found && this.#state.current === key && JSON.stringify(found.documents) !== JSON.stringify(this.#state.documents)) this.#set({ documents: found.documents });
   }
 
   async readOlder(): Promise<void> {
@@ -363,7 +378,11 @@ export class Store {
 
   /** Diz se chegou ao Gateway. */
   async send(text: string, id: string = crypto.randomUUID()): Promise<boolean> {
-    return this.#deliver({ id, text, failed: false });
+    // Quem fala não vê que um ficheiro ainda está a subir.
+    await Promise.all(this.#uploads.values());
+    const docs = this.#state.attached.flatMap(({ doc }) => doc ?? []);
+    if (docs.length) this.#set({ attached: this.#state.attached.filter(({ doc }) => !doc) });
+    return this.#deliver({ id, text: text || defaultRequest(docs), docs, failed: false });
   }
 
   async retry(id: string): Promise<void> {
@@ -392,6 +411,10 @@ export class Store {
         }
         key = created.key;
       }
+      // Os documentos vão à parte: o texto deles nunca se mistura com o que a pessoa escreveu.
+      if (message.docs.length) {
+        await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
+      }
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.
@@ -416,6 +439,49 @@ export class Store {
       console.error(error);
       this.#set({ problem: "Não consegui parar a resposta." });
     }
+  }
+
+  // --- Documentos ---
+
+  /** Começa logo a enviar os ficheiros, para estarem prontos quando a pessoa acabar de escrever. */
+  attach(files: readonly File[]): void {
+    const room = MAX_FILES - this.#state.attached.length;
+    this.#set({ problem: files.length > room ? `Só dá para enviar ${MAX_FILES} arquivos por mensagem.` : undefined });
+    for (const file of files.slice(0, Math.max(0, room))) {
+      const key = crypto.randomUUID();
+      this.#set({ attached: [...this.#state.attached, { key, name: file.name }] });
+      this.#uploads.set(key, this.#upload(key, file).finally(() => this.#uploads.delete(key)));
+    }
+  }
+
+  async #upload(key: string, file: File): Promise<void> {
+    const settle = (change: Partial<Attached>) =>
+      this.#set({ attached: this.#state.attached.map((item) => (item.key === key ? { ...item, ...change } : item)) });
+    try {
+      const body = await prepare(file);
+      const { ticket } = await this.#connection.request<{ ticket: string }>("astro.documents.upload", { name: file.name.slice(0, 1000) });
+      const response = await fetch(`arquivo/${ticket}`, { method: "POST", body });
+      const answer = await response.json() as Doc & { readonly reason?: string };
+      if (!response.ok) throw new FileProblem(answer.reason ?? "");
+      if (this.#state.attached.some((item) => item.key === key)) settle({ doc: answer });
+      else this.#forgetFile(answer);
+    } catch (error) {
+      if (!(error instanceof FileProblem)) console.error(error);
+      settle({ problem: error instanceof FileProblem ? error.message : NOT_SENT });
+    }
+  }
+
+  detach(key: string): void {
+    const doc = this.#state.attached.find((item) => item.key === key)?.doc;
+    this.#set({ attached: this.#state.attached.filter((item) => item.key !== key) });
+    if (doc) this.#forgetFile(doc);
+  }
+
+  #forgetFile({ id }: Doc): void { this.#connection.request("astro.documents.discard", { id }).catch((error: unknown) => console.error(error)); }
+
+  /** Um endereço para mostrar esta foto, que só serve uma vez. */
+  async photo(id: string): Promise<string> {
+    return `arquivo/${(await this.#connection.request<{ ticket: string }>("astro.documents.view", { id })).ticket}`;
   }
 
   // --- Avisos ---
