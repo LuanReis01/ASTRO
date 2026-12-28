@@ -12,10 +12,11 @@ O ASTRO deve trabalhar com ficheiros, aplicações e tarefas do PC do dono, e ac
 
 | Nível | Ações |
 | --- | --- |
-| 1 | Estado, listar e procurar ficheiros, ler texto, abrir, fechar uma aplicação, volume e música, bloquear |
+| 1 | Estado, listar e procurar ficheiros, ler texto, abrir, fechar uma aplicação, volume (geral ou de uma aplicação) e música, mudar uma janela, bloquear |
 | 2, com autorização | Criar um ficheiro de texto, mover ou mudar o nome, correr uma tarefa, suspender, reiniciar, desligar |
 | 3, reforçada | Mandar para a Reciclagem |
 
+- **Uma janela muda-se pelo nome da aplicação**, através do próprio Windows, e não com teclas, que iriam parar à janela errada. Depois de cada mudança, o agente confirma no Windows e, se a janela não ficou como pedido, di-lo. "Esta janela" é a que está à frente, sem contar com a página do ASTRO.
 - **O PC decide o que está autorizado.** As pastas, as aplicações, os sites e as tarefas estão num ficheiro do próprio PC, que nenhuma ação consegue alterar. Mesmo com a VM comprometida, o agente recusa o resto.
 - **Nada se perde.** Criar e mover nunca substituem, a extensão não muda, e apagar é sempre mandar para a Reciclagem. Fechar é como carregar no X: a aplicação ainda pergunta se é para guardar.
 - **Abrir só o que não é um programa.** Um ficheiro abre-se pela extensão (documentos, imagens, som, vídeo). Programas só pela lista, sem parâmetros. Consolas e ferramentas de administração não entram nela.
@@ -45,5 +46,7 @@ Por isso, suspender e desligar pedem autorização: depois, só a pessoa o volta
 - O texto de um ficheiro lido vai para o modelo de IA que responde.
 - Só lê ficheiros de texto. Um PDF envia-se pela página.
 - Quem entrar na conta Windows do dono pode mudar a lista.
+- Baixar o som do navegador onde a página do ASTRO está aberta baixa também a voz dele.
+- O volume por aplicação só vê o que toca na saída de som predefinida.
 - Há um só PC. Registar outro substitui-o.
 - Suspender, bloquear, reiniciar e desligar não têm teste automático.

@@ -1,6 +1,6 @@
 # Deixar o ASTRO agir no PC
 
-Depois disto podes dizer "abre o Discord", "procura a fatura da luz", "põe o volume a 30" ou "bloqueia o PC". Criar e mover ficheiros, correr tarefas, suspender e desligar pedem sempre a tua autorização. O ASTRO não clica, não escreve nas aplicações e não corre comandos.
+Depois disto podes dizer "abre o Discord", "procura a fatura da luz", "põe o volume a 30", "minimiza o Spotify", "põe o Chrome no segundo monitor", "baixa só o som do Discord" ou "bloqueia o PC". Criar e mover ficheiros, correr tarefas, suspender e desligar pedem sempre a tua autorização. O ASTRO não clica, não escreve nas aplicações e não corre comandos.
 
 ## Instalar
 
