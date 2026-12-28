@@ -8,6 +8,7 @@ import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
 import { findDevice, findRoutine, press } from "./home.ts";
 import { AccountsClient } from "./service.ts";
+import { Newcomers, newsOf } from "./newcomers.ts";
 import { keyOf, Routines, type Routine } from "./routines.ts";
 import { ordersDone, outcomeOf, Shortcut } from "./shortcut.ts";
 import { runSteps } from "./steps.ts";
@@ -18,6 +19,9 @@ const KEY = Symbol.for("astro.home.token");
 const shared = globalThis as { [KEY]?: string };
 
 const TICK_MS = 5_000;
+const NEWCOMERS_MS = 20_000;
+/** O Smart Life avisa logo de um aparelho novo. Isto é para quando esse aviso se perde. A Alexa já é relida pelo Home Assistant. */
+const RESYNC_MS = 3 * 60 * 60_000;
 
 /** Lê o acesso e tira-o do ambiente, para os programas que o Gateway abre não o herdarem. */
 function takeToken(): string | undefined {
@@ -47,6 +51,8 @@ export default definePluginEntry({
     const accounts = new AccountsClient(process.env["ASTRO_HOME_SOCKET"] ?? "/run/astro-casa-contas.sock");
     const door = new Door(accounts);
     door.register(api);
+    const resync = () => accounts.sync("smartlife");
+    const newcomers = new Newcomers(pool, home, resync, () => allowedByPolicy({ toolName: "astro_home_sync", params: {} }));
 
     const zone = api.config.agents?.defaults?.userTimezone;
     if (!zone) throw new Error("astro-home: falta agents.defaults.userTimezone");
@@ -74,7 +80,8 @@ export default definePluginEntry({
       contextVersion: 2,
       create: ({ senderIsOwner, sessionKey, runId, assertInvocationCurrent }) => senderIsOwner === true
         ? createTools(home, {
-          sync: accounts.sync,
+          sync: () => accounts.sync(),
+          welcome: () => newcomers.welcome(true),
           open: async (account) => {
             if (sessionKey === undefined) throw new Error("Só dá para ligar uma conta a partir da página do ASTRO.");
             await door.open(account, sessionKey);
@@ -109,6 +116,8 @@ export default definePluginEntry({
       return done.length ? { prependContext: `Você já cumpriu e respondeu, antes desta mensagem: ${done.map((one) => JSON.stringify(one)).join(", ")}. Não repita.` } : undefined;
     });
 
+    const warn = (error: unknown) => api.logger.warn(`astro-home: ${error instanceof Error ? error.message : String(error)}`);
+    const tell = (title: string, text: string) => askAlert({ title, text, spoken: text, sessionKey: undefined }).catch(warn);
     const onTime = async () => {
       for (const routine of await routines.due()) {
         const { name, late } = routine;
@@ -120,12 +129,19 @@ export default definePluginEntry({
         const result = failures ?? (await perform(routine)).failures;
         if (result.length === 0) continue;
         const body = failures ? `Rotina ${name}: ${failures[0]}.` : outcomeOf(name, result);
-        await askAlert({ title: "Rotina da casa", text: body, spoken: body, sessionKey: undefined }).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
+        await tell("Rotina da casa", body);
       }
     };
     api.registerService({
       id: "astro-home", apiVersion: 2,
-      start: ({ scheduler }) => { scheduler.schedule({ id: "rotinas", delayMs: 0, everyMs: TICK_MS, run: onTime }); },
+      start: ({ scheduler }) => { scheduler.schedule({ id: "rotinas", delayMs: 0, everyMs: TICK_MS, run: onTime });
+        scheduler.schedule({ id: "aparelhos", delayMs: 0, everyMs: NEWCOMERS_MS, run: async () => {
+          // Com a casa a reiniciar, falha e volta a tentar daqui a pouco.
+          const found = await newcomers.watch().catch(() => undefined);
+          if (found) await tell("Aparelho novo", newsOf(found));
+        } });
+        scheduler.schedule({ id: "smartlife", delayMs: RESYNC_MS, everyMs: RESYNC_MS, run: () => resync().then(() => undefined, warn) });
+      },
       stop: () => pool.end(),
     });
   },

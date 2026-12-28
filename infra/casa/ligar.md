@@ -6,7 +6,9 @@ Depois disto podes dizer "acende a luz", "põe a luz a 30%" ou "diz na Alexa que
 
 ## Aparelhos novos
 
-Não precisas do PowerShell nem deste guia. Junta o aparelho ao Smart Life, como sempre, e diz ao ASTRO: "Sincroniza os aparelhos". Ele diz o que encontrou e já o controla. Se disseres logo "liga a tomada da sala", ele procura-a sozinho.
+Junta o aparelho ao Smart Life, como sempre. O ASTRO encontra-o sozinho em cerca de um minuto e meio, avisa-te e manda a Alexa procurá-lo também. Se não quiseres esperar, diz "Sincroniza os aparelhos".
+
+Para a Alexa o encontrar, a skill **Smart Life** tem de estar ativa na aplicação Alexa, com a mesma conta. Faz-se uma vez: **Mais > Skills e jogos**, procura "Smart Life", ativa e entra com a conta do Smart Life.
 
 Depois da primeira vez, também se liga ou religa uma conta na página do ASTRO: "Liga a Alexa" ou "Liga outra vez o Smart Life". Aparece um quadro na conversa com o que falta fazer. Para o Smart Life, abre a página no computador, porque é o telemóvel que lê o código.
 

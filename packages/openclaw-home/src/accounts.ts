@@ -97,12 +97,12 @@ export class Accounts {
     }
   }
 
-  /** Volta a pedir às contas a lista de aparelhos, e diz os que não havia. */
-  async sync(): Promise<{ accounts: Record<Account, Health>; fresh: string[] }> {
+  /** Volta a pedir às contas, ou só a `only`, a lista de aparelhos, e diz os que não havia. */
+  async sync(only?: Account): Promise<{ accounts: Record<Account, Health>; fresh: string[] }> {
     const before = new Set(names(await this.read()));
     const accounts = Object.fromEntries(await Promise.all(ACCOUNTS.map(async (account) => {
       // Uma conta que não carregou continua a contar como avariada, sem impedir as outras.
-      for (const { entry_id } of await this.#entries(account)) await this.#reload(entry_id).catch(() => undefined);
+      for (const { entry_id } of only && only !== account ? [] : await this.#entries(account)) await this.#reload(entry_id).catch(() => undefined);
       return [account, await this.health(account)] as const;
     }))) as Record<Account, Health>;
     return { accounts, fresh: names(await this.read()).filter((name) => !before.has(name)) };

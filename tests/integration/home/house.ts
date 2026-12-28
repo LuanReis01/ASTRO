@@ -58,6 +58,8 @@ export async function startHouse() {
     url, env, cli, stop, accounts,
     /** Junta aparelhos à conta do Smart Life. "cz" é uma tomada. */
     add: (...found: Array<readonly [name: string, category: string]>) => writeFileSync(join(config, "aparelhos-novos.json"), JSON.stringify(found)),
+    /** O mesmo, mas o Smart Life avisa logo o Home Assistant, como faz a sério. Repetir a identificação muda o nome. */
+    pair: (...found: Array<readonly [id: string, name: string, category: string]>) => writeFileSync(join(config, "aparelhos-emparelhados.json"), JSON.stringify(found)),
     /** O que chegou ao Smart Life e à Amazon falsos. */
     asked: () => (existsSync(requests) ? readFileSync(requests, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>) : []),
     forget: () => writeFileSync(requests, ""),
