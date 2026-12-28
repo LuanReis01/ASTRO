@@ -7,6 +7,7 @@ const TODAY = [
   "memória em PostgreSQL com pgvector: fatos, preferências, revisão da conversa e procedimentos ensinados",
   "agenda: lembretes, tarefas agendadas e resumo da manhã",
   "pesquisa na internet, só por trechos",
+  "ler PDFs e fotos enviados na página",
   "ver a tela do PC a pedido, sem clicar nem escrever",
   "Google Calendar e Gmail, com autorização antes de enviar",
   "escolha automática entre modelos gratuitos (Qwen na Cloudflare, ChatGPT) e o Claude Pro",

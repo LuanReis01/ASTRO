@@ -97,7 +97,7 @@ describe("avisos no navegador, com a página aberta ou fechada", { timeout: 180_
 
   test("um lembrete sai para o dispositivo à hora marcada, e aparece no ecrã", async () => {
     await page.getByLabel("Mensagem", { exact: true }).fill(REMINDER);
-    await page.getByRole("button", { name: "Enviar" }).click();
+    await page.getByRole("button", { name: "Enviar", exact: true }).click();
     await page.locator(".reply:not(.live)").first().waitFor();
     await db.pool.query("update memory.agenda set next_at = now()");
     const { payload } = await next(2);

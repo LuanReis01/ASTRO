@@ -1,7 +1,9 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Approvals } from "./Approvals.tsx";
+import { Sent } from "./Documents.tsx";
+import type { Doc } from "./files.ts";
 import { Mark } from "./Logo.tsx";
 import type { State, Store } from "./store.ts";
 import type { Entry } from "./transcript.ts";
@@ -21,9 +23,15 @@ const Rich = memo(({ text }: { text: string }) => (
 ));
 
 export function Conversation({ store, state }: { store: Store; state: State }) {
-  const { entries, outgoing, run, approvals, loading, older, problem, current, link } = state;
+  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents } = state;
+  const sent = useMemo(() => {
+    const bySend = new Map<string, Doc[]>();
+    for (const doc of documents) if (doc.sendId) bySend.set(doc.sendId, [...bySend.get(doc.sendId) ?? [], doc]);
+    return bySend;
+  }, [documents]);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
+  const lastTop = useRef(0);
   const heightBefore = useRef<number>(undefined);
   const [readingOlder, setReadingOlder] = useState(false);
 
@@ -37,12 +45,13 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
     } else if (following.current) box.scrollTop = box.scrollHeight;
   }, [entries, outgoing, run, approvals, problem]);
 
-  // O teclado do telemóvel encolhe a caixa: continua no fim.
+  // O teclado do telemóvel encolhe a caixa e uma foto cresce ao carregar: continua no fim.
   useEffect(() => {
     const box = scroller.current;
     if (!box) return;
     const observer = new ResizeObserver(() => { if (following.current) box.scrollTop = box.scrollHeight; });
     observer.observe(box);
+    observer.observe(box.firstElementChild!);
     return () => observer.disconnect();
   }, []);
 
@@ -58,7 +67,12 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
     <div
       ref={scroller}
       className="scroller"
-      onScroll={({ currentTarget: box }) => { following.current = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END; }}
+      onScroll={({ currentTarget: box }) => {
+        // Só deixa de seguir quando a pessoa sobe. Longe do fim sem subir foi a conversa que cresceu.
+        if (box.scrollHeight - box.scrollTop - box.clientHeight < NEAR_END) following.current = true;
+        else if (box.scrollTop < lastTop.current) following.current = false;
+        lastTop.current = box.scrollTop;
+      }}
     >
       <div className="thread">
         {older !== undefined && (
@@ -75,9 +89,10 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
           </div>
         )}
         <div role="log" aria-label="Mensagens">
-          {entries.map((entry) => <Message key={entry.id} entry={entry} />)}
-          {outgoing.map(({ id, text, failed }) => (
+          {entries.map((entry) => <Message key={entry.id} entry={entry} store={store} docs={entry.sendId === undefined ? undefined : sent.get(entry.sendId)} />)}
+          {outgoing.map(({ id, text, docs, failed }) => (
             <Said key={id}>
+              <Sent store={store} docs={docs} />
               {text}
               {failed && (
                 <span className="undelivered" role="alert">
@@ -100,7 +115,7 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
 
 const Said = ({ children }: { children: ReactNode }) => <article className="said" aria-label="Você">{children}</article>;
 
-const Message = memo(({ entry }: { entry: Entry }) => {
+const Message = memo(({ entry, store, docs = [] }: { entry: Entry; store: Store; docs?: readonly Doc[] | undefined }) => {
   if (entry.role === "divider") return <p className="divider">{entry.text}</p>;
   const notes = [
     entry.attachments > 0 && "Esta mensagem tem um anexo que esta página ainda não mostra.",
@@ -110,6 +125,6 @@ const Message = memo(({ entry }: { entry: Entry }) => {
   ].filter((note) => note !== false && note !== undefined);
   const footer = notes.map((note) => <span key={note} className="note">{note}</span>);
   return entry.role === "user"
-    ? <Said>{entry.text}{footer}</Said>
+    ? <Said><Sent store={store} docs={docs} />{entry.text}{footer}</Said>
     : <article className="reply" aria-label="ASTRO"><Rich text={entry.text} />{footer}</article>;
 });

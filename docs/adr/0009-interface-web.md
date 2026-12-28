@@ -22,5 +22,5 @@ O ASTRO precisa de uma página própria, igual no PC e no iPhone, com histórico
 - **A ligação por código usa um endereço do OpenClaw não documentado**, o mesmo da página de controlo. A versão está fixa e os testes confirmam-no; uma atualização pode obrigar a mudá-lo.
 - **O título de cada conversa é o início da primeira mensagem** quando as contas de IA estão ligadas ([decisão 10](0010-modelos-de-ia.md)). Com uma chave de API, é escrito pelo modelo.
 - **A conversa falada** está na [decisão 11](0011-palavra-astro.md).
-- **Ainda não tem** anexos, nem apagar ou mudar o nome de conversas.
+- **Ainda não tem** forma de apagar ou mudar o nome de conversas. Os PDFs e as fotos vieram depois ([decisões](0023-documentos-e-fotos.md)).
 - **Os testes usam o motor do Safari, não um iPhone.** Falta validar na VM, com o iPhone e o PC reais.

@@ -33,7 +33,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/index.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/index.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -71,7 +71,7 @@ criar_utilizador_e_pastas() {
   getent passwd astro >/dev/null || useradd --system --user-group --no-create-home --home-dir "$DADOS/casa" --shell /usr/sbin/nologin astro
   install -d -m 755 /opt/astro
   install -d -m 750 -o root -g astro "$CFG" "$CFG/openclaw" "$DADOS" "$DADOS/tmp"
-  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache"
+  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos"
   # A pasta é do root e tem "sticky bit": o serviço escreve o registo, mas não apaga o travão.
   install -d -m 1770 -o root -g astro "$DADOS/policy"
   install -d -m 750 -o root -g adm /var/backups/astro

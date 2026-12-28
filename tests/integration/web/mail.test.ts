@@ -38,7 +38,7 @@ describe("autorizar um e-mail na página", { timeout: 120_000 }, () => {
 
   test("mostra o e-mail inteiro, mesmo comprido, e envia o que mostrou", async () => {
     await page.getByLabel("Mensagem", { exact: true }).fill(script("Responda à Ana", { tool: "astro_mail_send", args: { to: ["ana@example.com"], subject: "Jantar", body: BODY } }));
-    await page.getByRole("button", { name: "Enviar" }).click();
+    await page.getByRole("button", { name: "Enviar", exact: true }).click();
     const card = page.getByRole("alertdialog");
     await card.getByText("Última linha: levo a sobremesa.").waitFor();
     const shown = await card.innerText();
@@ -50,7 +50,7 @@ describe("autorizar um e-mail na página", { timeout: 120_000 }, () => {
     }
     assert.equal(google.sent().length, 0);
     await card.getByRole("button", { name: "Autorizar uma vez" }).click();
-    await page.getByRole("button", { name: "Enviar" }).waitFor();
+    await page.getByRole("button", { name: "Enviar", exact: true }).waitFor();
     assert.equal(google.sent().length, 1);
     assert.equal(Buffer.from(google.sent()[0]!.text.split("\r\n\r\n")[1]!, "base64").toString(), BODY.replaceAll("\n", "\r\n"));
   });
