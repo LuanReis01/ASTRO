@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { consumeApproval, recordApproval } from "@astro/policy";
+import { consumeApproval, lastDone, recordApproval, undoAll } from "@astro/policy";
 import type { Send } from "../src/connection.ts";
 import { Linker } from "../src/link.ts";
 import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
 import { againIn, orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
 import { readSteps, runSteps } from "../src/steps.ts";
-import { applianceOf, findDevice, pick, readHome, say, setDevice, type Change } from "../src/home.ts";
+import { applianceOf, findDevice, pick, readHome, restore, say, setDevice, type Change } from "../src/home.ts";
 import { createTools } from "../src/tools.ts";
 
 const lamp = (state = "off", attributes: object = {}) => ({
@@ -304,4 +304,37 @@ test("correr uma rotina pergunta se a conversa leu conteúdo de fora", async () 
   await assert.rejects(tool.execute("q3", { action: "save", name: "x", steps: [] }), /autorização/);
   await assert.rejects(tool.execute("q1", { action: "run", name: "x" }), /autorização/);
   assert.deepEqual((await tool.execute("q2", { action: "run", name: "x" })).details, { ran: "x" });
+});
+
+test("desfazer põe a lâmpada como estava, também a que se mudou sem o modelo", async () => {
+  const { calls, send } = house([lamp("on", { brightness: 128, color_mode: "hs", rgb_color: [255, 0, 10] })]);
+  const set = createTools((run) => run(send), sources, book, { runId: "luz", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
+  await set.execute("c", { on: false });
+  const shortcut = new Shortcut((run) => run(send), () => true, async () => undefined);
+  shortcut.expect("atalho");
+  assert.equal(await shortcut.reply("acende a luz", "atalho"), "Acesa.");
+  assert.deepEqual(lastDone().map(({ what, free }) => [what, free]), [["mudar Luz do quarto", true]]);
+  await undoAll(lastDone());
+  assert.equal(calls.at(-1)!["service"], "turn_off");
+  assert.equal(lastDone()[0]?.runId, "luz");
+  await undoAll(lastDone());
+  assert.deepEqual([calls.at(-1)!["service"], calls.at(-1)!["service_data"]], ["turn_on", { brightness_pct: 50, rgb_color: [255, 0, 10] }]);
+});
+
+test("um ar-condicionado volta ao modo e à temperatura, e uma cortina à abertura", async () => {
+  const states = [
+    { entity_id: "climate.sala", state: "cool", attributes: { friendly_name: "Ar", hvac_modes: ["off", "cool", "heat"], temperature: 21, supported_features: 1 } },
+    { entity_id: "cover.sala", state: "open", attributes: { friendly_name: "Cortina", current_position: 40, supported_features: 4 } },
+  ] as never;
+  const { calls, send } = house(states);
+  for (const name of ["Ar", "Cortina"]) await restore(send, await findDevice(send, name));
+  assert.deepEqual(calls.map(({ service, service_data }) => [service, service_data]),
+    [["set_hvac_mode", { hvac_mode: "cool" }], ["set_temperature", { temperature: 21 }], ["set_cover_position", { position: 40 }]]);
+});
+
+test("uma rotina diz como estava cada aparelho antes de lhe mexer", async () => {
+  const { send } = house([lamp("on")]);
+  const before: string[] = [];
+  await runSteps(send, [{ do: "device", device: "Luz do quarto", on: false }], (one) => before.push(`${one.name} ${one.on}`));
+  assert.deepEqual(before, ["Luz do quarto true"]);
 });

@@ -103,8 +103,14 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     // A Calculadora é da Store: minimizada, reconhece-se de outra maneira.
     for (const place of ["minimize", "restore", "left", "right", "maximize", "minimize", "front"]) {
       const target = "Calculadora";
-      assert.deepEqual(await act("window", { target, place }), { window: target, place, confirmed: true });
+      const { undo: _, ...done } = await act("window", { target, place });
+      assert.deepEqual(done, { window: target, place, confirmed: true });
     }
+    // Desfazer, da última para a primeira, passa por minimizada, cheia e encostada.
+    const steps = [];
+    for (const place of ["left", "maximize", "minimize"]) steps.push((await act("window", { target: "Calculadora", place }))["undo"]);
+    for (const undo of steps.reverse()) assert.deepEqual(await act("window", { place: "undo", undo }), { restored: true });
+    await assert.rejects(act("window", { place: "undo", undo: steps[0] }), /Já não sei/);
     await assert.rejects(act("window", { target: "Calculadora", place: "monitor", monitor: 16 }), /só tem/);
     await assert.rejects(act("app_volume", { target: "Calculadora", volume: 40 }), /não está usando o som/);
     assert.equal((await act("close", { target: "Calculadora" }))["closed"], true);
@@ -114,11 +120,25 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     if (volume === null) return t.skip("sem saída de som");
     const other = volume > 50 ? volume - 7 : volume + 7;
     try {
-      assert.equal((await act("sound", { volume: other }))["volume"], other);
+      assert.deepEqual(await act("sound", { volume: other }), { volume: other, before: volume });
     } finally {
       await act("sound", { volume });
     }
     assert.equal((await act("status"))["volume"], volume);
+  });
+  test("diz o que gasta o processador, a memória e o disco", async () => {
+    const health = await act("health");
+    assert.equal(health["note"], undefined);
+    for (const name of ["cpu_percent", "memory_percent", "disk_busy_percent"]) assert.ok(health[name] >= 0 && health[name] <= 100, `${name}: ${health[name]}`);
+    assert.ok(health["disks"].some(({ drive, free_gb, total_gb }: any) => /^[A-Z]:$/.test(drive) && free_gb >= 0 && total_gb > 32));
+    assert.ok(health["top_memory"].length && health["top_memory"][0].gb >= health["top_memory"].at(-1).gb);
+    assert.ok(Array.isArray(health["top_cpu"]));
+    const started = Date.now();
+    const vitals = await act("vitals");
+    assert.deepEqual([typeof vitals["memory_percent"], vitals["cpu_percent"]], ["number", undefined]);
+    assert.ok(Date.now() - started < 10_000, "não pode prender o agente");
+    // Para se comparar à mão com o Gestor de Tarefas.
+    console.log(JSON.stringify(health));
   });
   test("arruma as Transferências sem substituir nada nem mexer no que é recente", () => {
     const folder = join(home, "transf");

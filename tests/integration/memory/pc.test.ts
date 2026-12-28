@@ -50,6 +50,10 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     await (await connect(answer)).say(`pc-${++turn}`, script("Faz isto no PC", act(args)));
     return model.lastRequest().split("PASSOS:").at(-1)!;
   }
+  async function undo(answer: "allow-once" | "deny", what: string): Promise<string> {
+    await (await connect(answer)).say(`pc-${++turn}`, script("Desfaz isso", { tool: "astro_undo", args: { what } }));
+    return model.lastRequest().split("PASSOS:").at(-1)!;
+  }
   const until = async (ready: () => boolean) => {
     for (let i = 0; i < 100 && !ready(); i++) await new Promise((ok) => setTimeout(ok, 200));
     assert.ok(ready());
@@ -159,6 +163,10 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await ask(yes, { action: "move", path: "Documentos/Notas/ideia.txt", to: "Documentos/antigo.txt" }), /não o substituo/);
     await ask(yes, { action: "move", path: "Documentos/Notas/ideia.txt", to: "Documentos/Arquivo/ideia.txt" });
     assert.ok(existsSync(join(docs, "Arquivo/ideia.txt")));
+    assert.match(await undo(yes, "agenda"), /última coisa que mudei foi outra: mover Documentos\/Notas/);
+    assert.match(await undo(yes, "pc"), /undone/);
+    assert.ok(existsSync(join(docs, "Notas/ideia.txt")) && !existsSync(join(docs, "Arquivo/ideia.txt")));
+    assert.match(await undo(yes, "pc"), /não se desfaz.*Reciclagem/, "criar um ficheiro não se desfaz às escondidas: apagar pede o PIN");
   });
 
   test("só corre tarefas que já estão no PC, com autorização", async () => {

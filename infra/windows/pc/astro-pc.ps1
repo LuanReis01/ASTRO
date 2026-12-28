@@ -138,6 +138,9 @@ namespace Astro {
     [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int n);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref Lugar l);
+    [DllImport("user32.dll")] static extern bool SetWindowPlacement(IntPtr h, ref Lugar l);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Caixa r);
@@ -151,6 +154,9 @@ namespace Astro {
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid id, out IPropriedades p);
     [DllImport("ole32.dll")] static extern int PropVariantClear(ref Valor v);
     [StructLayout(LayoutKind.Sequential)] public struct Caixa { public int E, C, D, B; }
+    [StructLayout(LayoutKind.Sequential)] public struct Lugar { public int n; public int f; public int mostra; public int mx, my, Mx, My; public Caixa normal; }
+    /// Como uma janela estava antes de se mexer nela.
+    public class Antes { internal IntPtr H; internal Lugar Lugar; public bool Minimizada; internal bool Cheia; internal Caixa Onde; }
     [StructLayout(LayoutKind.Sequential)] struct InfoMonitor { public int n; public Caixa tudo; public Caixa util; public uint f; }
     [StructLayout(LayoutKind.Sequential)] struct Chave { public Guid id; public uint n; }
     [StructLayout(LayoutKind.Sequential)] struct Valor { public ushort tipo; public ushort a, b, c; public IntPtr p; public IntPtr q; }
@@ -211,6 +217,30 @@ namespace Astro {
       if (!Ate(() => !IsIconic(h))) return false;
       if (IsZoomed(h)) ShowWindowAsync(h, 9);
       return Ate(() => !IsZoomed(h));
+    }
+    public static Antes Guardar(IntPtr h) {
+      IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4));
+      try {
+        var a = new Antes { H = h, Minimizada = IsIconic(h), Cheia = IsZoomed(h), Onde = Visivel(h) };
+        a.Lugar.n = Marshal.SizeOf(typeof(Lugar));
+        GetWindowPlacement(h, ref a.Lugar);
+        return a;
+      } finally { SetThreadDpiAwarenessContext(antes); }
+    }
+    /// Põe a janela como estava e confirma. Falso se já foi fechada ou se não deixa.
+    public static bool Repor(Antes a) {
+      if (!IsWindow(a.H)) return false;
+      IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4));
+      try {
+        // Uma janela encostada a um lado só diz ao Windows o tamanho que tinha antes disso: essa vai pelo sítio onde se via.
+        if (!a.Minimizada && !a.Cheia) return Normal(a.H) && Por(a.H, a.Onde);
+        // Cheia noutro monitor, só volta ao seu se antes deixar de estar cheia.
+        if (a.Cheia && !Normal(a.H)) return false;
+        var l = a.Lugar;
+        l.f |= 4; l.mostra = a.Minimizada ? 6 : 3;
+        SetWindowPlacement(a.H, ref l);
+        return Ate(() => a.Minimizada ? IsIconic(a.H) : IsZoomed(a.H));
+      } finally { SetThreadDpiAwarenessContext(antes); }
     }
     public static bool Minimizada(IntPtr h) { return IsIconic(h); }
     public static IntPtr DaFrente() { return GetForegroundWindow(); }
@@ -386,6 +416,67 @@ function Invoke-Estado {
   $estado
 }
 
+function Get-Discos {
+  @([IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'Fixed' -and $_.IsReady -and $_.TotalSize -gt 32GB } | ForEach-Object {
+    [ordered]@{ drive = $_.Name.TrimEnd('\'); free_gb = [math]::Round($_.AvailableFreeSpace / 1GB, 1); total_gb = [math]::Round($_.TotalSize / 1GB) }
+  })
+}
+
+function Get-Memoria {
+  $so = Get-CimInstance Win32_OperatingSystem -Property TotalVisibleMemorySize, FreePhysicalMemory, LastBootUpTime
+  [ordered]@{
+    memory_percent = [int][math]::Round(100 * (1 - $so.FreePhysicalMemory / $so.TotalVisibleMemorySize))
+    memory_gb = [math]::Round($so.TotalVisibleMemorySize / 1MB)
+    top_memory = [object[]]@(Get-Process | Group-Object ProcessName | ForEach-Object {
+      [pscustomobject]@{ name = $_.Name; gb = [math]::Round(($_.Group | Measure-Object PrivateMemorySize64 -Sum).Sum / 1GB, 1) }
+    } | Where-Object { $_.gb -ge 0.3 } | Sort-Object gb -Descending | Select-Object -First 5)
+    on_since = $so.LastBootUpTime.ToString('s')
+  }
+}
+
+# O que se vê de poucos em poucos minutos, para avisar a tempo. Não mede o processador, que demora.
+function Invoke-Vigia {
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  $sinais = Get-Memoria
+  $sinais.disks = [object[]]@(Get-Discos)
+  $sinais
+}
+
+function Get-Medida {
+  # Pelos contadores do Windows: vê todos os programas sem ser administrador, e os nomes não mudam com a língua.
+  @{
+    programas = @(Get-CimInstance Win32_PerfRawData_PerfProc_Process -Property Name, IDProcess, PercentProcessorTime, Timestamp_Sys100NS)
+    disco = Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -Filter "Name = '_Total'" -Property PercentIdleTime, Timestamp_Sys100NS
+  }
+}
+
+function Invoke-Saude {
+  $saude = Invoke-Vigia
+  try {
+    $antes = Get-Medida; Start-Sleep -Seconds 3; $depois = Get-Medida
+    $vistos = @{}
+    foreach ($um in $antes.programas) { $vistos["$($um.Name)|$($um.IDProcess)"] = $um }
+    $gasto = @{}; $parado = 0.0
+    foreach ($um in $depois.programas) {
+      $dantes = $vistos["$($um.Name)|$($um.IDProcess)"]
+      if (-not $dantes -or $um.Name -eq '_Total') { continue }
+      $tempo = [double]$um.Timestamp_Sys100NS - [double]$dantes.Timestamp_Sys100NS
+      if ($tempo -le 0) { continue }
+      $parte = 100 * ([double]$um.PercentProcessorTime - [double]$dantes.PercentProcessorTime) / $tempo / [Environment]::ProcessorCount
+      if ($um.IDProcess -eq 0) { $parado = $parte; continue }
+      $nome = $um.Name -replace '#\d+$', ''
+      $gasto[$nome] = [double]$gasto[$nome] + $parte
+    }
+    $saude.cpu_percent = [int][math]::Max(0, [math]::Min(100, [math]::Round(100 - $parado)))
+    $saude.top_cpu = [object[]]@($gasto.GetEnumerator() | Where-Object { $_.Value -ge 1 } | Sort-Object Value -Descending | Select-Object -First 5 |
+      ForEach-Object { [ordered]@{ name = $_.Key; percent = [int][math]::Round($_.Value) } })
+    $tempo = [double]$depois.disco.Timestamp_Sys100NS - [double]$antes.disco.Timestamp_Sys100NS
+    $livre = 100 * ([double]$depois.disco.PercentIdleTime - [double]$antes.disco.PercentIdleTime) / $tempo
+    $saude.disk_busy_percent = [int][math]::Max(0, [math]::Min(100, [math]::Round(100 - $livre)))
+  } catch { $saude.note = 'O Windows não deu os contadores do processador e do disco.' }
+  $saude
+}
+
 function Invoke-Listar($P) {
   $pedido = Get-Campo $P 'path'; $procura = Get-Campo $P 'search'
   $inicios = @(if ($pedido) { Resolve-Caminho $pedido -TemDeExistir } elseif ($procura) { (Read-Autorizado).pastas | ForEach-Object { Resolve-Caminho $_.nome } })
@@ -473,7 +564,20 @@ function Get-AppReconhecida([string]$Nome) {
   $app
 }
 
+# Como estavam as últimas janelas em que se mexeu, para "desfaz isso". Perde-se ao fechar o agente.
+$script:Antes = New-Object Collections.Specialized.OrderedDictionary
+$script:Vez = 0
+
+function Undo-Janela([string]$Qual) {
+  if (-not $script:Antes.Contains($Qual)) { throw 'Já não sei como essa janela estava.' }
+  $janelas = @($script:Antes[$Qual]); $script:Antes.Remove($Qual)
+  $falharam = @($janelas | Where-Object { -not [Astro.Janelas]::Repor($_) }).Count
+  if ($falharam) { throw 'A janela não voltou ao lugar: pode já ter sido fechada.' }
+  [ordered]@{ restored = $true }
+}
+
 function Invoke-Janela($P) {
+  if ($P.place -ceq 'undo') { return Undo-Janela $P.undo }
   $como = $P.place; $monitor = Get-Campo $P 'monitor'; $alvo = Get-Campo $P 'target'
   if ('minimize', 'maximize', 'restore', 'left', 'right', 'front', 'monitor' -cnotcontains $como) { throw 'Não conheço essa mudança de janela.' }
   if ($null -ne $monitor -and ($monitor -isnot [int] -and $monitor -isnot [long] -or $monitor -lt 1 -or $monitor -gt 16)) { throw 'Os monitores contam-se a partir de 1.' }
@@ -500,9 +604,15 @@ function Invoke-Janela($P) {
     if (-not $janelas.Count) { throw 'Não há nenhuma janela aberta.' }
     $nome = $janelas[0].Processo
   }
+  $vez = [string](++$script:Vez)
+  $script:Antes[$vez] = @($janelas | ForEach-Object { [Astro.Janelas]::Guardar($_.Hwnd) })
+  if ($script:Antes.Count -gt 40) { $script:Antes.RemoveAt(0) }
   $falharam = @($janelas | Where-Object { -not [Astro.Janelas]::Mexer($_.Hwnd, $como, [int]$monitor) }).Count
   if ($falharam) { throw "Mandei, mas a janela de $nome não ficou como pedido. Pode não deixar mudar o tamanho, ou estar aberta como administrador." }
-  [ordered]@{ window = $nome; place = $como; confirmed = $true }
+  $feito = [ordered]@{ window = $nome; place = $como; confirmed = $true }
+  # Uma janela que só passou à frente não estava em lado nenhum a que se possa voltar.
+  if ($como -cne 'front' -or $script:Antes[$vez][0].Minimizada) { $feito.undo = $vez }
+  $feito
 }
 
 function Invoke-SomDe($P) {
@@ -511,9 +621,10 @@ function Invoke-SomDe($P) {
   if ($volume -isnot [int] -and $volume -isnot [long] -or $volume -lt 0 -or $volume -gt 100) { throw 'O volume vai de 0 a 100.' }
   if (-not $NoWindows) { throw 'Só no Windows.' }
   Initialize-Janelas
+  $antes = [Astro.Som]::DaApp((Get-Campo $app 'processo'), $app.id, -1)
   $ficou = [Astro.Som]::DaApp((Get-Campo $app 'processo'), $app.id, [int]$volume)
   if ($ficou -lt 0) { throw "$($app.nome) não está usando o som agora, por isso não há volume para mudar." }
-  [ordered]@{ app = $app.nome; volume = $ficou }
+  [ordered]@{ app = $app.nome; volume = $ficou; before = $antes }
 }
 
 function Invoke-Fechar($P) {
@@ -531,6 +642,7 @@ function Invoke-Fechar($P) {
 function Invoke-Som($P) {
   Initialize-Janelas
   $volume = Get-Campo $P 'volume'; $media = Get-Campo $P 'media'
+  $antes = [Astro.Som]::Ler()
   if ($null -ne $volume) {
     if ($volume -isnot [int] -and $volume -isnot [long] -or $volume -lt 0 -or $volume -gt 100) { throw 'O volume vai de 0 a 100.' }
     [Astro.Som]::Mudar([int]$volume)
@@ -540,7 +652,7 @@ function Invoke-Som($P) {
     if (-not $tecla) { throw 'Não conheço esse comando de música.' }
     [Astro.Janelas]::Tecla($tecla)
   }
-  [ordered]@{ volume = [Astro.Som]::Ler() }
+  [ordered]@{ volume = [Astro.Som]::Ler(); before = $antes }
 }
 
 function New-PastaDe([string]$Caminho) {
@@ -621,6 +733,8 @@ function Invoke-Tarefa($P, [scriptblock]$Continua) {
 function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
   switch -CaseSensitive ($Acao) {
     'status' { Invoke-Estado; break }
+    'health' { Invoke-Saude; break }
+    'vitals' { Invoke-Vigia; break }
     'list' { Invoke-Listar $P; break }
     'read' { Invoke-Ler $P; break }
     'open' { Invoke-Abrir $P; break }
@@ -702,7 +816,8 @@ function Start-Agente {
       try {
         $feito = @(Invoke-Acao $ordem.action $ordem.params $continua)[-1]
         $resposta = @{ id = $ordem.id; ok = $true; result = $feito }
-        Write-Registo "Feito: $($ordem.action) $alvo"
+        # De poucos em poucos minutos, encheria o registo.
+        if ($ordem.action -cne 'vitals') { Write-Registo "Feito: $($ordem.action) $alvo" }
       } catch {
         $script:Depois = $null
         $resposta = @{ id = $ordem.id; ok = $false; error = $_.Exception.GetBaseException().Message }

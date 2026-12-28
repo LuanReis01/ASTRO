@@ -15,6 +15,7 @@
   },
   "devDependencies": {
     "@astro/memory": "workspace:*",
+    "@astro/openclaw-agenda": "workspace:*",
     "@astro/openclaw-web": "workspace:*",
     "@astro/policy": "workspace:*",
     "@types/pg": "8.23.1"

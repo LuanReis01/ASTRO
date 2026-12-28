@@ -1,5 +1,5 @@
 import type { DocumentInfo } from "@astro/openclaw-documents/bridge";
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo } from "@astro/policy";
 import { DOCUMENT, LONG, PLAN, RESEARCH, TASKS } from "./guard.ts";
 import type { Research, Researches } from "./researches.ts";
 import type { Runs } from "./runs.ts";
@@ -36,6 +36,8 @@ const tool = (
     return { content: [{ type: "text" as const, text: JSON.stringify(details) }], details };
   },
 });
+
+const titles = (tasks: readonly Task[]) => tasks.map(({ title }) => `"${title}"`).join(", ");
 
 const authorize = (session: ToolSession, toolCallId: string) => {
   if (!consumeApproval(session.runId, toolCallId)) throw new Error("Falta a autorização do usuário para mexer na lista de tarefas.");
@@ -97,9 +99,19 @@ export function createTasksTool(tasks: Tasks, zone: string, session: ToolSession
       });
       if (params["action"] === "add") {
         const { added, existing } = await tasks.add(items as unknown as NewTask[]);
+        if (added.length) {
+          keepUndo({
+            kind: "tasks", runId: session.runId, what: `acrescentar à lista ${titles(added)}`,
+            undo: async () => { await tasks.update(added.map(({ id }) => ({ id, status: "dropped" }))); },
+          });
+        }
         return { added: added.map(present), ...(existing.length > 0 && { already_open: existing.map(present) }) };
       }
-      return { updated: (await tasks.update(items as unknown as Change[])).map(present) };
+      const before: Task[] = [];
+      const updated = await tasks.update(items as unknown as Change[], (task) => before.push(task));
+      // Da última para a primeira, para uma tarefa mudada duas vezes voltar ao princípio.
+      keepUndo({ kind: "tasks", runId: session.runId, what: `mudar na lista ${titles(before)}`, undo: async () => { await tasks.update(before.toReversed()); } });
+      return { updated: updated.map(present) };
     });
 }
 

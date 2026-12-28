@@ -1,4 +1,4 @@
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo } from "@astro/policy";
 import type { HomeStore } from "./home.ts";
 import { choose, newsUrl, readFeed } from "./feed.ts";
 import { readNews, type News } from "./news.ts";
@@ -95,7 +95,13 @@ export function createWatchTool(get: Get, watches: Watches, { sessionKey, runId,
       }
       if (!consumeApproval(runId, toolCallId)) throw new Error("Falta a autorização do usuário para mexer nas vigias.");
       if (params["action"] === "remove") {
-        if (!await watches.remove(String(params["id"]))) throw new Error("Essa vigia não existe ou já terminou. Consulte a lista.");
+        const id = String(params["id"]);
+        const label = (await watches.active()).find((one) => one.id === id)?.label;
+        if (label === undefined || !await watches.remove(id)) throw new Error("Essa vigia não existe ou já terminou. Consulte a lista.");
+        keepUndo({
+          kind: "watch", runId, what: `parar de vigiar "${label}"`,
+          undo: async () => { if (!await watches.restore(id)) throw new Error("não deu para voltar a vigiar."); },
+        });
         return answer({ removed: true });
       }
       if (params["action"] !== "add") throw new Error("action desconhecida.");
@@ -110,7 +116,12 @@ export function createWatchTool(get: Get, watches: Watches, { sessionKey, runId,
       }
       const now = { ...(page.price && { price: money(page.price.amount, page.price.currency) }), ...(page.inStock !== undefined && { in_stock: page.inStock }) };
       if (met) return answer({ watching: false, reason: "Já aconteceu: não é preciso vigiar.", now });
-      return answer({ watching: true, id: (await watches.add(watch, page.price?.amount)).id, now });
+      const { id } = await watches.add(watch, page.price?.amount);
+      keepUndo({
+        kind: "watch", runId, what: `vigiar "${watch.label}"`,
+        undo: async () => { if (!await watches.remove(id)) throw new Error("a vigia já tinha terminado."); },
+      });
+      return answer({ watching: true, id, now });
     },
   };
 }
@@ -144,14 +155,21 @@ export function createNewsTool(get: Get, news: News, expose: () => Promise<void>
       if (!consumeApproval(runId, toolCallId)) throw new Error("Falta a autorização do usuário para mexer nos temas.");
       if (!topic || topic.length < 2 || topic.length > 80) throw new Error("Falta topic, com 2 a 80 caracteres.");
       if (action === "unfollow") {
-        if (!await news.unfollow(topic)) throw new Error("Ela não segue esse tema. Consulte a lista.");
+        const old = (await news.topics()).find((one) => one.topic.toLowerCase() === topic.toLowerCase());
+        if (!old || !await news.unfollow(topic)) throw new Error("Ela não segue esse tema. Consulte a lista.");
+        keepUndo({ kind: "watch", runId, what: `deixar de seguir notícias de "${old.topic}"`, undo: () => news.follow(old, sessionKey) });
         return answer({ unfollowed: topic });
       }
       if (action !== "follow") throw new Error("action desconhecida.");
       if (url !== undefined && (!URL.canParse(url) || new URL(url).protocol !== "https:")) throw new Error("url tem de ser o endereço https de um feed.");
       // Lê-se já, para não prometer notícias de uma fonte que não responde.
       const stories = readFeed(await get(url ?? newsUrl(topic), signal));
+      const old = (await news.topics()).find((one) => one.topic.toLowerCase() === topic.toLowerCase());
       await news.follow({ topic, url: url ?? null }, sessionKey);
+      keepUndo({
+        kind: "watch", runId, what: `seguir notícias de "${topic}"`,
+        undo: async () => { await (old ? news.follow(old, sessionKey) : news.unfollow(topic)); },
+      });
       return answer({ following: topic, stories_in_last_day: choose([{ topic, stories }])[0]?.stories.length ?? 0, shown: "todas as manhãs, na conversa" });
     },
   };

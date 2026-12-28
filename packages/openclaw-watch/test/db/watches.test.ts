@@ -45,6 +45,16 @@ describe("vigias guardadas", () => {
     assert.equal((await watches.untold())?.ended, "unreadable");
   });
 
+  test("uma vigia parada pela pessoa pode voltar, e uma que terminou não", async () => {
+    const { id } = await watches.add(NEW, 279);
+    await watches.remove(id);
+    assert.equal(await watches.restore(id), true);
+    assert.equal((await watches.active())[0]?.ended, null);
+    assert.equal((await watches.take())?.id, id, "consulta logo");
+    await watches.read(id, true, 200);
+    assert.equal(await watches.restore(id), false);
+  });
+
   test("termina ao fim de 90 dias", async () => {
     const { id } = await watches.add(NEW, 279);
     await db.pool.query("update memory.watches set created_at = now() - interval '91 days'");

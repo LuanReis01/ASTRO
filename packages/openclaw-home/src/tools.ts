@@ -1,7 +1,7 @@
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo } from "@astro/policy";
 import { ACCOUNTS, LABELS, type Account } from "./accounts.ts";
 import type { Send } from "./connection.ts";
-import { command, findDevice, readHome, say, setDevice, UnknownDevice } from "./home.ts";
+import { command, findDevice, readHome, restore, say, setDevice, UnknownDevice, type Appliance } from "./home.ts";
 import type { Welcome } from "./newcomers.ts";
 import type { Routine } from "./routines.ts";
 import type { Synced } from "./service.ts";
@@ -32,11 +32,16 @@ export interface RoutineBook {
   readonly save: (routine: { name: string; steps: readonly Step[]; time?: string | undefined; days?: readonly number[] | undefined }) => Promise<Routine>;
   readonly remove: (name: string) => Promise<boolean>;
   /** Corre uma rotina do ASTRO ou, se não houver, a da aplicação Alexa com esse nome. Nada, se não há nenhuma. */
-  readonly run: (name: string) => Promise<{ name: string; failures: readonly string[] } | undefined>;
+  readonly run: (name: string, runId?: string) => Promise<{ name: string; failures: readonly string[] } | undefined>;
 }
 
 /** Liga-se ao Home Assistant, corre o pedido e desliga-se. */
 export type Home = <T>(run: (send: Send) => Promise<T>) => Promise<T>;
+
+/** Guarda como o aparelho estava, para a pessoa poder dizer "desfaz isso". */
+export const keepDevice = (home: Home, before: Appliance, runId: string | undefined) => keepUndo({
+  kind: "home", runId, what: `mudar ${before.name}`, ...(before.kind === "light" && { free: true }), undo: () => home((send) => restore(send, before)),
+});
 
 const text = (description: string, extra: object = {}) => ({ type: "string", description, ...extra });
 const object = (properties: Record<string, unknown>, required: string[]) =>
@@ -64,6 +69,7 @@ const present = ({ name, steps, time, days, lastAt, lastFailures }: Routine) => 
 });
 
 export function createTools(home: Home, sources: Sources, book: RoutineBook, session: ToolSession) {
+  const cannot = (what: string, why: string) => keepUndo({ kind: "home", runId: session.runId, what, why });
   const tool = (
     name: string, label: string, description: string, parameters: object,
     run: (params: Record<string, unknown>, toolCallId: string) => Promise<unknown>,
@@ -100,6 +106,7 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
           if (device.kind !== "light" && !approved) throw new Error(`Falta a autorização da pessoa para mexer em ${device.name}. Repita o pedido.`);
           const done = await setDevice(send, device, changeOf(params));
           session.touched?.(device.id);
+          keepDevice(home, device, session.runId);
           return done;
         });
         try {
@@ -137,7 +144,11 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
     tool("astro_home_say", "Falar pela Alexa",
       "Diz uma frase em voz alta pela Alexa de casa. Só quando a pessoa pedir.",
       object({ alexa: echo, text: text("O que dizer, curto e natural", { maxLength: 500 }) }, ["text"]),
-      async (params) => ({ said_on: await home((send) => say(send, optional(params["alexa"]), String(params["text"]))) })),
+      async (params) => {
+        const said_on = await home((send) => say(send, optional(params["alexa"]), String(params["text"])));
+        cannot("falar pela Alexa", "já foi dito.");
+        return { said_on };
+      }),
 
     tool("astro_home_alexa", "Mandar na Alexa",
       "Dá uma ordem à Alexa, como se a pessoa a tivesse dito: tocar música, volume, alarmes ou aparelhos que só ela controla. "
@@ -145,7 +156,9 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
       object({ alexa: echo, command: text("A ordem, sem dizer \"Alexa\", na língua em que ela está configurada", { maxLength: 200 }) }, ["command"]),
       async (params, toolCallId) => {
         if (!consumeApproval(session.runId, toolCallId)) throw new Error("Falta a autorização da pessoa para mandar na Alexa.");
-        return { sent_to: await home((send) => command(send, optional(params["alexa"]), String(params["command"]))) };
+        const sent_to = await home((send) => command(send, optional(params["alexa"]), String(params["command"])));
+        cannot("mandar na Alexa", "só com outra ordem à Alexa.");
+        return { sent_to };
       }),
 
     tool("astro_home_routine", "Rotinas da casa",
@@ -175,13 +188,16 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         if (!name) throw new Error("Falta o nome da rotina.");
         if (action === "save") {
           const days = Array.isArray(params["days"]) ? params["days"].map((day) => WEEK.indexOf(String(day)) + 1).filter(Boolean) : undefined;
-          return { saved: present(await book.save({ name, steps: await home((send) => readSteps(send, params["steps"])), time: optional(params["time"]), days })) };
+          const saved = await book.save({ name, steps: await home((send) => readSteps(send, params["steps"])), time: optional(params["time"]), days });
+          cannot(`guardar a rotina "${name}"`, "para a tirar, apague-a.");
+          return { saved: present(saved) };
         }
         if (action === "delete") {
           if (!(await book.remove(name))) throw new Error("Não há nenhuma rotina do ASTRO com esse nome.");
+          cannot(`apagar a rotina "${name}"`, "é preciso guardá-la de novo, com os passos.");
           return { deleted: name };
         }
-        const ran = action === "run" ? await book.run(name) : undefined;
+        const ran = action === "run" ? await book.run(name, session.runId) : undefined;
         if (!ran) throw new Error("Não há nenhuma rotina com esse nome. Veja a lista.");
         return { ran: ran.name, ...(ran.failures.length ? { failures: ran.failures } : {}) };
       }),

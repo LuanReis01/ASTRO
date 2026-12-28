@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { consumeApproval, recordApproval } from "@astro/policy";
+import { consumeApproval, keepUndo, lastDone, recordApproval, UNDO_MS } from "@astro/policy";
 import type { Agenda, NewEntry } from "../src/agenda.ts";
 import { createGuard, TASK_MARK } from "../src/guard.ts";
 import { answerOf } from "../src/host.ts";
 import { createTools } from "../src/tools.ts";
+import { Undo } from "../src/undo.ts";
 
-const setup = () => {
+const setup = (runId = "r") => {
   const created: NewEntry[] = [];
   const cancelled: string[] = [];
   const stored = { id: "1", kind: "reminder", content: "Chá", repeat: "once", days: [], nextAt: new Date("2026-12-28T18:00Z"), sessionKey: "s" };
@@ -14,10 +15,11 @@ const setup = () => {
     create: async (entry: NewEntry) => { created.push(entry); return { ...stored, ...entry, days: entry.days ?? [] }; },
     get: async (id: string) => (id === "1" ? stored : undefined),
     cancel: async (id: string) => { cancelled.push(id); return true; },
+    restore: async (id: string) => cancelled.splice(cancelled.indexOf(id), 1).length === 1,
   } as unknown as Agenda;
-  const tools = createTools(agenda, "Europe/Lisbon", { sessionKey: "s", runId: "r", assertCurrent: () => {} });
+  const tools = createTools(agenda, "Europe/Lisbon", { sessionKey: "s", runId, assertCurrent: () => {} });
   const run = (name: string, params: object, approved = true) => {
-    if (approved) recordApproval("r", "c");
+    if (approved) recordApproval(runId, "c");
     return tools.find((t) => t.name === name)!.execute("c", params);
   };
   return { created, cancelled, run };
@@ -90,4 +92,67 @@ test("uma tarefa agendada só consulta", async () => {
 test("a resposta é a última mensagem do ASTRO", () => {
   assert.equal(answerOf([{ role: "assistant", content: "um" }, { role: "assistant", content: [{ type: "thinking" }, { type: "text", text: " dois " }] }, { role: "user", content: "x" }]), "dois");
   assert.equal(answerOf([]), "");
+});
+
+/** Uma chamada a astro_undo, com o guarda e a ferramenta. `answer` é o que a pessoa responde, se lhe perguntarem. */
+function undoing() {
+  const undo = new Undo(async (id) => id === "suja");
+  const guard = createGuard(async () => false, undo);
+  let turn = 0;
+  return async (what: string, sessionId = "limpa", answer = "deny") => {
+    const toolCallId = `undo-${++turn}`;
+    const asked = await guard.before({ toolName: "astro_undo", params: { what }, toolCallId, runId: "u", sessionId, sessionKey: "agent:main:a", senderIsOwner: true });
+    asked?.requireApproval?.onResolution(answer);
+    const result = await undo.tool({ runId: "u", assertCurrent: () => {} }).execute(toolCallId, { what }).then(({ details }) => details, (error: Error) => error.message);
+    return { asked: asked?.requireApproval?.description, result };
+  };
+}
+
+test("desfaz tudo o que a última resposta mudou, da última para a primeira", async () => {
+  const { created, cancelled, run } = setup("minha");
+  const undo = undoing();
+  keepUndo({ kind: "home", what: "antes", runId: "outra", undo: async () => assert.fail("era de outra resposta") });
+  await run("astro_agenda_cancel", { id: "1", content: "Chá" });
+  await run("astro_agenda_create", { ...reminder, content: "Café", time: "08:00" });
+  assert.equal(created.length, 1);
+  const { asked, result } = await undo("agenda");
+  assert.equal(asked, undefined);
+  assert.deepEqual(result, { undone: ['marcar na agenda "Café"', 'cancelar na agenda "Chá"'] });
+  assert.equal(lastDone()[0]?.what, "antes", "um segundo pedido desfaz a resposta anterior");
+  assert.deepEqual(cancelled, ["1"], "voltou a marcar o Chá e cancelou o Café");
+});
+
+test("não desfaz outra coisa em vez da que a pessoa quer", async () => {
+  const undo = undoing();
+  let volume = 0;
+  keepUndo({ kind: "pc", what: "mudar o volume do PC", runId: "a", free: true, undo: async () => { volume += 1; } });
+  assert.match(String((await undo("agenda")).result), /foi outra: mudar o volume do PC/);
+  keepUndo({ kind: "pc", what: "fechar Word", runId: "b", why: "dá para abrir de novo com open." });
+  assert.match(String((await undo("pc")).result), /não se desfaz. fechar Word: dá para abrir/);
+  assert.equal(volume, 0);
+  keepUndo({ kind: "pc", what: "velha", runId: "c", undo: async () => { volume += 1; } }, Date.now() - UNDO_MS - 1);
+  assert.match(String((await undo("pc")).result), /Não fiz nada na última hora/);
+  assert.equal(volume, 0);
+});
+
+test("o que falha a desfazer fica para se tentar outra vez", async () => {
+  const undo = undoing();
+  let on = false;
+  keepUndo({ kind: "pc", what: "mover a.txt", runId: "d", undo: async () => { if (!on) throw new Error("O PC está desligado."); } });
+  assert.deepEqual((await undo("pc")).result, { undone: [], failed: ["mover a.txt: O PC está desligado."] });
+  on = true;
+  assert.deepEqual((await undo("pc")).result, { undone: ["mover a.txt"] });
+});
+
+test("depois de ler conteúdo externo, desfazer pergunta e mostra o quê, menos o que nunca pergunta", async () => {
+  const undo = undoing();
+  keepUndo({ kind: "home", what: "mudar Luz", runId: "e", free: true, undo: async () => "mandei, mas o aparelho não confirmou" });
+  assert.deepEqual(await undo("home", "suja"), { asked: undefined, result: { undone: ["mudar Luz (mandei, mas o aparelho não confirmou)"] } });
+  keepUndo({ kind: "tasks", what: "mudar na lista \"Pão\"", runId: "f", undo: async () => {} });
+  const refused = await undo("tasks", "suja");
+  assert.match(refused.asked!, /mudar na lista/);
+  assert.match(String(refused.result), /autorização/);
+  assert.deepEqual((await undo("tasks", "suja", "allow-once")).result, { undone: ['mudar na lista "Pão"'] });
+  const guard = createGuard(async () => false, new Undo(async () => false));
+  assert.equal((await guard.before({ toolName: "astro_undo", params: {}, toolCallId: "x", sessionId: "limpa", sessionKey: "agent:main:a", senderIsOwner: false }))?.block, true);
 });
