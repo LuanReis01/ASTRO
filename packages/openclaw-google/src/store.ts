@@ -50,6 +50,12 @@ export class Desk {
     return rows[0] && { day: rows[0].day, items: rows[0].items, sessionKey: rows[0].session_key };
   }
 
+  /** Falso se já se avisou deste compromisso a esta hora. */
+  async claimEvent(id: string, start: Date): Promise<boolean> {
+    await this.#pool.query("delete from memory.event_briefs where starts_at < now() - interval '2 days'");
+    return (await this.#pool.query("insert into memory.event_briefs (event_id, starts_at) values ($1, $2) on conflict do nothing", [id, start])).rowCount === 1;
+  }
+
   async posted(day: string): Promise<void> { await this.#pool.query("update memory.mail_triage set posted_at = now() where day = $1", [day]); }
 
   async today(now = new Date()): Promise<readonly Item[] | undefined> {

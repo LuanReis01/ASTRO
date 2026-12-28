@@ -5,7 +5,7 @@ const MAX_DAYS = 62;
 const MAX_EVENTS = 60;
 
 interface Moment { readonly date?: string; readonly dateTime?: string }
-interface Person { readonly email?: string; readonly displayName?: string; readonly self?: boolean; readonly responseStatus?: string }
+interface Person { readonly email?: string; readonly displayName?: string; readonly self?: boolean; readonly resource?: boolean; readonly responseStatus?: string }
 interface Entry {
   readonly id: string;
   readonly status?: string;
@@ -32,6 +32,17 @@ export interface Event {
   /** Quem marcou, se não foi o dono da conta. */
   readonly from?: string | undefined;
   readonly declined?: true | undefined;
+}
+
+/** Um compromisso com hora que está quase a começar. */
+export interface Soon {
+  readonly id: string;
+  readonly title: string;
+  readonly start: Date;
+  readonly location?: string | undefined;
+  readonly notes?: string | undefined;
+  /** Os outros convidados. */
+  readonly people: ReadonlyArray<{ readonly name: string; readonly email: string }>;
 }
 
 export interface Listing { readonly events: readonly Event[]; readonly external: boolean; readonly more: boolean }
@@ -102,6 +113,25 @@ export class Calendar {
         declined: entry.attendees?.some((person) => person.self && person.responseStatus === "declined") ? true : undefined,
       })),
     };
+  }
+
+  /** Os que começam nos próximos minutos. Só o calendário dele: os partilhados podem ter jogos ou feriados. */
+  async soon(minutes: number, now = new Date(), signal?: AbortSignal): Promise<Soon[]> {
+    const until = now.getTime() + minutes * 60_000;
+    const { items = [] } = await this.#account.get<{ items?: Entry[] }>(`${this.#account.hosts.calendar}/calendars/primary/events`, {
+      timeMin: now.toISOString(), timeMax: new Date(until + 1_000).toISOString(), singleEvents: true, orderBy: "startTime", maxResults: 20,
+    }, signal);
+    return items.flatMap((entry) => {
+      const start = Date.parse(entry.start.dateTime ?? "");
+      // O Google também devolve os que já começaram e ainda não acabaram.
+      if (!(start > now.getTime() && start <= until) || entry.status === "cancelled") return [];
+      const guests = entry.attendees ?? [];
+      if (guests.some((person) => person.self && person.responseStatus === "declined")) return [];
+      return [{
+        id: entry.id, title: cut(entry.summary, 200) ?? "", start: new Date(start), location: cut(entry.location, 200), notes: cut(entry.description, 1_000),
+        people: guests.flatMap(({ self, resource, email, displayName }) => (self || resource || !email ? [] : [{ name: displayName ?? email, email }])),
+      }];
+    });
   }
 
   /** Sem convidados: convidar alguém envia um e-mail, e isso é outra ação. */

@@ -1,9 +1,12 @@
+import { askRecall } from "@astro/memory/bridge";
 import { createExposure } from "@astro/memory/exposure";
+import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
 import { offerDay } from "./bridge.ts";
+import { briefFor, noticeFor } from "./brief.ts";
 import { Calendar } from "./calendar.ts";
 import { createGuard, TOOLS } from "./guard.ts";
 import { Mail } from "./mail.ts";
@@ -13,6 +16,9 @@ import { bodyOf, mentionOf, triage, type Ask } from "./triage.ts";
 
 const TICK_MS = 10_000;
 const ASK_MS = 2 * 60_000;
+const EVENTS_MS = 60_000;
+/** Tempo para se preparar ou sair de casa. */
+const AHEAD_MINUTES = 30;
 const TRIAGE = "astro_mail_triage";
 
 export default definePluginEntry({
@@ -35,7 +41,7 @@ export default definePluginEntry({
     const { model } = (api.pluginConfig ?? {}) as { model?: string };
     const warn = (message: string) => api.logger.warn(`astro-google: ${message}`);
 
-    // Sem ferramentas nem memória: o que um e-mail disser só pode mudar o texto que a pessoa vai ler.
+    // Sem ferramentas: o que um e-mail disser só pode mudar o texto que a pessoa vai ler.
     const ask: Ask = async (instructions, message, signal) => (await api.runtime.llm.complete({
       systemPrompt: instructions, messages: [{ role: "user", content: message }], purpose: "astro-google.triage", signal,
       ...(model !== undefined && { model }),
@@ -54,6 +60,19 @@ export default definePluginEntry({
     async function tellMail(): Promise<void> {
       const ready = await desk.unposted();
       if (ready && await post(ready.sessionKey, "mail-triage", bodyOf(ready.items), ready.day)) await desk.posted(ready.day);
+    }
+
+    async function prepare(signal: AbortSignal): Promise<void> {
+      for (const event of await new Calendar(account!, zone!).soon(AHEAD_MINUTES, new Date(), signal)) {
+        if (!(await desk.claimEvent(event.id, event.start))) continue;
+        // Sem o resumo, o aviso continua a valer.
+        const brief = await briefFor(event, new Mail(account!, zone!), askRecall, ask, zone!, signal)
+          .catch((error: unknown) => { warn(`um compromisso ficou sem resumo: ${String(error)}`); return ""; });
+        const { body, alert } = noticeFor(event, brief, zone!, new Date());
+        const sessionKey = await desk.sessionKey();
+        if (sessionKey) await post(sessionKey, "event", body, `${event.id}:${event.start.getTime()}`).catch((error: unknown) => warn(`o compromisso não ficou na conversa: ${String(error)}`));
+        await askAlert({ ...alert, sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+      }
     }
 
     /** Falso se a conversa foi apagada: a próxima em que ele falar toma o lugar dela. */
@@ -113,6 +132,7 @@ export default definePluginEntry({
           try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
         };
         scheduler.schedule({ id: "triagem", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem do e-mail falhou", async () => { if (!isStopped()) await sortMail(scheduler.signal); }) });
+        scheduler.schedule({ id: "compromissos", delayMs: TICK_MS, everyMs: EVENTS_MS, run: guarded("os próximos compromissos não se leram", async () => { if (!isStopped()) await prepare(scheduler.signal); }) });
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem não ficou na conversa", tellMail) });
       },
       stop: () => { offerDay(undefined); return pool.end(); },

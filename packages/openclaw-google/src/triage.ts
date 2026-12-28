@@ -71,7 +71,7 @@ export async function triage(mail: Mail, ask: Ask, signal: AbortSignal): Promise
 }
 
 /** O nome de quem escreveu, sem o que possa mexer no texto da conversa. */
-const plain = (text: string) => withoutLinks(text).replace(/[*_`#|\\\n]/g, " ").replace(/\s+/g, " ").trim();
+export const plain = (text: string) => withoutLinks(text).replace(/[*_`#|\\\n]/g, " ").replace(/\s+/g, " ").trim();
 export const senderOf = (from: string) => plain(from.replace(/<[^>]*>\s*$/, "").replace(/"/g, "")) || plain(from) || "sem remetente";
 
 /** O que a pessoa lê na conversa. */

@@ -45,6 +45,13 @@ describe("triagem guardada", () => {
     assert.deepEqual(await desk.today(at("20:00")), [ITEM]);
   });
 
+  test("avisa uma vez de cada compromisso, e outra se mudar de hora", async () => {
+    const start = new Date(Date.now() + 60_000);
+    assert.equal(await desk.claimEvent("a", start), true);
+    assert.equal(await desk.claimEvent("a", start), false);
+    assert.equal(await desk.claimEvent("a", new Date(start.getTime() + 60_000)), true);
+  });
+
   test("sem nada que precise dele, não se diz nada, e o que é antigo apaga-se", async () => {
     await desk.follow("agent:main:a");
     await desk.claimTriage(at("07:00"));
