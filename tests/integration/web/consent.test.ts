@@ -50,7 +50,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     assert.fail(`${what}: não aconteceu em ${seconds} s. Falas: ${voice.spoken.join(" | ")}. Gravações: ${voice.heard.length}. No ecrã: ${await page.locator("main").innerText()}`);
   };
   const card = () => page.getByRole("alertdialog");
-  const asks = () => page.getByText("Diga “ASTRO, pode enviar” ou “ASTRO, cancela”");
+  const asks = () => page.getByText("Diga “pode enviar” ou “cancela”");
 
   test("lê o e-mail, e a própria voz a dizer “Astro, pode enviar” não o envia", async () => {
     const sound = Float32Array.from({ length: 150 * RATE }, () => (Math.random() - 0.5) * 0.002);

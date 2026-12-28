@@ -27,7 +27,7 @@ Estes passos são só da primeira vez. Daí em diante abre e fica à escuta sozi
 - Depois da resposta, podes continuar a conversa **sem repetir o nome**, enquanto a página disser **Pode falar**.
 - Para acabar, diz **"é só isso"** ou **"tchau"**. Com 10 segundos de silêncio, acaba sozinho e ouves dois toques a descer. Daí em diante, volta a chamá-lo por "ASTRO".
 - Para o interromper enquanto fala, diz **"ASTRO"**. "ASTRO, para" cala-o. Os outros sons não o param.
-- Se um pedido precisar de autorização, ele avisa e tu decides no ecrã. Um e-mail curto é lido em voz alta: quando ele acabar, diz **"ASTRO, pode enviar"** ou **"ASTRO, cancela"**.
+- Se um pedido precisar de autorização, ele avisa e tu decides no ecrã. Um e-mail curto é lido em voz alta: quando ele acabar, diz **"pode enviar"** ou **"cancela"**.
 - A janela pode ficar minimizada. Se a fechares, deixa de ouvir até a abrires outra vez.
 
 ## 3. Desligar

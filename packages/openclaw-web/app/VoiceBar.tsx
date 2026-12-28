@@ -14,7 +14,7 @@ const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
   elsewhere: "Outra janela já está ouvindo",
 };
 
-const ASKS = "Diga “ASTRO, pode enviar” ou “ASTRO, cancela”";
+const ASKS = "Diga “pode enviar” ou “cancela”";
 
 /** O eclipse e o estado da conversa falada. */
 export function VoiceBar({ voice }: { voice: Voice }) {
