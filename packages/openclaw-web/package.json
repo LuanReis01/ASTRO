@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "files": ["dist", "openclaw.plugin.json"],
+  "exports": { "./owner": "./src/owner.ts" },
   "scripts": {
     "build": "node build.ts"
   },

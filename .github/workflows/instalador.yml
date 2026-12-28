@@ -10,6 +10,7 @@ on:
       - "packages/openclaw-memory/**"
       - "packages/openclaw-agenda/**"
       - "packages/openclaw-screen/**"
+      - "packages/openclaw-pc/**"
       - "packages/openclaw-documents/**"
       - "packages/openclaw-google/**"
       - "packages/openclaw-home/**"

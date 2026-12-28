@@ -1,0 +1,12 @@
+{
+  "id": "astro-pc",
+  "name": "ASTRO PC",
+  "description": "Ações autorizadas no PC, pelo agente do Windows",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_pc"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object", "additionalProperties": false, "required": ["dataDir"],
+    "properties": { "dataDir": { "type": "string" } }
+  }
+}

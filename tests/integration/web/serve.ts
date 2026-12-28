@@ -14,8 +14,9 @@ export async function startServe() {
   let visitor = { address: "100.101.102.103", login: "teste@example.com" };
   const dir = mkdtempSync(join(tmpdir(), "astro-tls-"));
   execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
-    "-subj", `/CN=${NAME}`, "-keyout", join(dir, "key"), "-out", join(dir, "cert")], { stdio: "ignore" });
-  const server = createServer({ key: readFileSync(join(dir, "key")), cert: readFileSync(join(dir, "cert")) });
+    "-subj", `/CN=${NAME}`, "-addext", `subjectAltName=DNS:${NAME},DNS:localhost`, "-keyout", join(dir, "key"), "-out", join(dir, "cert")], { stdio: "ignore" });
+  const cert = readFileSync(join(dir, "cert"), "utf8");
+  const server = createServer({ key: readFileSync(join(dir, "key")), cert });
   rmSync(dir, { recursive: true });
 
   let target = 0;
@@ -50,6 +51,7 @@ export async function startServe() {
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
   return {
+    cert,
     origin: `https://${NAME}:${(server.address() as AddressInfo).port}`,
     from: (address: string, login: string) => { visitor = { address, login }; },
     to: (port: number) => { target = port; },

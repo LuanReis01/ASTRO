@@ -24,6 +24,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_home_set: "Mexer neste aparelho de casa?",
   astro_home_routine: "Mexer nesta rotina da casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
+  astro_pc: "Fazer isto no seu PC?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
 
@@ -50,6 +51,7 @@ const NAMES: Readonly<Record<string, string>> = {
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   do: "fazer", alexa: "Alexa", text: "texto",
+  path: "caminho", target: "alvo",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
@@ -57,7 +59,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
 };
 
 /** Um passo de uma rotina da casa. O que não se reconhecer mostra-se tal como veio. */
