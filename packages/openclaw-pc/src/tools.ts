@@ -1,4 +1,5 @@
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo, type Done } from "@astro/policy";
+import type { Health } from "./health.ts";
 import { PcOff, type Hub } from "./hub.ts";
 
 export const TOOL = "astro_pc";
@@ -16,6 +17,7 @@ interface Spec {
 
 export const ACTIONS: Readonly<Record<string, Spec>> = {
   status: { needs: [] },
+  health: { needs: [], takes: ["alerts"], timeoutMs: 40_000 },
   list: { needs: [], takes: ["path", "search"], outside: true, timeoutMs: 30_000 },
   read: { needs: ["path"], outside: true },
   open: { needs: ["target"] },
@@ -40,6 +42,43 @@ export interface Session {
   readonly expose: () => Promise<void>;
 }
 
+type Params = Readonly<Record<string, unknown>>;
+type Result = Readonly<Record<string, unknown>>;
+const UNKNOWN = "o agente do PC não disse como estava. Pode precisar de ser atualizado.";
+
+/** Como se desfaz cada ação, a partir do que se pediu e do que o PC respondeu. Nada, se não mudou coisa nenhuma. */
+export function undoOf(hub: Pick<Hub, "call">, action: string, params: Params, result: Result): Pick<Done, "what" | "undo" | "free" | "why"> | undefined {
+  const target = String(params["target"] ?? result["window"] ?? "");
+  const back = (name: string, given: Params) => async () => { await hub.call(name, given, 20_000); };
+  switch (action) {
+    case "sound": {
+      if (params["volume"] === undefined) return { what: "mexer na música", why: "peça para pausar ou voltar à anterior." };
+      const what = "mudar o volume do PC";
+      return typeof result["before"] === "number" ? { what, free: true, undo: back("sound", { volume: result["before"] }) } : { what, why: UNKNOWN };
+    }
+    case "app_volume": {
+      const what = `mudar o volume de ${target}`;
+      const before = result["before"];
+      return typeof before === "number" && before >= 0 ? { what, free: true, undo: back("app_volume", { target: params["target"], volume: before }) } : { what, why: UNKNOWN };
+    }
+    case "window": {
+      const what = `mexer na janela de ${target}`;
+      if (typeof result["undo"] === "string") return { what, free: true, undo: back("window", { place: "undo", undo: result["undo"] }) };
+      return { what, why: params["place"] === "front" ? "só passou para a frente." : UNKNOWN };
+    }
+    case "move": return { what: `mover ${String(result["moved"])} para ${String(result["to"])}`, undo: back("move", { path: result["to"], to: result["moved"] }) };
+    case "write": return { what: `criar ${String(result["created"])}`, why: "peça para mandar o arquivo para a Reciclagem." };
+    case "recycle": return { what: `mandar para a Reciclagem ${String(result["in_recycle_bin"])}`, why: "a pessoa pode restaurar na Reciclagem do Windows." };
+    case "open": return { what: `abrir ${target}`, why: "se for uma aplicação, dá para fechar com close." };
+    case "close": return { what: `fechar ${target}`, why: "dá para abrir de novo com open." };
+    case "run": return { what: `correr a tarefa ${target}`, why: "não sei o que ela mudou." };
+    case "lock": case "suspend": case "restart": case "shutdown":
+      return { what: { lock: "bloquear o PC", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC" }[action], why: "não há como." };
+    default: return undefined;
+  }
+}
+
+const PLACES = ["minimize", "maximize", "restore", "left", "right", "front", "monitor"];
 const text = (description: string, extra: object = {}) => ({ type: "string", description, ...extra });
 
 export function check(params: Readonly<Record<string, unknown>>): { action: string; spec: Spec; rest: Record<string, unknown> } {
@@ -51,15 +90,17 @@ export function check(params: Readonly<Record<string, unknown>>): { action: stri
   const extra = Object.keys(rest).filter((name) => !spec.needs.includes(name) && !spec.takes?.includes(name));
   if (extra.length) throw new Error(`${action} não usa ${extra.join(" nem ")}.`);
   if (action === "sound" && rest["volume"] === undefined && rest["media"] === undefined) throw new Error("Diga volume ou media.");
+  if (rest["place"] !== undefined && !PLACES.includes(String(rest["place"]))) throw new Error("place desconhecido.");
   if (rest["monitor"] !== undefined && rest["place"] !== "monitor") throw new Error("O número do monitor só vai com place: monitor.");
   return { action, spec, rest };
 }
 
-export function createTool(hub: Hub, session: Session) {
+export function createTool(hub: Hub, session: Session, health?: Pick<Health, "alerts" | "setAlerts">) {
   return {
     name: TOOL,
     label: "Agir no PC",
     description: "Faz coisas no PC da pessoa, só quando ela pede. status: se está ligado, e as pastas, aplicações, sites e tarefas autorizadas. "
+      + "health: porque está lento, com o processador, a memória, os discos e o que mais gasta. "
       + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
       + "sound: volume geral e música. app_volume: volume de uma só aplicação. "
       + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
@@ -74,8 +115,9 @@ export function createTool(hub: Hub, session: Session) {
         target: text("Aplicação, site ou tarefa, pelo nome de status; em open, também o caminho de um ficheiro ou pasta", { maxLength: 400 }),
         content: text("Em write: o texto completo", { maxLength: 100_000 }),
         volume: { type: "integer", minimum: 0, maximum: 100 },
-        place: { type: "string", enum: ["minimize", "maximize", "restore", "left", "right", "front", "monitor"] },
+        place: { type: "string", enum: PLACES },
         monitor: { type: "integer", minimum: 1, maximum: 16, description: "Com place: monitor. 1 é o principal; sem número, o seguinte" },
+        alerts: { type: "boolean", description: "Em health: liga ou desliga os avisos de disco ou memória quase cheios" },
         media: { type: "string", enum: ["play_pause", "next", "previous"] },
       },
     },
@@ -86,14 +128,23 @@ export function createTool(hub: Hub, session: Session) {
       if (spec.approved && !consumeApproval(session.runId, toolCallId)) throw new Error("Falta a autorização da pessoa para isto.");
       // Antes de ler: se não se conseguir registar, não se lê.
       if (spec.outside) await session.expose();
+      if (typeof rest["alerts"] === "boolean" && health) {
+        health.setAlerts(rest["alerts"]);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ alerts: rest["alerts"] }) }], details: {} };
+      }
       let details: unknown;
       try {
-        details = await hub.call(action, rest, spec.timeoutMs ?? 20_000, signal);
+        const result = (await hub.call(action, rest, spec.timeoutMs ?? 20_000, signal) ?? {}) as Result;
+        const done = undoOf(hub, action, rest, result);
+        if (done) keepUndo({ kind: "pc", runId: session.runId, ...done });
+        // Só serve para desfazer. Ao modelo não diz nada.
+        const { undo: _, before: _before, ...shown } = result;
+        details = { ...(Object.keys(shown).length ? shown : { done: true }), ...(action === "health" && health && { alerts: health.alerts }) };
       } catch (error) {
         if (action !== "status" || !(error instanceof PcOff)) throw error;
         details = { on: false, last_seen: hub.lastSeen?.toISOString() ?? null };
       }
-      return { content: [{ type: "text" as const, text: JSON.stringify(details ?? { done: true }) }], details: {} };
+      return { content: [{ type: "text" as const, text: JSON.stringify(details) }], details: {} };
     },
   };
 }

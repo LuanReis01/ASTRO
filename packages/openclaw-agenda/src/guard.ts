@@ -1,4 +1,5 @@
 import { ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { UNDO, type Undo } from "./undo.ts";
 
 export interface GuardCall {
   readonly toolName: string;
@@ -32,7 +33,7 @@ const TITLES: Readonly<Record<string, string>> = {
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 
-export function createGuard(isExposed: (sessionId: string) => Promise<boolean>) {
+export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, undo?: Pick<Undo, "before">) {
   return {
     /**
      * Corre antes de cada ferramenta. Uma tarefa marcada age mais tarde em nome dele, por isso,
@@ -40,6 +41,10 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>) 
      */
     async before({ toolName, params, toolCallId, runId, sessionId, sessionKey, senderIsOwner }: GuardCall): Promise<GuardResult | undefined> {
       if (isTask(sessionKey) && !TASK_TOOLS.has(toolName)) return block("uma tarefa agendada só pode consultar.");
+      if (toolName === UNDO) {
+        if (toolCallId === undefined || senderIsOwner !== true) return block("só um pedido do próprio usuário pode desfazer algo.");
+        return undo?.before({ toolCallId, runId, sessionId });
+      }
       const title = Object.hasOwn(TITLES, toolName) ? TITLES[toolName] : undefined;
       if (title === undefined) return undefined;
       if (toolCallId === undefined || !isFromOwner({ senderIsOwner, runId, toolCallId })) return block("só um pedido do próprio usuário pode mexer na agenda.");

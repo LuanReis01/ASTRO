@@ -3,7 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { recordApproval, RULES } from "@astro/policy";
+import { lastDone, recordApproval, RULES, undoAll } from "@astro/policy";
+import { Health } from "../src/health.ts";
 import { Hub, type Order } from "../src/hub.ts";
 import { ACTIONS, check, createTool } from "../src/tools.ts";
 
@@ -85,7 +86,7 @@ test("cada ação tem um nível na política, e as que pedem autorização são 
 
 test("recusa ações inventadas, parâmetros a mais e a menos", () => {
   for (const bad of [{ action: "exec" }, { action: "constructor" }, { action: "read" }, { action: "lock", path: "x" }, { action: "move", path: "Documentos/a.txt" }, { action: "sound" },
-    { action: "window" }, { action: "window", place: "left", monitor: 2 }, { action: "app_volume", target: "Spotify" }]) {
+    { action: "window" }, { action: "window", place: "left", monitor: 2 }, { action: "window", place: "undo" }, { action: "vitals" }, { action: "app_volume", target: "Spotify" }]) {
     assert.throws(() => check(bad), JSON.stringify(bad));
   }
 });
@@ -105,4 +106,63 @@ test("sem prova da autorização não manda nada; com ela, só uma vez", async (
   await assert.rejects(tool.execute("d", { action: "read", path: "Documentos/a.txt" }), /desligado/);
   assert.equal(exposed, 1);
   assert.match((await tool.execute("e", { action: "status" })).content[0]!.text, /"on":false/);
+});
+
+test("o que se muda no PC desfaz-se com o que ele disse que estava antes", async () => {
+  const hub = newHub();
+  const tool = createTool(hub, { runId: "desfaz", assertCurrent: () => {}, expose: async () => {} });
+  const act = async (params: object, result: unknown) => {
+    const waiting = hub.next(undefined, here);
+    const run = tool.execute("c", params);
+    const order = (await waiting) as Order;
+    void hub.next({ id: order.id, ok: true, result }, here);
+    return (await run).content[0]!.text;
+  };
+  assert.equal(await act({ action: "sound", volume: 30 }, { volume: 30, before: 80 }), '{"volume":30}', "o modelo não precisa de ver o que serve para desfazer");
+  await act({ action: "window", target: "Spotify", place: "left" }, { window: "Spotify", place: "left", confirmed: true, undo: "7" });
+  recordApproval("desfaz", "c");
+  await act({ action: "move", path: "Documentos/a.txt", to: "Documentos/B/a.txt" }, { moved: "Documentos/a.txt", to: "Documentos/B/a.txt" });
+  await act({ action: "open", target: "Spotify" }, { app: "Spotify" });
+  const actions = lastDone();
+  assert.deepEqual(actions.map(({ kind, free, undo }) => [kind, free === true, undo !== undefined]), [["pc", false, false], ["pc", false, true], ["pc", true, true], ["pc", true, true]]);
+  const orders: unknown[] = [];
+  let next = hub.next(undefined, here);
+  const undoing = undoAll(actions);
+  for (let i = 0; i < 3; i++) {
+    const { id, action, params } = (await next) as Order;
+    orders.push([action, params]);
+    next = hub.next({ id, ok: true, result: {} }, here);
+  }
+  assert.deepEqual(orders, [
+    ["move", { path: "Documentos/B/a.txt", to: "Documentos/a.txt" }], ["window", { place: "undo", undo: "7" }], ["sound", { volume: 80 }],
+  ]);
+  const { undone, kept } = await undoing;
+  assert.deepEqual([undone.length, kept.length], [3, 1]);
+  assert.match(kept[0]!, /fechar com close/);
+
+  await act({ action: "sound", volume: 10 }, { volume: 10 });
+  assert.match(lastDone()[0]!.why!, /atualizado/, "um agente antigo não diz como estava");
+});
+
+test("avisa do disco e da memória quase cheios, uma vez e só de dia", () => {
+  const file = join(dir, "saude", "saude.json");
+  const health = new Health(file, "Europe/Lisbon");
+  const at = (time: string) => new Date(`2026-12-28T${time}Z`);
+  const vitals = (free: number, memory = 50) => ({ memory_percent: memory, top_memory: [{ name: "chrome", gb: 6.2 }, { name: "Code", gb: 2 }], disks: [{ drive: "C:", free_gb: free }, { drive: "D:", free_gb: 500 }] });
+  assert.deepEqual(health.read(vitals(4), at("03:00")), []);
+  assert.deepEqual(health.read(vitals(4.5), at("10:00")), ["O disco C: do PC está quase cheio: restam 4,5 GB."]);
+  assert.deepEqual(health.read(vitals(4), at("10:05")), []);
+  assert.deepEqual(new Health(file, "Europe/Lisbon").read(vitals(4), at("11:00")), [], "não repete depois de reiniciar");
+  assert.deepEqual(health.read(vitals(12), at("12:00")), []);
+  assert.deepEqual(health.read(vitals(9), at("12:05")), [], "ainda não teve folga");
+  health.read(vitals(40), at("13:00"));
+  assert.equal(health.read(vitals(9), at("14:00")).length, 1);
+
+  const busy = (time: string, memory = 95) => health.read(vitals(40, memory), at(time));
+  assert.deepEqual([...busy("15:00"), ...busy("15:05"), ...busy("15:10", 60), ...busy("15:15"), ...busy("15:20")], []);
+  assert.match(busy("15:25")[0]!, /95%.*chrome \(6,2 GB\) e Code \(2 GB\)/);
+  assert.deepEqual([...busy("15:30"), ...busy("15:35")], []);
+  for (const bad of [undefined, null, {}, "x"]) assert.deepEqual(health.read(bad), []);
+  health.setAlerts(false);
+  assert.equal(new Health(file, "Europe/Lisbon").alerts, false);
 });

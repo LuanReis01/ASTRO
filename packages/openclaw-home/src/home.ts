@@ -279,6 +279,14 @@ export async function setDevice(send: Send, device: Appliance, change: Change): 
   }
 }
 
+/** Põe um aparelho como estava quando foi lido. Devolve um reparo se ele não confirmar. */
+export async function restore(send: Send, before: Appliance): Promise<string | undefined> {
+  const { on, can, level, color, kelvin, temperature, mode } = before;
+  const was = Object.fromEntries(Object.entries({ level, color, kelvin, temperature, mode }).filter(([name, value]) => value !== undefined && can.includes(name)));
+  const { confirmed } = await setDevice(send, await findDevice(send, before.id), { on, ...(on && was) });
+  return confirmed ? undefined : "mandei, mas o aparelho não confirmou";
+}
+
 export async function findEcho(send: Send, wanted: string | undefined): Promise<Echo> {
   const echo = pick((await readHome(send)).echoes, wanted, "Não há nenhuma Alexa ligada ao ASTRO. Use astro_home_sync com link: alexa, se a pessoa quiser ligá-la.");
   if (!echo.available) throw new Error(`${echo.name} não está na Internet.`);

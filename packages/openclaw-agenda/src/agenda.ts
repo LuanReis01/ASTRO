@@ -128,6 +128,14 @@ export class Agenda {
       "update memory.agenda set next_at = null where id = $1 and next_at is not null", [id])).rowCount === 1;
   }
 
+  /** Volta a acontecer, na próxima vez que ainda não passou. Falso se já não há nenhuma. */
+  async restore(id: string, now = new Date()): Promise<boolean> {
+    return (await this.#pool.query(
+      `with old as (select * from memory.agenda where id = $1 and next_at is null for update),
+       upcoming as (select ${next("old", "$2::timestamptz")} as at from old)
+       update memory.agenda a set next_at = upcoming.at from upcoming where a.id = $1 and upcoming.at is not null`, [id, now])).rowCount === 1;
+  }
+
   /** Passa a avisos o que chegou à hora. Se o ASTRO esteve parado, cada entrada avisa uma vez e não uma por dia perdido. */
   async collect(now = new Date()): Promise<void> {
     await this.#pool.query(

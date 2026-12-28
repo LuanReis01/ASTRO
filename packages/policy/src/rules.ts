@@ -45,6 +45,9 @@ export const RULES: Rules = {
   astro_agenda_list: 1,
   astro_agenda_cancel: 1,
 
+  // Só repõe o que o ASTRO mudou na última hora. O plugin da agenda pede aprovação depois de conteúdo externo.
+  astro_undo: 1,
+
   // O plugin do ecrã pede aprovação se a mensagem da pessoa não pedir para olhar.
   astro_screen_look: 1,
 
@@ -89,7 +92,7 @@ export const RULES: Rules = {
   // O agente do Windows só conhece estas ações, e a lista do que pode abrir está no PC. Fechar é como carregar no X.
   astro_pc: {
     actions: {
-      status: 1, list: 1, read: 1, open: 1, close: 1, sound: 1, app_volume: 1, window: 1, lock: 1,
+      status: 1, health: 1, list: 1, read: 1, open: 1, close: 1, sound: 1, app_volume: 1, window: 1, lock: 1,
       write: 2, move: 2, run: 2, suspend: 2, restart: 2, shutdown: 2,
       recycle: 3,
     },

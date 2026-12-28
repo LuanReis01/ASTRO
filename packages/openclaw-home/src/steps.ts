@@ -1,5 +1,5 @@
 import type { Send } from "./connection.ts";
-import { check, command, findDevice, findEcho, findRoutine, plain, press, say, setDevice, type Change } from "./home.ts";
+import { check, command, findDevice, findEcho, findRoutine, plain, press, say, setDevice, type Appliance, type Change } from "./home.ts";
 
 /** Um passo de uma rotina. */
 export type Step =
@@ -49,13 +49,18 @@ export async function readSteps(send: Send, given: unknown): Promise<Step[]> {
 
 export interface Outcome { readonly failures: readonly string[] }
 
-/** Corre os passos por ordem. Um que falhe não impede os outros. Devolve o que correu mal, em palavras. */
-export async function runSteps(send: Send, steps: readonly Step[]): Promise<Outcome> {
+/**
+ * Corre os passos por ordem. Um que falhe não impede os outros. Devolve o que correu mal, em palavras.
+ * `changed` recebe cada aparelho como estava antes.
+ */
+export async function runSteps(send: Send, steps: readonly Step[], changed?: (before: Appliance) => void): Promise<Outcome> {
   const failures: string[] = [];
   const run = async (step: Step): Promise<string | undefined> => {
     try {
       if (step.do === "device") {
-        const { confirmed, device } = await setDevice(send, await findDevice(send, step.device), changeOf(step as unknown as Record<string, unknown>));
+        const before = await findDevice(send, step.device);
+        const { confirmed, device } = await setDevice(send, before, changeOf(step as unknown as Record<string, unknown>));
+        changed?.(before);
         return confirmed ? undefined : `${device.name} não confirmou`;
       }
       if (step.do === "say") await say(send, step.alexa, step.text);

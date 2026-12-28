@@ -1,4 +1,4 @@
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo } from "@astro/policy";
 import type { Agenda, Entry, Repeat } from "./agenda.ts";
 import { rhythm, when } from "./words.ts";
 
@@ -82,16 +82,19 @@ export function createTools(agenda: Agenda, zone: string, session: ToolSession) 
         const rule = REPEATS[String(params["repeat"] ?? "none")];
         if (!rule) throw new Error("repeat desconhecido.");
         const days = Array.isArray(params["days"]) ? params["days"].map((day) => WEEK.indexOf(String(day)) + 1).filter(Boolean) : [];
-        return {
-          created: present(await agenda.create({
-            kind: params["kind"] === "task" ? "task" : "reminder",
-            content: String(params["content"]),
-            at: momentOf(params),
-            repeat: rule.repeat,
-            days: rule.days ?? [...new Set(days)],
-            sessionKey: session.sessionKey,
-          })),
-        };
+        const entry = await agenda.create({
+          kind: params["kind"] === "task" ? "task" : "reminder",
+          content: String(params["content"]),
+          at: momentOf(params),
+          repeat: rule.repeat,
+          days: rule.days ?? [...new Set(days)],
+          sessionKey: session.sessionKey,
+        });
+        keepUndo({
+          kind: "agenda", runId: session.runId, what: `marcar na agenda "${entry.content}"`,
+          undo: async () => { if (!(await agenda.cancel(entry.id))) throw new Error("já não estava marcado."); },
+        });
+        return { created: present(entry) };
       }),
 
     tool("astro_agenda_list", "Ver a agenda",
@@ -106,7 +109,14 @@ export function createTools(agenda: Agenda, zone: string, session: ToolSession) 
         authorize(toolCallId);
         const entry = await agenda.get(String(id));
         if (!entry || entry.content !== content) throw new Error("O texto não corresponde a essa entrada. Consulte a agenda de novo.");
-        return { cancelled: await agenda.cancel(entry.id) };
+        const cancelled = await agenda.cancel(entry.id);
+        if (cancelled) {
+          keepUndo({
+            kind: "agenda", runId: session.runId, what: `cancelar na agenda "${entry.content}"`,
+            undo: async () => { if (!(await agenda.restore(entry.id))) throw new Error("a hora já passou."); },
+          });
+        }
+        return { cancelled };
       }),
   ];
 }

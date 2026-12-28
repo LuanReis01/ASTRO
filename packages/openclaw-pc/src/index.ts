@@ -1,11 +1,16 @@
 import { join } from "node:path";
+import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
+import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { registerDoor } from "./door.ts";
+import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
 import { createTool, TOOL } from "./tools.ts";
 
+/** De quanto em quanto tempo se vê se o disco ou a memória estão a encher. */
+const WATCH_MS = 5 * 60_000;
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC tem de ser o mesmo. */
 const KEY = Symbol.for("astro.pc.hub");
 const shared = globalThis as { [KEY]?: Hub };
@@ -23,6 +28,9 @@ export default definePluginEntry({
     const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-pc: ${error.message}`));
+    const zone = api.config.agents?.defaults?.userTimezone;
+    if (!zone) throw new Error("astro-pc: falta agents.defaults.userTimezone");
+    const health = new Health(join(dataDir, "saude.json"), zone);
     const { markExposed } = createExposure(pool);
     registerDoor(api, hub, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
 
@@ -31,10 +39,26 @@ export default definePluginEntry({
       create({ senderIsOwner, sessionId, runId, assertInvocationCurrent }) {
         // Sem um PC registado, o modelo nem vê a ferramenta. Uma tarefa agendada não é o dono.
         if (hub.name === undefined || senderIsOwner !== true || sessionId === undefined) return null;
-        return createTool(hub, { runId, assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) });
+        return createTool(hub, { runId, assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health);
       },
     }, { names: [TOOL] });
 
-    api.registerService({ id: "astro-pc", start() {}, stop: () => pool.end() });
+    api.registerService({
+      id: "astro-pc", apiVersion: 2,
+      start: ({ scheduler }) => {
+        scheduler.schedule({
+          id: "saude", delayMs: WATCH_MS, everyMs: WATCH_MS,
+          run: async () => {
+            if (!hub.online || !health.alerts || isStopped()) return;
+            // Um agente por atualizar não conhece o pedido, e o PC pode desligar-se a meio: fica para a próxima.
+            const vitals = await hub.call("vitals", {}, 20_000, scheduler.signal).catch(() => undefined);
+            for (const text of health.read(vitals)) {
+              await askAlert({ title: "PC", text, spoken: text }).catch((error: unknown) => api.logger.warn(`astro-pc: aviso não enviado: ${String(error)}`));
+            }
+          },
+        });
+      },
+      stop: () => pool.end(),
+    });
   },
 });

@@ -83,18 +83,20 @@ export class Tasks {
     });
   }
 
-  /** Muda só os campos dados, em todas as tarefas ou em nenhuma. */
-  async update(changes: readonly Change[]): Promise<Task[]> {
+  /** Muda só os campos dados, em todas as tarefas ou em nenhuma. `before` recebe cada uma como estava. */
+  async update(changes: readonly Change[], before?: (task: Task) => void): Promise<Task[]> {
     return this.#together(async (client) => {
       const changed: Task[] = [];
       for (const change of changes) {
         const fields = (["title", "project", "notes", "due", "status"] as const).filter((field) => change[field] !== undefined);
         if (fields.length === 0) throw new Error(`Falta dizer o que muda na tarefa ${change.id}.`);
+        const { rows: [old] } = before ? await client.query<Task>(`select ${FIELDS} from memory.tasks where id = $1 for update`, [change.id]) : { rows: [] };
         const { rows } = await client.query<Task>(
           `update memory.tasks set ${fields.map((field, i) => `${field} = $${i + 2}`).join(", ")}, updated_at = now() where id = $1 returning ${FIELDS}`,
           [change.id, ...fields.map((field) => (field === "title" ? change.title?.trim() ?? "" : clean(change[field])))]);
         if (!rows[0]) throw new Error(`Não existe a tarefa ${change.id}. Consulte a lista de novo.`);
         changed.push(rows[0]);
+        if (old) before?.(old);
       }
       return changed;
     });

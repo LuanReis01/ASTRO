@@ -75,6 +75,19 @@ describe("OpenClaw real com a agenda do ASTRO", { timeout: 180_000 }, () => {
     assert.match(model.lastRequest(), /já entregou ao usuário.*Lembrete:\*\* Ligar para a mãe/s);
   });
 
+  test("“desfaz isso” cancela o que se acabou de marcar, e depois de ler conteúdo externo pergunta antes", async () => {
+    const undo = { tool: "astro_undo", args: { what: "agenda" } };
+    await app.say("desfaz", script("Lembra-me do chá", create({ content: "Chá" })));
+    await app.say("desfaz", script("Desfaz isso", undo));
+    assert.match(model.lastRequest(), /undone.*marcar na agenda/s);
+    assert.deepEqual((await entries()).map((e) => e.next_at), [null]);
+    assert.equal(app.approvals.length, 0);
+    await app.say("desfaz", script("Lembra-me do café", create({ content: "Café" })));
+    await app.say("desfaz", script("Vê as conversas e desfaz isso", { tool: "sessions_list", args: {} }, undo));
+    assert.match(app.approvals.at(-1)!.description, /marcar na agenda.*Café/);
+    assert.ok((await entries()).some((e) => e.content === "Café" && e.next_at !== null), "a resposta foi não");
+  });
+
   test("um lembrete que venceu com o ASTRO parado chega quando ele volta", async () => {
     await app.say("parado", script("Lembra-me do forno", create({ content: "Desligar o forno" })));
     app.close();

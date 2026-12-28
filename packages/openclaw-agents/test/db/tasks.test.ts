@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
-import { recordApproval } from "@astro/policy";
+import { lastDone, recordApproval, undoAll } from "@astro/policy";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import { Tasks } from "../../src/tasks.ts";
 import { createTasksTool, dayIn } from "../../src/tools.ts";
@@ -68,5 +68,20 @@ describe("lista de tarefas", () => {
     await run({ action: "add", tasks: [{ title: "Velha", due: "2020-01-01" }, { title: "Hoje", due: dayIn("Europe/Lisbon") }] });
     const { tasks: [old, today] } = await run({ action: "list" }, false);
     assert.deepEqual([old.late, today.late], [true, undefined]);
+  });
+
+  test("desfaz o que acrescentou e o que mudou, campo a campo", async () => {
+    await tasks.add([{ title: "Pão", project: "Casa", due: "2027-01-01" }]);
+    const run = (runId: string, params: object) => {
+      recordApproval(runId, "c");
+      return createTasksTool(tasks, "Europe/Lisbon", { runId, assertCurrent: () => {} }).execute("c", params);
+    };
+    await run("muda", { action: "update", tasks: [{ id: 1, title: "Pão integral", due: "" }, { id: 1, status: "done" }] });
+    await run("junta", { action: "add", tasks: [{ title: "Leite" }, { title: "Ovos" }] });
+    assert.deepEqual(await open(), ["Leite", "Ovos"]);
+    await undoAll(lastDone());
+    assert.deepEqual(await open(), []);
+    await undoAll(lastDone());
+    assert.deepEqual((await tasks.list()).tasks, [{ id: 1, title: "Pão", project: "Casa", notes: null, due: "2027-01-01", status: "open" }]);
   });
 });

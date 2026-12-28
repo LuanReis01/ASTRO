@@ -13,6 +13,7 @@ import { createGuard } from "./guard.ts";
 import { createHost } from "./host.ts";
 import { registerMethods } from "./methods.ts";
 import { createTools, TOOLS } from "./tools.ts";
+import { UNDO, Undo } from "./undo.ts";
 
 const TICK_MS = 10_000;
 
@@ -31,7 +32,8 @@ export default definePluginEntry({
     const agenda = new Agenda(pool, zone);
     // Só para saber que conversas leram conteúdo externo.
     const { isExposed, markExposed } = createExposure(pool);
-    const guard = createGuard(isExposed);
+    const undo = new Undo(isExposed);
+    const guard = createGuard(isExposed, undo);
     const alerts = new Alerts(pool, {
       send: createSend(api.config.gateway?.publicOrigin ?? "https://astro.invalid"),
       approved: async () => new Set((await listDevicePairing()).paired.map((device) => device.deviceId)),
@@ -43,9 +45,12 @@ export default definePluginEntry({
     api.registerTool({
       contextVersion: 2,
       create: (context) => context.senderIsOwner === true && context.sessionKey !== undefined
-        ? createTools(agenda, zone, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent })
+        ? [
+          ...createTools(agenda, zone, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent }),
+          undo.tool({ runId: context.runId, assertCurrent: context.assertInvocationCurrent }),
+        ]
         : null,
-    }, { names: TOOLS });
+    }, { names: [...TOOLS, UNDO] });
 
     api.on("before_tool_call", (event, context) => {
       host.saw(context.sessionKey, context.sessionId);

@@ -94,6 +94,16 @@ describe("a casa, com o Home Assistant e o OpenClaw reais", { timeout: 300_000 }
     assert.match(result(), /"on":false.*"confirmed":true/);
   });
 
+  test("“desfaz isso” põe a lâmpada como estava, sem perguntar", async () => {
+    await app.say("desfaz", script("A meio, azul", set({ light: "luz do quarto", on: true, level: 50, color: "#0000ff" })));
+    await app.say("desfaz", script("Apaga", set({ light: "Luz do quarto", on: false })));
+    await app.say("desfaz", script("Desfaz isso", { tool: "astro_undo", args: { what: "home" } }));
+    assert.match(result(), /"undone":\["mudar Luz do quarto"\]/);
+    await app.say("desfaz", script("Como está?", { tool: "astro_home_list", args: {} }));
+    assert.match(model.lastRequest(), /Luz do quarto[^}]*"on":true,"level":(49|50|51),"color":"#0000ff"/);
+    assert.equal(app.approvals.length, 0);
+  });
+
   test("uma lâmpada sem energia é explicada, em vez de fingir", async () => {
     await app.say("sem-energia", script("Acende", set({ light: "Luz desligada da tomada", on: true })));
     assert.match(result(), /interruptor da parede/);
