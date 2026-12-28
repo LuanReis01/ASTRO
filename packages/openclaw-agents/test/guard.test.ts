@@ -7,7 +7,7 @@ import type { Run } from "../src/runs.ts";
 
 const KEY = "agent:pesquisa:subagent:astro-1";
 const setup = (exposed = false) => {
-  const run: Run = { agent: "pesquisa", seen: new Seen(["https://a.pt/x"]), calls: new Map() };
+  const run: Run = { agent: "pesquisa", seen: new Seen(["https://a.pt/x"]), calls: new Map(), texts: new Map(), offline: false };
   return createGuard(async () => exposed, (key) => (key === KEY ? run : undefined));
 };
 const main = (toolName: string, params: object = {}, extra: object = {}) =>

@@ -96,6 +96,9 @@ importers:
       '@astro/memory':
         specifier: workspace:*
         version: link:../memory
+      '@astro/openclaw-agenda':
+        specifier: workspace:*
+        version: link:../openclaw-agenda
       '@astro/openclaw-documents':
         specifier: workspace:*
         version: link:../openclaw-documents
