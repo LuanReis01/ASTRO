@@ -12,12 +12,15 @@ const START_MS = 60_000;
  * a frase estar pronta. Só escuta na própria máquina e, na VM, numa rede que só este serviço vê.
  */
 export class Pocket {
+  readonly #program: string;
   readonly #dir: string;
   readonly #voice: string;
   readonly #threads: number;
   #port: Promise<number> | undefined;
 
-  constructor(dir: string, voice: string, threads: number) {
+  /** `program` é o executável, `dir` a pasta do modelo e `voice` o nome da voz em vozes/. */
+  constructor(program: string, dir: string, voice: string, threads: number) {
+    this.#program = program;
     this.#dir = dir;
     this.#voice = voice;
     this.#threads = threads;
@@ -27,7 +30,7 @@ export class Pocket {
   #ready(): Promise<number> {
     return (this.#port ??= new Promise<number>((ok, fail) => {
       const child: ChildProcess = spawn(
-        join(this.#dir, "pocket-tts"),
+        this.#program,
         ["serve", "--host", "127.0.0.1", "--port", "0", "--config", join(VOICES_DIR, `${this.#voice}.yaml`), "--default-voice", join(VOICES_DIR, `${this.#voice}.safetensors`)],
         // O modelo é procurado na pasta atual.
         { cwd: this.#dir, env: { RAYON_NUM_THREADS: String(this.#threads) }, stdio: ["ignore", "pipe", "pipe"] },
