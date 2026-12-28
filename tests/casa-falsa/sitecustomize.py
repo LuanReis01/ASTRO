@@ -11,6 +11,9 @@ import threading
 FILE = pathlib.Path(os.environ.get("ASTRO_CASA_PEDIDOS", "/config/pedidos.jsonl"))
 
 
+NEW = FILE.with_name("aparelhos-novos.json")
+
+
 def note(**what):
     with FILE.open("a") as out:
         out.write(json.dumps(what) + "\n")
@@ -29,9 +32,9 @@ def tuya():
         "colour_data_v2": ("Json", '{"h":{"min":0,"scale":0,"unit":"","max":360,"step":1},"s":{"min":0,"scale":0,"unit":"","max":1000,"step":1},"v":{"min":0,"scale":0,"unit":"","max":1000,"step":1}}', '{"h":0,"s":1000,"v":1000}'),
     }
 
-    def lamp(id, name, online):
+    def device(id, name, online, category="dj", points=points):
         return CustomerDevice(
-            id=id, name=name, local_key="", category="dj", product_id="falso", product_name="Lâmpada falsa", sub=False,
+            id=id, name=name, local_key="", category=category, product_id="falso", product_name="Aparelho falso", sub=False,
             uuid=id, asset_id="", online=online, icon="", ip="", time_zone="+00:00", active_time=0, create_time=0,
             update_time=0, set_up=False, support_local=False, local_strategy={},
             status={code: value for code, (_, _, value) in points.items()},
@@ -57,8 +60,13 @@ def tuya():
 
     def update(self):
         self.device_map.clear()
-        for device in (lamp("lamp1", "Luz do quarto", True), lamp("lamp2", "Luz desligada da tomada", False)):
-            self.device_map[device.id] = device
+        found = [device("lamp1", "Luz do quarto", True), device("lamp2", "Luz desligada da tomada", False)]
+        # Como se a pessoa os tivesse acabado de juntar no Smart Life.
+        if NEW.exists():
+            found += [device(f"novo-{name}", name, True, category, {"dj": points, "cz": {"switch_1": points["switch_led"]}}.get(category, {}))
+                      for name, category in json.loads(NEW.read_text())]
+        for one in found:
+            self.device_map[one.id] = one
 
     def send(self, device_id, commands):
         note(service="smartlife", device=device_id, commands=commands)

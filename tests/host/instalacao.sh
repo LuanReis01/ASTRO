@@ -332,7 +332,14 @@ casa_ligar() {
 }
 casa_acender() {
   : >"$casa_pedidos"
-  invocar astro_home_light '{"light":"Luz do quarto","on":true}' | grep -F 'confirmed\":true' && grep -F switch_led "$casa_pedidos"
+  invocar astro_home_set '{"device":"Luz do quarto","on":true}' | grep -F 'confirmed\":true' && grep -F switch_led "$casa_pedidos"
+}
+casa_sincronizar() {
+  echo '[["Candeeiro novo","dj"]]' >/var/lib/astro-casa/aparelhos-novos.json
+  invocar astro_home_sync '{}' | tee /dev/stderr | grep -F '\"new\":[\"Candeeiro novo\"]' || return 1
+  # O Gateway não tem o acesso que liga contas, e o serviço que o tem só o atende a ele.
+  ! grep -qz '^ASTRO_HOME_ADMIN=' "/proc/$(systemctl show -p MainPID --value astro-gateway)/environ" &&
+    [[ $(stat -c '%a %U' /run/astro-casa-contas.sock) == "600 astro" ]] && pronto
 }
 casa_fechada() {
   local pid
@@ -346,6 +353,7 @@ casa_queda() { kill -9 "$(podman inspect -f '{{.State.Pid}}' astro-casa)"; sleep
 if [[ ${TESTE_CASA:-} == 1 ]]; then
   teste "casa: instala-se ao ligar a luz, e liga a Alexa" casa_ligar
   teste "casa: o ASTRO acende a luz" casa_acender
+  teste "casa: o ASTRO sincroniza um aparelho novo sozinho" casa_sincronizar
   teste "casa: corre sem privilégios e só se chega a ela de dentro da VM" casa_fechada
   teste "casa: recupera sozinha depois de uma queda" casa_queda
   echo "Memória da casa: $(systemctl show -p MemoryCurrent --value astro-casa | awk '{printf "%.0f MB", $1/1048576}')"
@@ -427,7 +435,7 @@ atualizar_copia() { # a mesma versão não faz cópia; outra faz, e sem consegui
 }
 teste "atualizar faz sempre uma cópia primeiro, e sem ela não avança" atualizar_copia
 casa_desligar() {
-  astro casa desligar && [[ ! -e /etc/astro/casa.env && ! -e /var/lib/astro-casa ]] && ! systemctl is-active --quiet astro-casa &&
+  astro casa desligar && [[ ! -e /etc/astro/casa.env && ! -e /var/lib/astro-casa ]] && ! systemctl is-active --quiet astro-casa && [[ ! -e /run/astro-casa-contas.sock ]] &&
     [[ -z $(podman images -q) ]] && astro estado | grep -F "sudo astro casa luz" && pronto
 }
 if [[ ${TESTE_CASA:-} == 1 ]]; then

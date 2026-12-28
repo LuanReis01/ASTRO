@@ -1,4 +1,4 @@
-import { agentOf } from "@astro/policy";
+import { agentOf, offerVerdict } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
 
@@ -12,6 +12,8 @@ export default definePluginEntry({
       throw new Error("astro-policy: dataDir tem de ser um caminho absoluto");
     }
     const gate = createGate(dataDir);
+    // Só o que a política deixa fazer sem perguntar. O que precisa de autorização segue pelo modelo.
+    offerVerdict((call) => gate.evaluate(call) === undefined);
 
     api.registerTrustedToolPolicy({
       id: "astro-levels",

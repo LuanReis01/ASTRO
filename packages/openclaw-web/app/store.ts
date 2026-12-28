@@ -38,6 +38,19 @@ export interface Approval {
   readonly description: string;
   readonly toolName: string | null;
   readonly answering: boolean;
+  /** A conversa que o pediu. */
+  readonly chat: string | undefined;
+  /** O envio a que se estava a responder. */
+  readonly run: string | undefined;
+}
+
+/** Como o plugin da casa descreve a ligação de uma conta (packages/openclaw-home/src/link.ts). */
+export interface HomeLink {
+  readonly account: "smartlife" | "alexa";
+  readonly step: "code" | "scan" | "login" | "working" | "done";
+  readonly problem?: string;
+  readonly qr?: readonly string[];
+  readonly found?: readonly string[];
 }
 
 export interface State {
@@ -57,6 +70,8 @@ export interface State {
   readonly documents: readonly Doc[];
   /** Os que vão com a próxima mensagem, escrita ou falada. */
   readonly attached: readonly Attached[];
+  /** Uma conta de aparelhos de casa que se está a ligar nesta conversa. */
+  readonly homeLink: HomeLink | undefined;
   /** O que se aprendeu da voz do dono, neste ou noutro aparelho. */
   readonly personal: Personal | undefined;
 }
@@ -69,7 +84,7 @@ export interface Reply {
   readonly text?: string;
   readonly done?: boolean;
   readonly problem?: string;
-  readonly needsApproval?: boolean;
+  readonly needsApproval?: Approval;
 }
 
 interface HistoryPage {
@@ -92,7 +107,7 @@ interface ChatEvent {
 interface ApprovalRecord {
   readonly id: string;
   readonly expiresAtMs: number;
-  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null };
+  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null; readonly sessionKey?: string | null; readonly runId?: string | null };
 }
 
 interface SessionRow {
@@ -128,7 +143,7 @@ const toChat = (row: SessionRow): Chat => ({
 });
 
 const toApproval = ({ id, request }: ApprovalRecord): Approval => ({
-  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false,
+  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false, chat: request.sessionKey ?? undefined, run: request.runId ?? undefined,
 });
 
 /** Junta vários avisos seguidos numa só leitura. */
@@ -147,7 +162,7 @@ export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
     outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], attached: [],
-    personal: undefined,
+    homeLink: undefined, personal: undefined,
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
@@ -160,6 +175,7 @@ export class Store {
   /** Muda a cada leitura do histórico, para deitar fora as respostas atrasadas. */
   #reading = 0;
   readonly #readSoon = soon(() => void this.#readTail(), 120);
+  readonly #homeLinkSoon = soon(() => { if (this.#state.current) void this.#readHomeLink(this.#state.current); }, 1000);
   readonly #listSoon = soon(() => void this.#readChats(), 300);
 
   constructor() {
@@ -270,7 +286,7 @@ export class Store {
     const previous = this.#state.current;
     this.#reading += 1;
     this.#stream = undefined;
-    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], run: undefined, problem: undefined });
+    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], homeLink: undefined, run: undefined, problem: undefined });
     if (previous && previous !== key) this.#connection.request("sessions.messages.unsubscribe", { key: previous }).catch(() => {});
     if (key) void this.#follow(key);
   }
@@ -290,6 +306,7 @@ export class Store {
     if (!key) return;
     const reading = ++this.#reading;
     void this.#readDocuments(key);
+    void this.#readHomeLink(key);
     let page: HistoryPage;
     try {
       page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: key, limit: PAGE });
@@ -324,6 +341,39 @@ export class Store {
     if (found && this.#state.current === key && JSON.stringify(found.documents) !== JSON.stringify(this.#state.documents)) this.#set({ documents: found.documents });
   }
 
+  // --- Ligar uma conta da casa ---
+
+  async #readHomeLink(key: string): Promise<void> {
+    // Sem a casa instalada, o pedido não existe.
+    const answer = await this.#connection.request<{ link: HomeLink | null }>("astro.home.link.get", { sessionKey: key }).catch(() => undefined);
+    if (answer) this.#useHomeLink(key, answer.link);
+    else if (this.#state.homeLink?.step === "working") this.#homeLinkSoon();
+  }
+
+  #useHomeLink(key: string, link: HomeLink | null): void {
+    if (this.#state.current !== key) return;
+    if (JSON.stringify(link ?? undefined) !== JSON.stringify(this.#state.homeLink)) this.#set({ homeLink: link ?? undefined });
+    if (link?.step === "working") this.#homeLinkSoon();
+  }
+
+  /** O que a pessoa escreveu vai pela ligação autenticada, e não fica na página nem na conversa. */
+  async answerHomeLink(input: Record<string, string>): Promise<void> {
+    const { current: key, homeLink } = this.#state;
+    if (!key || !homeLink) return;
+    try {
+      this.#useHomeLink(key, (await this.#connection.request<{ link: HomeLink | null }>("astro.home.link.answer", { ...input, sessionKey: key })).link);
+    } catch (error) {
+      console.error(error);
+      this.#set({ homeLink: { ...homeLink, problem: "Não consegui enviar. Tente de novo." } });
+    }
+  }
+
+  closeHomeLink(): void {
+    const { current: key } = this.#state;
+    this.#set({ homeLink: undefined });
+    if (key) this.#connection.request("astro.home.link.stop", { sessionKey: key }).catch((error: unknown) => console.error(error));
+  }
+
   async readOlder(): Promise<void> {
     const { current: key, older } = this.#state;
     if (!key || older === undefined) return;
@@ -347,8 +397,8 @@ export class Store {
       case "sessions.changed": return this.#listSoon();
       case "plugin.approval.requested": {
         const approval = this.#watchApproval(payload as ApprovalRecord);
-        this.#tell({ needsApproval: true });
-        return this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
+        this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
+        return this.#tell({ needsApproval: approval });
       }
       case "plugin.approval.resolved": return this.#dropApproval((payload as { id: string }).id);
     }
@@ -419,6 +469,8 @@ export class Store {
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
+      // Uma ordem curta pode ser para a casa, que a cumpre sem esperar pelo modelo. Sem casa ligada, este pedido não existe.
+      if (message.text.length <= 60 && !message.docs.length) this.#connection.request("astro.home.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.
@@ -508,8 +560,8 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id, named }, 60_000)).text;
   }
 
-  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou. */
-  note(over: "engano" | "interrompeu"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
+  note(over: "engano" | "interrompeu" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
@@ -563,17 +615,19 @@ export class Store {
     }
   }
 
-  async answer(id: string, decision: "allow-once" | "deny"): Promise<void> {
+  async answer(id: string, decision: "allow-once" | "deny"): Promise<boolean> {
     const mark = (answering: boolean) =>
       this.#set({ approvals: this.#state.approvals.map((a) => (a.id === id ? { ...a, answering } : a)) });
     mark(true);
     try {
       await this.#connection.request("plugin.approval.resolve", { id, decision });
       this.#dropApproval(id);
+      return true;
     } catch (error) {
       console.error(error);
       mark(false);
       this.#set({ problem: "Não consegui enviar a sua decisão. O pedido pode já ter expirado." });
+      return false;
     }
   }
 

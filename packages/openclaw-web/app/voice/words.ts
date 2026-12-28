@@ -1,6 +1,8 @@
 /** O que se faz com as palavras ouvidas e com as que se vão dizer. */
 
 const flat = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+/** Só as palavras, sem acentos nem pontuação. */
+export const flatten = (text: string): string => tokens(text).join(" ");
 const tokens = (text: string) => flat(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** Como o reconhecimento escreve "ASTRO". Em gravações saiu também "lastro", "mastro", "pastro", "astor", "astur", "astre", "aston" e "astu". Às vezes muda de língua e usa o alfabeto russo. */
@@ -49,6 +51,12 @@ export function afterName(heard: string, own: readonly string[] = []): string | 
   const glued = GLUED.exec(flat(word[0]));
   return glued ? after(word.index + glued[0].length) : undefined;
 }
+
+/** O nome foi mesmo escrito, e não só algo parecido. */
+export const isCertain = (heard: string, own: readonly string[] = []): boolean => {
+  const words = tokens(heard).slice(0, LEAD);
+  return words.some((word) => NAME.test(word)) || words.some((word, i) => own.includes(word) || own.includes(`${word} ${words[i + 1]}`));
+};
 
 const HUSH = new Set([
   "para", "pare", "parar", "para ai", "pode parar", "chega", "silencio", "quieto", "cala", "cala a boca", "cancela", "cancelar", "deixa", "deixa pra la",

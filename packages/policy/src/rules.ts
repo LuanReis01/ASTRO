@@ -55,9 +55,11 @@ export const RULES: Rules = {
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,
-  // Acender uma lâmpada ou falar em casa desfaz-se logo. Uma ordem livre à Alexa pode comprar ou telefonar.
+  // Ligar um aparelho ou falar em casa desfaz-se logo, e o plugin da casa pergunta quando a conversa já leu conteúdo externo.
+  // Sincronizar só procura, e uma conta nova liga-a a própria pessoa. Uma ordem livre à Alexa pode comprar ou telefonar.
   astro_home_list: 1,
-  astro_home_light: 1,
+  astro_home_set: 1,
+  astro_home_sync: 1,
   astro_home_say: 1,
   astro_home_alexa: 2,
   // Pedir trabalho a um agente. O plugin dos agentes pede aprovação para planear depois de conteúdo externo.

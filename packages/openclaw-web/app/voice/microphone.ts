@@ -3,8 +3,6 @@ import type { Step } from "./personal.ts";
 
 export interface Microphone {
   readonly context: AudioContext;
-  /** O navegador retira do microfone o que sai pelo altifalante. */
-  readonly cancelsEcho: boolean;
   /** Passa a reconhecer também esta voz. */
   learn(personal: Float32Array | undefined): void;
 }
@@ -31,7 +29,6 @@ export async function openMicrophone(signal: AbortSignal, listener: Listener): P
   const track = stream.getAudioTracks()[0]!;
   signal.addEventListener("abort", () => track.stop(), { once: true });
   if (signal.aborted) return void track.stop();
-  const cancelsEcho = Boolean(track.getSettings().echoCancellation);
 
   const context = new AudioContext();
   signal.addEventListener("abort", () => void context.close(), { once: true });
@@ -64,7 +61,7 @@ export async function openMicrophone(signal: AbortSignal, listener: Listener): P
   document.addEventListener("visibilitychange", () => { wake(); void keepScreen(signal); }, options);
   void context.resume();
   void keepScreen(signal);
-  return { context, cancelsEcho, learn: (personal) => order({ personal }) };
+  return { context, learn: (personal) => order({ personal }) };
 }
 
 /** No telemóvel, o ecrã apagado corta o microfone. Enquanto a página está à vista, fica aceso. */

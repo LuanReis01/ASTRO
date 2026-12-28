@@ -79,7 +79,6 @@ export class Mouth {
   /** Onde a frase atual ficou, em segundos. */
   #offset = 0;
   #paused = false;
-  #saying = "";
 
   constructor(context: AudioContext, output: AudioNode, synth: Synth, onChange: () => void) {
     this.#context = context;
@@ -93,8 +92,6 @@ export class Mouth {
   get audible(): boolean { return this.#speaking; }
   /** Ainda há alguma coisa por dizer. */
   get busy(): boolean { return this.#lines.length > 0; }
-  /** O que disse nesta resposta, para reconhecer o eco. */
-  get saying(): string { return this.#saying; }
 
   prepare(text: string): Sound { return new Sound(this.#context, this.#synth, text); }
 
@@ -133,7 +130,6 @@ export class Mouth {
     this.#lines = [];
     this.#offset = 0;
     this.#paused = false;
-    this.#saying = "";
     this.#silence();
     this.#volume(1);
     this.#onChange();
@@ -168,7 +164,6 @@ export class Mouth {
       if (ready > 0) {
         this.#speaking = true;
         this.#at = this.#context.currentTime + 0.02;
-        if (this.#offset === 0) this.#saying += ` ${line.text}`;
         this.#onChange();
       }
     }

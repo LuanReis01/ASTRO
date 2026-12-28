@@ -19,7 +19,7 @@ html, body, #root { height: 100%; margin: 0; }
 body { overflow: hidden; -webkit-text-size-adjust: 100%; }
 h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
 ul { list-style: none; }
-button, textarea { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; background: none; border: 1px solid var(--line); border-radius: 10px; min-height: 44px; padding: 0 1rem; }
 button:hover:not(:disabled) { border-color: var(--soft); }
 button:disabled { cursor: default; opacity: .5; }
@@ -136,6 +136,14 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .approval dt { color: var(--soft); font-size: .8125rem; }
 .approval dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* Ligar uma conta da casa */
+.link form { display: flex; flex-direction: column; gap: .75rem; }
+.link label { display: grid; gap: .25rem; color: var(--soft); font-size: .875rem; }
+.link input { min-height: 44px; min-width: 0; padding: 0 .875rem; background: var(--ground); border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 1rem; }
+.qr { width: min(100%, 16rem); height: auto; border-radius: 10px; stroke: none; }
+.qr .paper { fill: #fff; }
+.qr .ink { fill: #000; }
 
 /* Conversa falada */
 .ear { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; max-width: 44rem; margin: 0 auto; padding: 0 1rem; color: var(--soft); font-size: .9375rem; }

@@ -1,6 +1,6 @@
 # 11. Conversa falada, com a palavra "ASTRO"
 
-**Estado:** aceite (2026-12-27)
+**Estado:** aceite (2026-12-27; interrupção e conversa aberta mudadas em 2026-12-28)
 
 ## Contexto
 
@@ -12,12 +12,14 @@ O utilizador quer falar com o ASTRO sem carregar em botões: diz "ASTRO", como �
 - **Modelo próprio, treinado para "ASTRO"**, sobre as características de fala do openWakeWord (Apache 2.0). Os modelos já prontos do openWakeWord não têm esta palavra. Os do sherpa-onnx, em inglês e em espanhol, falharam demasiado em testes. O Porcupine exige conta e tem limites de uso.
 - **Duas confirmações.** O modelo do aparelho é pequeno e engana-se. Quando acha que ouviu a palavra, grava até haver silêncio e envia à VM, onde o Parakeet transcreve. Se a frase não começar por "ASTRO", ou por algo que o Parakeet confunda com isso, é deitada fora sem ninguém dar por nada.
 - **Sinal sonoro só com quase certeza** (0,6). Entre 0,2 e 0,6 grava calado, para não tocar à toa. Se a pessoa só disse o nome, a transcrição confirma-o e o sinal toca então.
-- **Falar por cima cala o ASTRO**, sem precisar do nome. Depende de o navegador retirar o som do altifalante do que o microfone ouve; se não o fizer, só o nome o interrompe. Enquanto não se sabe o que foi dito, ele continua, e baixa o volume se a voz durar, porque pode ser o eco dele. Se for, ou se for só um barulho, até desligar a escuta só o nome o interrompe.
+- **Enquanto o ASTRO fala, só o nome o interrompe.** Antes bastava falar por cima, e na casa do utilizador os ruídos e o próprio eco cortavam-lhe as respostas. Quando parece ter ouvido o nome, baixa o volume, e só se cala depois de a transcrição o confirmar.
+- **O nome só é preciso para começar.** Depois de cada resposta, ouve 10 segundos sem o nome, e a página diz "Pode falar". Um ruído não faz recomeçar a contagem. A conversa acaba com o silêncio, marcado por dois toques a descer, ou com uma despedida ("tchau", "é só isso", "obrigado"), a que responde "Até já.".
+- **Sem o nome, nem tudo é um pedido.** São ignorados sons sem palavras e vozes com menos de um quarto do volume de quem chamou. O modelo sabe que o nome não foi dito, e responde só "…" ao que for claramente da televisão ou de outra conversa. Isso não é lido, e acaba a conversa.
 - **A resposta é dita frase a frase**, à medida que chega. O som de cada frase toca enquanto ainda está a ser criado. Se demorar mais de 2,5 segundos, diz "Um instante.".
 - **A transcrição começa ao fim de 0,3 segundos de silêncio,** enquanto se espera pelos 0,8 que dão o pedido por acabado. Se a pessoa continuar a falar, deita-se fora.
 - **O som vai por HTTP,** porque o WebSocket do OpenClaw só entrega respostas inteiras. A página pede-o pela ligação autenticada e recebe um endereço ao acaso, que serve uma vez.
 - **O modelo sabe que o pedido foi falado**, e que a transcrição pode ter erros.
-- **Autorizações só no ecrã.** Por voz, qualquer pessoa na sala podia aprovar. O ASTRO avisa que precisa delas.
+- **Autorizações no ecrã,** porque qualquer pessoa na sala pode falar. O ASTRO avisa que precisa delas. A exceção é enviar um e-mail ([decisão 26](0026-autorizar-por-voz.md)).
 - **No PC, uma janela que abre com o Windows** ([guia](../../infra/windows/ouvir-sempre.md)). No iPhone, a página aberta, ou um atalho que a abre com `?ouvir`.
 
 ## Medições
@@ -41,4 +43,5 @@ Enganos, em fala contínua sem a palavra: cerca de 24 ativações por hora em 12
 - **O PC e o telemóvel à escuta na mesma sala respondem os dois.**
 - **Cada engano envia à VM alguns segundos do que se disse.** São transcritos e deitados fora, sem ficarem em lado nenhum.
 - **Não distingue pessoas.** Quem disser "ASTRO" fala com ele.
+- **Nos segundos de conversa aberta, a voz de outra pessoa perto do microfone pode ser tomada por uma pergunta.**
 - O eco e a interrupção foram testados com som gravado, sem altifalante real.
