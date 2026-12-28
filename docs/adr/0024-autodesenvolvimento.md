@@ -1,6 +1,6 @@
 # 24. O ASTRO propõe melhorias, e o dono decide
 
-**Estado:** aceite (2026-12-28) para a pesquisa, as propostas e a decisão. A passagem a código está em aberto (ver o fim).
+**Estado:** aceite (2026-12-28). O dono escolheu no mesmo dia como uma proposta passa a código.
 
 ## Contexto
 
@@ -24,11 +24,21 @@ O dono quer que o ASTRO se informe de novidades para ficar cada vez mais parecid
 - "Grátis" é a leitura que o modelo faz da página. Não há barreira que o garanta.
 - Os testes usam uma pesquisa e modelos falsos com o OpenClaw real.
 
-## Em aberto: como uma proposta aprovada passa a código
+## Como uma proposta aprovada passa a código
+
+O ASTRO entrega-a a uma tarefa do Claude Code na nuvem, que o dono cria uma vez ([guia](../../infra/melhorias/ligar.md)).
+
+- **O código de acesso só inicia essa tarefa.** Fica na VM, sai do ambiente do Gateway no arranque e vai nas cópias cifradas.
+- **Quem manda é o texto que o dono colou na tarefa.** A melhoria chega marcada como dados não confiáveis, porque foi escrita a partir de páginas da Internet.
+- **A tarefa nunca junta o pull request**, não tem conectores e não pode enfraquecer autorizações. Estas regras são texto, não uma barreira técnica: por isso o dono revê antes de juntar.
+- **Um pedido, um trabalho.** O serviço não reconhece pedidos repetidos. O ASTRO marca a melhoria antes de a enviar e só repete quando é certo que não começou: limite atingido, serviço cheio ou sem ligação. Na dúvida, avisa e espera que o dono aprove outra vez.
+- **`astro melhorias testar` não gasta o plano:** envia um texto maior do que o serviço aceita. Um código certo recebe o erro 400 e um errado o 401. É uma dedução da documentação. Se um dia o texto for aceite, começa por uma frase que manda a tarefa terminar logo.
+
+As opções consideradas:
 
 | Opção | A favor | Contra |
 | --- | --- | --- |
-| **Tarefa do Claude Code na nuvem, chamada pelo ASTRO** (recomendada) | Trabalha numa máquina à parte, no repositório, com testes e um pull request. O código de acesso guardado na VM só serve para iniciar essa tarefa | Gasta o plano Pro. Exige que o dono crie a tarefa e guarde o código na VM. É uma função em pré-visualização |
+| **Tarefa do Claude Code na nuvem, chamada pelo ASTRO** (escolhida) | Trabalha numa máquina à parte, no repositório, com testes e um pull request. O código de acesso guardado na VM só serve para iniciar essa tarefa | Gasta o plano Pro. Exige que o dono crie a tarefa e guarde o código na VM. É uma função em pré-visualização |
 | Issue no GitHub, com um token só para issues | Fica tudo registado no repositório | O token permite escrever e apagar texto em todos os issues, e continua a faltar quem os leia |
 | O dono leva o texto ao projeto | Sem credenciais | Depende dele a cada vez |
 | O próprio ASTRO altera o seu código na VM | Imediato | Recusada: a VM tem a memória e as contas, e um erro ou uma página maliciosa podiam mudar as regras que o limitam |
