@@ -227,11 +227,11 @@ ligar_contas() {
   astro estado | grep -F "IA raciocínio: Claude Pro (claude-sonnet-5-6)" && astro modelo testar
 }
 teste "contas: liga a Cloudflare e o Claude" ligar_contas
-teste "contas: o dia a dia vai para a gratuita" bash -c "$(declare -f perguntar); perguntar dia 'Que horas são?' | grep 'Resposta da Cloudflare'"
+teste "contas: o dia a dia vai para a gratuita" bash -c "$(declare -f perguntar); perguntar dia 'Quem descobriu o Brasil?' | grep 'Resposta da Cloudflare'"
 teste "contas: um pedido difícil vai para o Claude Code, dentro das restrições do serviço" bash -c "$(declare -f perguntar); perguntar dificil 'Cria uma planilha de despesas' | tee /dev/stderr | grep 'Resposta do claude-sonnet-5-6'"
 desligar_contas() {
   astro modelo desligar cloudflare && ! grep CLOUDFLARE /etc/astro/modelo.env || return 1
-  perguntar so-claude "Que horas são?" | grep 'Resposta do claude-haiku-5-5' || return 1
+  perguntar so-claude "Quem descobriu o Brasil?" | grep 'Resposta do claude-haiku-5-5' || return 1
   printf '%s\n%s\n' "$conta" "$token_ia" | astro modelo cloudflare
 }
 teste "contas: desligar uma deixa a outra a responder" desligar_contas
