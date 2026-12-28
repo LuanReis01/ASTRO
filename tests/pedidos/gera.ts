@@ -13,7 +13,7 @@ import { answer, startFakeModel } from "../integration/fake-model.ts";
 import { startGateway } from "../integration/gateway.ts";
 import { startHouse } from "../integration/home/house.ts";
 import { pair } from "../integration/paired.ts";
-import { CASES } from "./casos.ts";
+import { CASES, PROPOSALS } from "./casos.ts";
 
 interface Tool { readonly type: string; readonly function: { readonly name: string; readonly description: string } }
 interface Body { readonly messages: Array<{ readonly role: string; readonly content: unknown }>; readonly tools: Tool[]; readonly [name: string]: unknown }
@@ -54,19 +54,30 @@ const offered = new Set(everything.tools.map((tool) => tool.function.name));
 const absent = GROUPS.flatMap(({ tools }) => tools).filter((name) => !offered.has(name));
 if (absent.length) console.log("Sem estas ferramentas:", absent.join(", "));
 
-const requests = [];
-for (const one of CASES) {
+async function propose() {
+  const { rows: [run] } = await db.pool.query("insert into memory.improvement_runs (told_at) values (now()) returning id");
+  for (const [i, title] of PROPOSALS.entries()) {
+    await db.pool.query(`insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources)
+      values ($1, $2, $3, 'Novidade inventada.', 'Benefício inventado.', 'Mudança inventada.', 'Baixo.', '[]')`, [i + 1, run.id, title]);
+  }
+}
+
+const requests: Array<Record<string, unknown>> = [];
+// As que têm propostas ficam para o fim: depois de existirem, vão no contexto de todas as mensagens.
+let proposed = false;
+for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Number(b.propostas ?? false))) {
+  if (one.propostas && !proposed) { proposed = true; await propose(); }
   const { variantes: _v, antes = [], ...rest } = one;
   for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
   const got = await ask(`caso-${one.id}`, one.diz);
   requests.push({ ...rest, ...typeof got === "string" ? { quem: got } : { body: got } });
   console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas`);
 }
-const closedTools = new Set(GROUPS.flatMap(({ tools }) => tools));
 writeFileSync(target, JSON.stringify({
   open: OPEN,
   groups: GROUPS.map(({ name, tools, sections }) => ({ name, sections, tools: everything.tools.filter((tool) => tools.includes(tool.function.name)) })),
-  system: everything.messages[0], always: everything.tools.map((tool) => tool.function.name).filter((name) => !closedTools.has(name)), requests,
+  system: everything.messages[0], proposals: PROPOSALS,
+  requests: CASES.map(({ id }) => requests.find((one) => one.id === id)),
 }));
 app.close();
 await gw.stop();

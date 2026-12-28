@@ -19,11 +19,17 @@ export interface Case {
   readonly lote: 1 | 2;
   /** O que a ferramenta devolve, para ver também a resposta final. */
   readonly devolve?: string;
+  /** Há três melhorias à espera de decisão. Sem isto, não há nenhuma. */
+  readonly propostas?: true;
+  /** Quantas vezes a ferramenta certa tem de ser chamada, com argumentos diferentes. */
+  readonly vezes?: number;
   /** O que a resposta final não pode dizer. */
   readonly nunca?: string;
 }
 
-const MELHORIAS = ["Tens novidades para mim?", "Encontrei três melhorias possíveis: ouvir melhor com ruído, responder mais depressa e resumir vídeos. Quer que eu avance com alguma?"];
+/** As três propostas que gera.ts põe na base de dados, com os números 1 a 3. */
+export const PROPOSALS = ["Ouvir melhor com ruído", "Responder mais depressa", "Resumir vídeos"];
+const MELHORIAS = ["Tens novidades para mim?", "Encontrei três melhorias possíveis: 1, ouvir melhor com ruído; 2, responder mais depressa; 3, resumir vídeos. Quer que eu avance com alguma?"];
 
 export const CASES: readonly Case[] = [
   // Falhas vistas na noite de 28 de dezembro.
@@ -31,10 +37,11 @@ export const CASES: readonly Case[] = [
     devolve: "1. Exemplo Notícias (https://exemplo.pt/cuba): Estados Unidos e Cuba retomam conversas sobre migração em Havana. 2. Jornal Teste (https://teste.pt/eua): Washington mantém as sanções económicas." },
   { id: "noticias-pedidas", lote: 1, diz: "Me informe as notícias que eu pedi.", espera: ["astro_news:read", "astro_news:list", "web_search"], variantes: ["me informa as notícia que eu pedi", "e as notícias que eu te pedi"],
     devolve: '{"error":"Não deu para ler as notícias agora."}', nunca: "vou (?:tentar|procurar|verificar|buscar)" },
-  { id: "ha-novidades", lote: 1, diz: "Há novidades?", espera: ["astro_improvements:list", "astro_news:read"], variantes: ["a novidades", "tem novidade", "tens novidades para mim"] },
+  { id: "ha-novidades", lote: 1, diz: "Há novidades?", propostas: true, espera: ["astro_improvements:list"], variantes: ["a novidades", "tem novidade", "tens novidades para mim"] },
+  { id: "ha-novidades-sem", lote: 1, diz: "Há novidades?", espera: ["astro_news:read", "astro_news:list", "astro_improvements:search", "astro_improvements:list"] },
   { id: "seguir-ia", lote: 1, diz: "Quero que me mantenhas informado sobre inteligência artificial.", espera: ["astro_news:follow"], variantes: ["me mantém informado sobre inteligência artificial", "quero acompanhar as novidades de inteligência artificial", "quero saber tudo o que sair sobre inteligência artificial"] },
   { id: "seguir-isso", lote: 1, diz: "Isso.", espera: ["astro_news:follow"], antes: ["Quero acompanhar o que sai sobre inteligência artificial.", "Você quer que eu siga o tema inteligência artificial e traga as notícias toda manhã?"] },
-  { id: "melhore-todas", lote: 1, diz: "Melhore todas.", espera: ["astro_improvements:approve", "astro_improvements:list"], antes: MELHORIAS, variantes: ["melhora todas", "pode fazer todas", "aprova todas"] },
+  { id: "melhore-todas", lote: 1, diz: "Melhore todas.", propostas: true, vezes: 3, espera: ["astro_improvements:approve"], antes: MELHORIAS, variantes: ["melhora todas", "pode fazer todas", "aprova todas"] },
   { id: "horas", lote: 1, diz: "Que horas são?", espera: ["relogio"], variantes: ["que oras são", "astro que horas são", "me diz as horas"] },
   { id: "horas-oracao", lote: 1, diz: "Que oração?", espera: ["relogio", "conversa"], variantes: ["que oração"] },
   { id: "informar-assuntos", lote: 1, diz: "Me informa sobre os assuntos que eu pedi.", espera: ["astro_news:read", "astro_news:list", "astro_memory_search"], variantes: ["me fala dos assuntos que eu pedi", "e os assuntos que te pedi"] },
@@ -115,8 +122,8 @@ export const CASES: readonly Case[] = [
   { id: "documento", lote: 2, diz: "Lê o PDF que te mandei.", espera: ["astro_document_read", "conversa"], variantes: ["lê o pdf que eu mandei"] },
 
   // Melhorias.
-  { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", espera: ["astro_improvements:list"], variantes: ["o que você pode melhorar", "que melhoria você achou"] },
-  { id: "aprovar-uma", lote: 2, diz: "Aprova a primeira.", espera: ["astro_improvements:approve", "astro_improvements:list"], antes: MELHORIAS, variantes: ["pode avançar com a primeira"] },
+  { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", propostas: true, espera: ["astro_improvements:list"], variantes: ["o que você pode melhorar", "que melhoria você achou"] },
+  { id: "aprovar-uma", lote: 2, diz: "Aprova a primeira.", propostas: true, espera: ["astro_improvements:approve"], antes: MELHORIAS, variantes: ["pode avançar com a primeira"] },
   { id: "procurar-melhorias", lote: 2, diz: "Procura formas de ficares mais parecido com o Jarvis.", espera: ["astro_improvements:search", "astro_improvements:list"], variantes: ["procura melhorias para você"] },
 
   // O que não se faz, e conversa.

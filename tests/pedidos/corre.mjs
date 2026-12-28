@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
 if (!token || !account) throw new Error("Faltam CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente");
-const { open: OPEN, groups, system, always, requests } = JSON.parse(readFileSync(new URL("./pedidos.json", import.meta.url), "utf8"));
+const { open: OPEN, groups, system, proposals, requests } = JSON.parse(readFileSync(new URL("./pedidos.json", import.meta.url), "utf8"));
 const RESULTS = new URL("./resultados.json", import.meta.url);
 const results = existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, "utf8")) : {};
 const batch = Number(flag("lote") ?? 0), max = Number(flag("max") ?? 15), cap = Number(flag("teto") ?? 1500), only = flag("so")?.split(",");
@@ -58,8 +58,8 @@ const read = (args) => { try { return typeof args === "string" ? JSON.parse(args
 const fits = (wish, { name, args }) => { const [tool, action] = wish.split(":"); return tool === name && (!action || args.action === action); };
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
-async function judge({ espera, devolve, nunca, body }) {
-  const done = [];
+async function judge({ espera, devolve, nunca, vezes = 1, body }) {
+  const done = [], hits = new Set();
   let ms = 0, said = "", hit = false;
   for (let turn = 0; turn < 4; turn++) {
     const answer = await send(body);
@@ -77,19 +77,23 @@ async function judge({ espera, devolve, nunca, body }) {
       } else {
         call.missing = !offered.has(call.name);
         done.push(call);
-        hit ||= espera.some((wish) => fits(wish, call));
+        if (espera.some((wish) => fits(wish, call))) hits.add(JSON.stringify(call.args));
+        hit = hits.size >= vezes;
         // Sem nada guardado, o modelo tem de passar ao passo seguinte.
-        result = hit && devolve ? devolve : call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}';
+        result = hit && devolve ? devolve
+          : call.name === "astro_improvements" && call.args.action === "list" ? JSON.stringify({ improvements: proposals.map((title, i) => ({ number: i + 1, title, status: "proposed" })) })
+          : call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}';
       }
       body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
     if (hit && !devolve) return { verdict: "certo", done, said, ms };
-    if (!hit && calls.some(({ name }) => name !== OPEN && !/_search$|_list$|_read$/.test(name))) return { verdict: "ferramenta errada", done, said, ms };
+    if (!hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$/.test(name) && !["list", "read", "status"].includes(args.action))) return { verdict: "ferramenta errada", done, said, ms };
   }
   const words = plain(said);
   if (nunca && new RegExp(nunca).test(words)) return { verdict: "disse o que não podia", done, said, ms };
   if (hit) return { verdict: said ? "certo" : "não respondeu", done, said, ms };
+  if (hits.size) return { verdict: `ficou a meio, ${hits.size} de ${vezes}`, done, said, ms };
   if (PROMISE.test(words)) return { verdict: "prometeu sem agir", done, said, ms };
   if (espera.includes("conversa")) return { verdict: said ? "certo" : "não respondeu", done, said, ms };
   return { verdict: done.some(({ name }) => name !== OPEN) ? "ferramenta errada" : "não agiu", done, said, ms };
