@@ -14,7 +14,7 @@ O dono quer que o ASTRO o avise antes de um compromisso e lhe lembre o que inter
 - **O aviso não depende do resumo.** Se o modelo ou o Gmail falharem, chega na mesma o título, a hora e o local.
 - **O resumo só se lê.** Em voz alta e no ecrã bloqueado aparecem apenas o título, a hora e o local.
 - **Cada compromisso avisa uma vez.** Se mudar de hora, volta a avisar.
-- **Usa o mesmo modelo da [triagem](0030-triagem-do-email.md)**, um pedido por compromisso.
+- **Usa o mesmo modelo da [triagem](0034-triagem-do-email.md)**, um pedido por compromisso.
 
 ## Limitações
 
