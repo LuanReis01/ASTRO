@@ -43,11 +43,15 @@ export const createSend = (contact: string): Send => (to, payload, keys) =>
 
 const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1)}…` : text);
 
+interface Device { readonly device_id: string; readonly endpoint: string; readonly p256dh: string; readonly auth: string }
+
 export class Alerts {
   readonly #pool: Pool;
   readonly #send: Send;
   /** Os dispositivos ainda aprovados. Retirar um na VM também lhe corta os avisos. */
   readonly #approved: () => Promise<ReadonlySet<string>>;
+  /** Os últimos dispositivos e chaves lidos, para poder avisar de que a base de dados caiu. */
+  #last: { readonly rows: readonly Device[]; readonly keys: { publicKey: string; privateKey: string } } | undefined;
   readonly #warn: (message: string) => void;
 
   constructor(pool: Pool, options: { send: Send; approved: () => Promise<ReadonlySet<string>>; warn: (message: string) => void }) {
@@ -80,22 +84,32 @@ export class Alerts {
     await this.#pool.query("delete from memory.push_devices where device_id = $1", [deviceId]);
   }
 
+  /** Lê os dispositivos e as chaves, e fica com eles para quando a base de dados não responder. */
+  async remember(): Promise<{ readonly rows: readonly Device[]; readonly keys: { publicKey: string; privateKey: string } }> {
+    const { rows } = await this.#pool.query<Device>("select * from memory.push_devices");
+    return this.#last = { rows, keys: await this.#keys() };
+  }
+
   /** Avisa todos os dispositivos, ou só um. Devolve quantos receberam. Uma falha não impede os outros. */
   async send(alert: Alert, only?: string): Promise<number> {
-    const { rows } = await this.#pool.query<{ device_id: string; endpoint: string; p256dh: string; auth: string }>(
-      "select * from memory.push_devices where $1::text is null or device_id = $1", [only ?? null]);
+    const known = await this.remember().catch((error: unknown) => {
+      if (!this.#last) throw error;
+      return this.#last;
+    });
+    const rows = known.rows.filter(({ device_id }) => only === undefined || device_id === only);
     if (rows.length === 0) return 0;
-    const [keys, approved] = await Promise.all([this.#keys(), this.#approved()]);
+    const { keys } = known;
+    const approved = await this.#approved();
     const payload = JSON.stringify({ ...alert, text: cut(alert.text), spoken: cut(alert.spoken) });
     const sent = await Promise.all(rows.map(async ({ device_id, endpoint, p256dh, auth }) => {
-      if (!approved.has(device_id)) return this.unsubscribe(device_id).then(() => false);
+      if (!approved.has(device_id)) return this.unsubscribe(device_id).then(() => false, () => false);
       try {
         await this.#send({ endpoint, keys: { p256dh, auth } }, payload, keys);
         return true;
       } catch (error) {
         const status = (error as { statusCode?: unknown }).statusCode;
         // O navegador deitou fora esta inscrição: não volta a funcionar.
-        if (status === 404 || status === 410) await this.unsubscribe(device_id);
+        if (status === 404 || status === 410) await this.unsubscribe(device_id).catch(() => undefined);
         else this.#warn(`um dispositivo não recebeu o aviso: ${status ? `HTTP ${String(status)}` : String(error)}`);
         return false;
       }

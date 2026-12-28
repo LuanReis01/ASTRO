@@ -22,6 +22,8 @@ export function createChain(models: readonly string[], now: () => number = Date.
       const wait = Math.min((resting.get(model)?.wait ?? FIRST_MS / 2) * 2, LONGEST_MS);
       resting.set(model, { until: now() + wait, wait });
     },
+    /** Os que estão de fora agora. */
+    resting: () => models.filter(rests),
     answered(model: string): void { resting.delete(model); },
     /** O caminho sem os que estão de fora. Nada, se for para seguir a configuração. */
     route(): Route | undefined {

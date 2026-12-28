@@ -1,6 +1,7 @@
 import { askRecall } from "@astro/memory/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { offerSigns } from "@astro/openclaw-watch/signs";
 import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
@@ -125,6 +126,7 @@ export default definePluginEntry({
       apiVersion: 2,
       start({ scheduler }) {
         if (!account) return;
+        offerSigns({ googleRefusedSince: () => account.refusedSince });
         const calendar = new Calendar(account, zone);
         // Atrasar a primeira resposta do dia seria pior do que não ter o calendário nela.
         offerDay((date) => calendar.list(date, date, undefined, AbortSignal.timeout(5_000)));

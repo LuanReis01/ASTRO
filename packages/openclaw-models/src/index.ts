@@ -1,4 +1,5 @@
 import { bringsDocuments } from "@astro/openclaw-documents/bridge";
+import { offerSigns } from "@astro/openclaw-watch/signs";
 import { agentOf } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createChain } from "./chain.ts";
@@ -23,6 +24,7 @@ export default definePluginEntry({
     const router = createRouter(complex);
     const everyday = api.config.agents?.defaults?.model;
     const chain = createChain(typeof everyday === "object" ? [everyday.primary, ...(everyday.fallbacks ?? [])].filter((model) => model !== undefined) : []);
+    offerSigns({ resting: chain.resting });
     const said = new Said();
     const warm = new Warm(api.runtime.subagent);
     api.on("before_agent_run", (_event, { sessionKey }) => {

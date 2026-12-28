@@ -24,6 +24,8 @@ export interface Reply {
 }
 
 export interface Gateway {
+  /** O que a monitorização da VM escreveria. */
+  readonly healthFile: string;
   readonly dataDir: string;
   readonly port: number;
   readonly token: string;
@@ -92,6 +94,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-home", join(ROOT, "packages/openclaw-home"))
     .replace("/opt/astro/packages/openclaw-improvements", join(ROOT, "packages/openclaw-improvements"))
     .replace("/opt/astro/packages/openclaw-watch", join(ROOT, "packages/openclaw-watch"))
+    .replace("/var/lib/astro/vigia", join(home, "vigia"))
+    .replace("/var/lib/astro-monitor", home)
     .replace("/opt/astro/packages/openclaw-agents", join(ROOT, "packages/openclaw-agents"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
@@ -106,7 +110,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   config = config.replace('"astro-improvements": { enabled: true', `"astro-improvements": { enabled: true, config: { registry: ${JSON.stringify(options.registry ?? "http://127.0.0.1:1")} }`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [\n", `allow: [\n"${tool}",`);
   if (options.fakeWeb) config = config.replace("fetch: { enabled: true,", "fetch: { enabled: true, useTrustedEnvProxy: true,")
-    .replace('"astro-watch": { enabled: true', '"astro-watch": { enabled: true, config: { trustedProxy: true }');
+    .replace('"astro-watch": { enabled: true, config: {', '"astro-watch": { enabled: true, config: { trustedProxy: true,');
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");
@@ -162,6 +166,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   };
 
   const gateway: Gateway = {
+    healthFile: join(home, "estado.json"),
     dataDir,
     port, token,
     log: () => output,

@@ -24,8 +24,10 @@ describe("um modelo que recusou", () => {
   test("quando volta a responder, a conta recomeça", () => {
     const models = chain(GEMMA, HAIKU);
     models.refused(GEMMA);
+    assert.deepEqual(models.resting(), [GEMMA]);
     time += 10 * MIN;
     models.answered(GEMMA);
+    assert.deepEqual(models.resting(), []);
     models.refused(GEMMA);
     time += 10 * MIN;
     assert.equal(models.route(), undefined);

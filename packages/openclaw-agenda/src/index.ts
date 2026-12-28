@@ -16,6 +16,7 @@ import { createTools, TOOLS } from "./tools.ts";
 import { UNDO, Undo } from "./undo.ts";
 
 const TICK_MS = 10_000;
+const DEVICES_MS = 60 * 60_000;
 
 export default definePluginEntry({
   id: "astro-agenda",
@@ -99,6 +100,7 @@ export default definePluginEntry({
           id: "lembretes", delayMs: 0, everyMs: TICK_MS,
           run: async () => { await agenda.collect(); await delivery.reminders(scheduler.signal); },
         });
+        scheduler.schedule({ id: "dispositivos", delayMs: 0, everyMs: DEVICES_MS, run: () => alerts.remember().then(() => undefined, () => undefined) });
         // À parte, para uma tarefa demorada não atrasar os lembretes.
         scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: async () => { if (!isStopped()) await delivery.tasks(scheduler.signal); } });
       },

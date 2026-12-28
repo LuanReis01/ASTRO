@@ -134,6 +134,9 @@ importers:
       '@astro/openclaw-agenda':
         specifier: workspace:*
         version: link:../openclaw-agenda
+      '@astro/openclaw-watch':
+        specifier: workspace:*
+        version: link:../openclaw-watch
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy
@@ -216,6 +219,9 @@ importers:
       '@astro/openclaw-documents':
         specifier: workspace:*
         version: link:../openclaw-documents
+      '@astro/openclaw-watch':
+        specifier: workspace:*
+        version: link:../openclaw-watch
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy
@@ -235,6 +241,9 @@ importers:
       '@astro/openclaw-agenda':
         specifier: workspace:*
         version: link:../openclaw-agenda
+      '@astro/openclaw-watch':
+        specifier: workspace:*
+        version: link:../openclaw-watch
       '@astro/openclaw-web':
         specifier: workspace:*
         version: link:../openclaw-web
