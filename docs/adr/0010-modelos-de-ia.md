@@ -24,6 +24,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
   - o contexto que acompanhou as mensagens antigas (memória, horas, agenda), porque o da atual o substitui.
 
   Um pedido simples passou de cerca de 50 000 para 14 300 caracteres. Nada disto é uma proteção: a política e as autorizações decidem cada ferramenta como antes, e as regras de segurança do ASTRO vão sempre. O Claude recebe tudo.
+- **Aquecer (2026-12-28).** O primeiro pedido depois de arrancar demorava mais a preparar. O plugin `astro-models` prepara um pedido 5 segundos depois de arrancar e após 15 minutos sem uso, para-o antes do modelo e apaga essa conversa: não gasta quota nem fica guardado. Medido aqui, em 3 pares de arranques: 1,8 a 1,9 segundos em vez de 2,9 a 3,3. O ganho depois de muito tempo parado ainda não foi medido.
 - **Responder depressa: Gemma 4 em vez de Qwen (2026-12-28).** O dono achou as respostas lentas. Na VM, com pedidos reais, o Qwen 3.8 27B levou 12 segundos por resposta: uns 4 a ler o pedido e o resto a pensar e a escrever. Com os mesmos pedidos inventados, uma vez cada um, na VM:
 
   | Modelo | 1.ª frase ou ferramenta | Neurons por pedido simples | Escolhas |

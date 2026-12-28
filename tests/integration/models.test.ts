@@ -36,6 +36,13 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     await Promise.all([claude?.stop(), free?.stop()]);
   });
 
+  test("depois de arrancar prepara-se sozinho, sem gastar nenhum modelo", async () => {
+    for (let i = 0; i < 60 && !gw.log().includes("aquecido em"); i++) await new Promise((ok) => setTimeout(ok, 500));
+    assert.match(gw.log(), /astro-models: aquecido em \d+ ms/);
+    assert.equal(free.requestsWith("Aquecer.").length, 0);
+    assert.ok(claude.requests.every(({ body }) => !body.includes("Aquecer.")));
+  });
+
   test("o dia a dia responde com o modelo gratuito e não gasta o Pro", async () => {
     await app.say("dia", answer("O gato chama-se Faísca", { text: "Que nome luminoso!" }));
     assert.match(free.lastRequest(), /O gato chama-se Faísca/);
