@@ -76,13 +76,26 @@ export default definePluginEntry({
       return parts.filter((part) => part !== undefined).join("\n\n") || undefined;
     };
     const guard = createGuard(exposure);
+    const everyday = api.config.agents?.defaults?.model;
+    const reserves = typeof everyday === "object" ? everyday.fallbacks ?? [] : [];
     const review = new Review(pool, memory, async (instructions, message, signal) => {
-      // Sem ferramentas, e com as mesmas reservas que uma conversa se o primeiro modelo estiver esgotado.
-      const { text } = await api.runtime.llm.complete({
-        systemPrompt: instructions, messages: [{ role: "user", content: message }], purpose: "astro-memory.review", signal,
-        execution: { mode: "isolated-agent-runtime", timeoutMs: REVIEW_MS },
-      });
-      return text;
+      const failures: string[] = [];
+      // Fora de uma conversa, o OpenClaw não passa à reserva quando a Cloudflare diz que o dia acabou.
+      for (const model of [undefined, ...reserves]) {
+        try {
+          // Sem ferramentas: o que a pessoa disse só pode dar factos.
+          const { text } = await api.runtime.llm.complete({
+            systemPrompt: instructions, messages: [{ role: "user", content: message }], purpose: "astro-memory.review", signal,
+            ...(model !== undefined && { model }),
+            execution: { mode: "isolated-agent-runtime", timeoutMs: REVIEW_MS },
+          });
+          return text;
+        } catch (error) {
+          signal.throwIfAborted();
+          failures.push(`${model ?? "modelo principal"}: ${String(error)}`);
+        }
+      }
+      throw new Error(`nenhum modelo respondeu (${failures.join("; ")})`);
     });
 
     api.registerMemoryCapability({ promptBuilder: () => GUIDANCE, recallToolNames: ["astro_memory_search"] });
@@ -145,7 +158,7 @@ export default definePluginEntry({
               const saved = await review.run(scheduler.signal);
               if (saved) api.logger.info(`astro-memory: conversa revista, ${saved.length} factos guardados`);
             } catch (error) {
-              api.logger.warn(`astro-memory: a revisão da conversa falhou: ${String(error)}`);
+              api.logger.warn(`astro-memory: a revisão da conversa falhou e fica para mais tarde: ${String(error)}`);
             }
           },
         });

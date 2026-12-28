@@ -19,7 +19,9 @@ modelos_config() {
       if ligado("cloudflare") then "workers-ai/" + $qwen else empty end,
       if ligado("claude") then $dia else empty end ] as $ordem
     # Títulos e resumos automáticos gastariam os poucos pedidos gratuitos.
-    | {agents: {defaults: {model: {primary: $ordem[0], fallbacks: $ordem[1:]}, models: {}, utilityModel: ""}}, plugins: {allow: [], entries: {}}}
+    | {agents: {defaults: {model: {primary: $ordem[0], fallbacks: $ordem[1:]}, models: {}, utilityModel: ""}},
+       # A revisão da conversa escolhe ela a reserva: fora de uma conversa, o OpenClaw nem sempre o faz.
+       plugins: {allow: [], entries: {"astro-memory": {llm: {allowModelOverride: true, allowedModels: $ordem}}}}}
     | if ligado("claude") then
         # O Claude Code responde com a conta do dono. As ferramentas continuam a ser só as do Gateway.
         {agentRuntime: {id: "claude-cli"}} as $cli

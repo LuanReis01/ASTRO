@@ -66,4 +66,28 @@ describe("rever a conversa num OpenClaw real", { concurrency: true, timeout: 110
       await db.drop();
     }
   });
+
+  test("com o gratuito esgotado, a revisão passa ao Haiku", async () => {
+    const [db, claude, free] = await Promise.all([createTestDatabase(), startFakeClaude(), startFakeModel()]);
+    const gw = await startGateway({
+      plugin: true, accounts: {
+        config: accountsConfig(free.baseUrl, "claude", "cloudflare"),
+        env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x", ASTRO_DATABASE_URL: db.url },
+      },
+    });
+    const app = await pair(gw);
+    try {
+      await app.say("familia", LINE);
+      free.exhaust(true);
+      await db.pool.query("update memory.heard set said_at = now() - interval '1 hour'");
+      const request = await eventually(gw, "pedir a revisão ao Haiku", () => claude.requests.find((r) => r.body.includes("Você revê o que uma pessoa disse")));
+      assert.deepEqual(request.tools, []);
+      assert.match(request.model, /haiku/);
+    } finally {
+      app.close();
+      await gw.stop();
+      await Promise.all([claude.stop(), free.stop()]);
+      await db.drop();
+    }
+  });
 });
