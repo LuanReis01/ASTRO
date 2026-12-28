@@ -239,7 +239,8 @@ kill "$ia_falsa"
 
 documentos() {
   [[ $(stat -c '%a %U' /var/lib/astro/documentos) == "700 astro" ]] || return 1
-  ! journalctl -u astro-gateway | grep -i "astro-documents" | grep -iE "error|fail"
+  # Num arranque lento, o OpenClaw escreve os tempos de cada plugin, com "FailedCount=0.0" quando correu bem.
+  ! journalctl -u astro-gateway | grep -i "astro-documents" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail"
 }
 teste "documentos: a pasta é só do ASTRO e o plugin arranca" documentos
 abrir_pdf() {
