@@ -417,6 +417,23 @@ unset ASTRO_GOOGLE_FALSO
 # --- Repetir a instalação ---
 repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto && recordar; }
 teste "instalar outra vez não perde nada" repetir
+copias() { find /var/backups/astro -name '*.age' | wc -l; }
+atualizar_copia() { # a mesma versão não faz cópia; outra faz, e sem conseguir fazê-la não muda nada
+  local antes
+  antes=$(copias)
+  ((antes < 14)) || { echo "há cópias a mais para as contar"; return 1; }
+  ! grep -q "antes de atualizar" "$trabalho/instalar3.log" || return 1
+  echo anterior >/opt/astro/VERSAO
+  mv /etc/astro/copia.pub "$trabalho/copia.pub"
+  falha_com "as cópias não estão ativas" instalar || return 1
+  echo invalida >/etc/astro/copia.pub
+  falha_com "Nada foi alterado" instalar || return 1
+  mv "$trabalho/copia.pub" /etc/astro/copia.pub
+  [[ $(</opt/astro/VERSAO) == anterior && $(copias) == "$antes" ]] && pronto || return 1
+  instalar >"$trabalho/instalar4.log" 2>&1 || { tail -30 "$trabalho/instalar4.log"; return 1; }
+  [[ $(copias) == $((antes + 1)) && $(</opt/astro/VERSAO) != anterior ]] && pronto && recordar
+}
+teste "atualizar faz sempre uma cópia primeiro, e sem ela não avança" atualizar_copia
 casa_desligar() {
   astro casa desligar && [[ ! -e /etc/astro/casa.env && ! -e /var/lib/astro-casa ]] && ! systemctl is-active --quiet astro-casa && [[ ! -e /run/astro-casa-contas.sock ]] &&
     [[ -z $(podman images -q) ]] && astro estado | grep -F "sudo astro casa luz" && pronto
