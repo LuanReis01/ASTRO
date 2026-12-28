@@ -12,6 +12,7 @@
     "test:host": "tests/host/contentor.sh",
     "test:integration:voice": "pnpm build && node --test \"tests/integration/voice/*.test.ts\"",
     "test:integration:memory": "pnpm build && node --test \"tests/integration/memory/*.test.ts\"",
+    "test:integration:home": "pnpm build && node --test \"tests/integration/home/*.test.ts\"",
     "test:integration:web": "pnpm build && node --test \"tests/integration/web/*.test.ts\"",
     "test:recall": "node --test packages/memory/eval/recall.test.ts",
     "memory": "node packages/memory/src/cli.ts",

@@ -75,6 +75,16 @@ importers:
         specifier: 3.6.7
         version: 3.6.7
 
+  packages/openclaw-home:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+    devDependencies:
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+
   packages/openclaw-memory:
     dependencies:
       onnxruntime-node:
@@ -625,6 +635,7 @@ packages:
     peerDependenciesMeta:
       openclaw:
         optional: true
+    bundledDependencies: []
 
   '@openclaw/proc-safe-darwin-arm64@0.4.2':
     resolution: {integrity: sha512-AYIYBUAvJv/p9dFNpluiannT49t7BkGb1MBioL7IG4sZlTHofk4/TsZQRxi0YpDOTdf9R6OGd/3oaF746erJJA==}
