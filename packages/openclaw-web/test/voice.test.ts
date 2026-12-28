@@ -136,7 +136,18 @@ describe("a vez de falar", () => {
     const asked = run(turn, 9, 0, 0, "speaking").find(({ kind }) => kind === "named");
     assert.ok(asked?.kind === "named");
     turn.confirm(asked.audio, true);
-    assert.equal(run(turn, 12, 0, 0).at(-1)?.kind, "said");
+    const said = run(turn, 12, 0, 0).at(-1);
+    assert.ok(said?.kind === "said" && said.complete);
+  });
+  test("se continua a falar depois de confirmado o nome, o pedido é a gravação inteira", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 0.4, 1, "speaking");
+    const asked = run(turn, 9, 0, 1, "speaking").find(({ kind }) => kind === "named");
+    assert.ok(asked?.kind === "named");
+    turn.confirm(asked.audio, true);
+    run(turn, 8, 0, 1);
+    const said = run(turn, 12, 0, 0).at(-1);
+    assert.ok(said?.kind === "said" && !said.complete);
   });
   test("com quase certeza, ou se a pessoa seguiu logo com o pedido, não pede confirmação", () => {
     for (const [wake, spoken] of [[0.9, 0], [0.4, 10]] as const) {

@@ -94,8 +94,8 @@ export class Voice {
   #answering: boolean | undefined;
   /** O que se está a ouvir começou numa conversa aberta: o nome não é preciso, mesmo que tenha parecido ouvir-se. */
   #free: boolean | undefined;
-  /** A transcrição já encontrou o nome no princípio do que se está a ouvir. */
-  #confirmed = false;
+  /** A transcrição já encontrou o nome no princípio do que se está a ouvir, seguido disto. */
+  #confirmed: string | undefined;
   /** A conversa do último pedido falado. */
   #chat: string | undefined;
   /** Muda a cada pedido, para deitar fora transcrições atrasadas. */
@@ -211,7 +211,7 @@ export class Voice {
     this.#turn = new Turn(MAYBE, SURE);
     this.#answering = undefined;
     this.#free = undefined;
-    this.#confirmed = false;
+    this.#confirmed = undefined;
     this.#listeningTo = 0;
     this.#transcribing = false;
     this.#early = undefined;
@@ -386,7 +386,7 @@ export class Voice {
     if (request !== undefined || this.#free && !isNoise(heard)) {
       const event = this.#turn.confirm(audio, request !== "");
       if (!event) return;
-      this.#confirmed = request !== undefined;
+      this.#confirmed = request;
       this.#take(event);
     } else {
       this.#turn.dismiss(audio);
@@ -402,10 +402,10 @@ export class Voice {
     }
   }
 
-  async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
+  async #understand({ audio, named, complete }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
     const silent = performance.now();
     const confirmed = this.#confirmed;
-    this.#confirmed = false;
+    this.#confirmed = undefined;
     const request = ++this.#request;
     const answering = this.#answering === true;
     this.#answering = undefined;
@@ -419,7 +419,9 @@ export class Voice {
     let heard = "";
     try {
       const again = () => this.#store.hear(toWavBase64(audio), id, named && !free);
-      heard = await (early ? early.text.catch(again) : again());
+      // "ASTRO, para" já se percebeu. A gravação inteira tem também a voz do ASTRO até se calar, e confundia-o.
+      if (complete && confirmed && isHush(confirmed)) heard = `ASTRO, ${confirmed}`;
+      else heard = await (early ? early.text.catch(again) : again());
     } catch (error) {
       console.error(error);
       if (request === this.#request) this.#set({ problem: "Não consegui entender o áudio: o serviço de voz não respondeu." });
@@ -430,7 +432,7 @@ export class Voice {
     const level = strength(audio);
     const called = afterName(heard, this.#personal?.names);
     // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
-    const wanted = named && !confirmed && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
+    const wanted = named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
     if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
     else if (wanted === undefined) this.#store.note(named && !free ? "sem-nome" : "ignorou");
     if (wanted === "") {
