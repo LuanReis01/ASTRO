@@ -3,14 +3,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { consumeApproval, describe } from "@astro/policy";
+import { ask, consumeApproval, describe, isFromOwner, onUnanswered } from "@astro/policy";
 import { createGate } from "../src/gate.ts";
+import type { Later } from "../src/later.ts";
 
 const setup = () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-gate-"));
   const audit = () => readFileSync(join(dir, "audit.jsonl"), "utf8");
-  return { dir, gate: createGate(dir), audit };
+  const kept: Array<Omit<Later, "id" | "askedAt">> = [];
+  return { dir, gate: createGate(dir, { keep: (one) => kept.push(one) }), audit, kept };
 };
+const later = (one: Omit<Later, "id" | "askedAt">): Later => ({ ...one, id: "x", askedAt: 0 });
 const send = { toolName: "message", params: { action: "send", to: "ana@example.com", text: "Olá" } };
 
 test("nível 1 passa e fica registado", () => {
@@ -45,17 +48,18 @@ test("um pedido comprido lê-se por inteiro enquanto espera, e nunca o de outra 
   gate.evaluate({ ...long, params: { body: "outro" } });
   assert.equal(gate.pending("c1"), undefined);
   approval!.onResolution("deny");
-  assert.equal(gate.pending("c1"), undefined);
+  // O primeiro já foi respondido: o que resta é, sem dúvida, o segundo.
+  assert.equal(gate.pending("c1"), '{"body":"outro"}');
 });
 
 test("travão puxado durante a espera bloqueia a ação já aprovada", () => {
   const { dir, gate } = setup();
   assert.ok(gate.evaluate(send)?.requireApproval);
   writeFileSync(join(dir, "brake"), "");
-  assert.equal(gate.recheckBrake()?.block, true);
+  assert.equal(gate.recheck(send)?.block, true);
   assert.equal(gate.evaluate({ toolName: "web_search", params: {} })?.block, true);
   rmSync(join(dir, "brake"));
-  assert.equal(gate.recheckBrake(), undefined);
+  assert.equal(gate.recheck(send), undefined);
 });
 
 test("sem registo não há ação", () => {
@@ -79,4 +83,112 @@ test("só uma aprovação deixa prova, e serve uma vez", () => {
   assert.equal(consumeApproval("outra", "gate-1"), false);
   assert.equal(consumeApproval("r", "gate-1"), true);
   assert.equal(consumeApproval("r", "gate-1"), false);
+});
+
+const forget = (toolCallId: string) => ({ toolName: "astro_memory_forget", params: { id: "f1", content: "O carro é um Clio" }, runId: "r", toolCallId, sessionKey: "agent:main:a" });
+
+test("nível 3: sem o PIN, um “sim” não autoriza; com ele, autoriza uma vez", () => {
+  const { gate, audit } = setup();
+  const first = gate.evaluate(forget("n3-1"))?.requireApproval;
+  assert.equal(first?.severity, "critical");
+  first.onResolution("allow-once");
+  assert.equal(consumeApproval("r", "n3-1"), false);
+  assert.match(gate.recheck(forget("n3-1"))?.blockReason ?? "", /PIN/);
+  assert.match(audit(), /"level":3,"outcome":"confirm:no-pin"/);
+
+  const second = gate.evaluate(forget("n3-2"))?.requireApproval;
+  assert.equal(gate.unlock("outra"), false);
+  assert.equal(gate.unlock("n3-2"), true);
+  second?.onResolution("allow-once");
+  assert.equal(gate.recheck(forget("n3-2")), undefined);
+  assert.equal(consumeApproval("r", "n3-2"), true);
+  assert.equal(gate.recheck(forget("n3-2"))?.block, true);
+});
+
+test("sem identificador da chamada, o nível 3 nunca passa", () => {
+  const { gate } = setup();
+  const { toolCallId: _, ...call } = forget("");
+  gate.evaluate(call)?.requireApproval?.onResolution("allow-once");
+  assert.equal(gate.recheck(call)?.block, true);
+});
+
+test("o PIN não destranca um pedido de nível 2 nem dois com o mesmo identificador", () => {
+  const { gate } = setup();
+  gate.evaluate({ ...send, toolCallId: "n2" });
+  assert.equal(gate.unlock("n2"), false);
+  gate.evaluate(forget("par"));
+  gate.evaluate({ ...forget("par"), runId: "r2" });
+  assert.equal(gate.unlock("par"), false);
+});
+
+test("sem resposta, o pedido fica para depois, e só o que o dono autorizar corre", () => {
+  const { gate, kept, audit } = setup();
+  const call = { ...send, runId: "r", toolCallId: "d1", sessionKey: "agent:main:a" };
+  for (const outcome of ["timeout", "cancelled"]) gate.evaluate(call)?.requireApproval?.onResolution(outcome);
+  assert.deepEqual(kept.map(({ toolName, level }) => [toolName, level]), [["message", 2], ["message", 2]]);
+
+  gate.grant(later(kept[0]!));
+  assert.ok(gate.evaluate({ ...call, params: { ...send.params, to: "outro@example.com" } })?.requireApproval);
+  assert.equal(gate.evaluate({ ...call, runId: undefined, toolCallId: "d2" }), undefined);
+  assert.equal(consumeApproval(undefined, "d2"), true);
+  assert.match(audit(), /"outcome":"confirm:later"/);
+  assert.ok(gate.evaluate({ ...call, toolCallId: "d3" })?.requireApproval);
+});
+
+test("um nível 3 autorizado mais tarde passa também na segunda verificação", () => {
+  const { gate, kept } = setup();
+  gate.evaluate(forget("e1"))?.requireApproval?.onResolution("timeout");
+  gate.grant(later(kept[0]!));
+  assert.equal(gate.evaluate(forget("e2")), undefined);
+  assert.equal(gate.recheck(forget("e2")), undefined);
+});
+
+test("não fica para depois o que foi recusado, interrompido, travado, de um agente ou de uma tarefa agendada", () => {
+  const { gate, kept } = setup();
+  const call = { ...send, runId: "r", toolCallId: "g1", sessionKey: "agent:main:a" };
+  gate.evaluate(call)?.requireApproval?.onResolution("deny");
+  gate.evaluate({ ...call, signal: AbortSignal.abort() })?.requireApproval?.onResolution("cancelled");
+  gate.evaluate({ ...call, sessionKey: "agent:main:subagent:astro-tarefa-1" })?.requireApproval?.onResolution("timeout");
+  gate.evaluate({ ...call, runId: undefined })?.requireApproval?.onResolution("cancelled");
+  const waiting = gate.evaluate(call)?.requireApproval;
+  gate.stop();
+  waiting?.onResolution("timeout");
+  assert.deepEqual(kept, []);
+});
+
+test("um pedido feito por outro plugin também fica para depois, e não volta a perguntar", () => {
+  const { gate, kept } = setup();
+  onUnanswered(gate.unanswered);
+  const call = { toolName: "astro_calendar_create", params: { title: "Dentista" }, runId: "r", sessionKey: "agent:main:a" };
+  const asked = (toolCallId: string) => ask({ title: "x", params: call.params, runId: "r", toolCallId });
+  assert.equal(gate.evaluate({ ...call, toolCallId: "h1" }), undefined);
+  asked("h1")?.requireApproval.onResolution("timeout");
+  assert.equal(kept[0]?.level, 1);
+  gate.grant(later(kept[0]!));
+  gate.evaluate({ ...call, toolCallId: "h2" });
+  assert.equal(isFromOwner({ runId: "r", toolCallId: "h2" }), true);
+  assert.equal(isFromOwner({ runId: "r", toolCallId: "h1" }), false);
+  assert.equal(asked("h2"), undefined);
+  assert.equal(consumeApproval("r", "h2"), true);
+  assert.ok(asked("h2"));
+});
+
+test("o travão da página para tudo e solta-se sem reiniciar, mas não solta o da VM", () => {
+  const { dir, gate } = setup();
+  gate.stop();
+  assert.equal(gate.evaluate({ toolName: "web_search", params: {} })?.block, true);
+  assert.equal(createGate(dir).stopped(), true);
+  gate.resume();
+  assert.equal(gate.evaluate({ toolName: "web_search", params: {} }), undefined);
+  writeFileSync(join(dir, "brake"), "");
+  gate.resume();
+  assert.equal(gate.stopped(), true);
+});
+
+test("parar anula o que o dono tinha acabado de autorizar na lista", () => {
+  const { gate } = setup();
+  gate.grant(later({ ...send, level: 2, sessionKey: "agent:main:a" }));
+  gate.stop();
+  gate.resume();
+  assert.ok(gate.evaluate({ ...send, toolCallId: "i1" })?.requireApproval);
 });

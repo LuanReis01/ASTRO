@@ -27,10 +27,10 @@ describe("OpenClaw real com o plugin ASTRO", () => {
     assert.match(reply.body, /"requiresApproval":true/);
   });
 
-  test("nível 3 é recusado", async () => {
+  test("nível 3 não executa sem alguém que aprove", async () => {
     const reply = await gw.invoke("message", { action: "delete" });
     assert.equal(reply.status, 403);
-    assert.match(reply.body, /nível 3/);
+    assert.match(reply.body, /"requiresApproval":true/);
   });
 
   test("o travão bloqueia e solta sem reiniciar", async () => {

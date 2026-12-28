@@ -29,6 +29,23 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
 
+/** Porque é que o plugin da política não aceitou (packages/openclaw-plugin/src/methods.ts). */
+export interface Refusal { readonly reason: string; readonly left?: number; readonly minutes?: number; readonly message?: string }
+
+export function refusal({ reason, left, minutes, message }: Refusal): string {
+  switch (reason) {
+    case "missing": return "Ainda não há um PIN. Crie um primeiro.";
+    case "weak": return "Escolha 6 números menos óbvios. Sequências e repetições, como 123456 ou 111111, não servem.";
+    case "wrong": return left === 1 ? "PIN errado. Resta 1 tentativa." : `PIN errado. Restam ${left} tentativas.`;
+    case "locked": return `Tentativas demais. Espere ${minutes} min e tente de novo.`;
+    case "gone": return "Este pedido já não está à espera.";
+    case "stopped": return "O ASTRO está parado. Volte a ligá-lo primeiro.";
+    case "vm": return "O ASTRO foi travado na VM. Para soltar, use lá: sudo astro soltar";
+    case "failed": return `Foi autorizado, mas não deu certo: ${message}`;
+    default: return "Não deu certo. Tente de novo.";
+  }
+}
+
 const DAY = 86_400_000;
 const startOfDay = (time: number) => new Date(time).setHours(0, 0, 0, 0);
 

@@ -1,5 +1,5 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
-// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento, enviar um e-mail, mandar na
+// Abre ferramentas de nível 1 e, de nível 2 e 3, só esquecer um facto ou um procedimento, enviar um e-mail, mandar na
 // Alexa, mexer em ficheiros do PC e aprovar uma melhoria. O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
 {
   // A identidade do ASTRO, só de leitura.
@@ -174,7 +174,8 @@
       ],
     },
     entries: {
-      "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" } },
+      // Com o travão puxado, recusa a mensagem antes de ela chegar ao modelo, por isso tem de a poder ver.
+      "astro-policy": { enabled: true, config: { dataDir: "/var/lib/astro/policy" }, hooks: { allowConversationAccess: true } },
       "astro-memory": {
         enabled: true,
         config: { modelDir: "/opt/astro/modelos" },

@@ -1,11 +1,17 @@
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
-  appendAudit, decide, describe, describeAll, isBrakeEngaged, recordApproval, RULES, type ApprovalRequest, type Rules, type ToolCall,
+  appendAudit, decide, describe, describeAll, grant, isBrakeEngaged, recordApproval, RULES, UNANSWERED, type ApprovalRequest, type Rules, type ToolCall,
 } from "@astro/policy";
+import type { Later } from "./later.ts";
 
 export interface GateCall extends ToolCall {
   readonly runId?: string | undefined;
   readonly toolCallId?: string | undefined;
+  readonly sessionKey?: string | undefined;
+  /** Diz se a pessoa, ou o próprio pedido, já desistiu. */
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface GateResult {
@@ -14,15 +20,26 @@ export interface GateResult {
   requireApproval?: ApprovalRequest & { pluginId: string };
 }
 
+interface Waiting { readonly text: string; readonly level: 2 | 3; unlockedUntil: number }
+interface Granted { readonly toolName: string; readonly params: Later["params"]; readonly until: number }
+type Seen = Pick<Later, "toolName" | "params" | "level" | "sessionKey"> & { readonly signal: AbortSignal | undefined };
+
 /** O Gateway só o preenche sozinho nos hooks normais. Sem ele, recusa os pedidos desta política. */
 const PLUGIN_ID = "astro-policy";
 const TITLE_MAX = 80;
+/** Entre o PIN certo e a autorização passa um instante. */
+const UNLOCKED_MS = 60_000;
+const SEEN_MAX = 200;
 
 const block = (reason: string): GateResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 
-export function createGate(dataDir: string, rules: Rules = RULES) {
+/** `keep` recebe os pedidos a que ninguém respondeu, para se decidirem mais tarde. */
+export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: Rules; keep?: (request: Omit<Later, "id" | "askedAt">) => void } = {}) {
+  // O travão da VM para o serviço e só se solta lá. O da página deixa-o vivo, para a página o poder soltar.
   const brakePath = join(dataDir, "brake");
+  const pausePath = join(dataDir, "pausa");
   const auditPath = join(dataDir, "audit.jsonl");
+  const stopped = () => isBrakeEngaged(brakePath) || isBrakeEngaged(pausePath);
 
   const record = (call: GateCall, level: 1 | 2 | 3 | null, outcome: string, reason?: string) => {
     const action = call.params["action"];
@@ -38,45 +55,131 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
     });
   };
 
+  const idOf = (runId: string | undefined, toolCallId: string) => `${runId ?? ""}\n${toolCallId}`;
   /** Os pedidos à espera de resposta, por inteiro: o Gateway só mostra os primeiros 512 caracteres. */
-  const waiting = new Map<string, Set<string>>();
-  const wait = (toolCallId: string, text: string) => { waiting.set(toolCallId, (waiting.get(toolCallId) ?? new Set()).add(text)); };
+  const waiting = new Map<string, Set<Waiting>>();
+  /** Nada, se dois pedidos à espera tiverem o mesmo identificador: podia ser o errado. */
+  const only = (toolCallId: string): Waiting | undefined => {
+    const found = waiting.get(toolCallId);
+    return found?.size === 1 ? [...found][0] : undefined;
+  };
+  /** Chamadas de nível 3 autorizadas com o PIN. */
+  const proven = new Set<string>();
+  /** O que o dono autorizou mais tarde, e que corre já a seguir. */
+  let granted: Granted[] = [];
+  /** As últimas chamadas de uma conversa, para guardar as que ficarem sem resposta. */
+  const seen = new Map<string, Seen>();
+
+  const see = ({ toolName, params, runId, toolCallId, sessionKey, agent, signal }: GateCall, level: 1 | 2 | 3) => {
+    // O que não vem de uma conversa do dono, como uma tarefa agendada, não fica para depois.
+    if (!runId || !toolCallId || !sessionKey || agent || sessionKey.includes(":subagent:")) return;
+    seen.set(idOf(runId, toolCallId), { toolName, params: structuredClone(params), level, sessionKey, signal });
+    if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value!);
+  };
+
+  /** Ninguém respondeu. Se quem pediu também não desistiu, o pedido fica para depois. */
+  const unanswered = (runId: string | undefined, toolCallId: string) => {
+    const call = seen.get(idOf(runId, toolCallId));
+    if (!call || call.signal?.aborted || stopped()) return;
+    seen.delete(idOf(runId, toolCallId));
+    const { signal: _, ...request } = call;
+    keep?.(request);
+  };
+
+  const wasGranted = ({ toolName, params }: GateCall): boolean => {
+    granted = granted.filter(({ until }) => until > Date.now());
+    const at = granted.findIndex((one) => one.toolName === toolName && isDeepStrictEqual(one.params, params));
+    if (at >= 0) granted.splice(at, 1);
+    return at >= 0;
+  };
 
   return {
-    /** Nada, se dois pedidos à espera tiverem o mesmo identificador: podia mostrar-se o errado. */
-    pending(toolCallId: string): string | undefined {
-      const texts = waiting.get(toolCallId);
-      return texts?.size === 1 ? [...texts][0] : undefined;
+    stopped,
+    unanswered,
+
+    /** Para tudo já. As chamadas seguintes são recusadas, e as já aprovadas também. */
+    stop(): void {
+      writeFileSync(pausePath, "", { mode: 0o600 });
+      granted = [];
+      record({ toolName: "travao", params: {} }, null, "stop");
+    },
+
+    resume(): void {
+      record({ toolName: "travao", params: {} }, null, "resume");
+      rmSync(pausePath, { force: true });
+    },
+
+    pending: (toolCallId: string): string | undefined => only(toolCallId)?.text,
+
+    /** O PIN estava certo: este pedido pode ser autorizado já a seguir. */
+    unlock(toolCallId: string): boolean {
+      const request = only(toolCallId);
+      if (request?.level !== 3) return false;
+      request.unlockedUntil = Date.now() + UNLOCKED_MS;
+      return true;
+    },
+
+    /** O dono autorizou um pedido guardado. Vale para uma chamada igual, no próximo minuto. */
+    grant({ toolName, params }: Later): void {
+      granted.push({ toolName, params, until: Date.now() + UNLOCKED_MS });
     },
 
     /** Corre antes de todos os outros hooks. Uma exceção aqui bloqueia a chamada. */
     evaluate(call: GateCall): GateResult | undefined {
-      const decision = decide(call, rules, isBrakeEngaged(brakePath));
+      const decision = decide(call, rules, stopped());
+      const { toolCallId, runId } = call;
+      if (decision.outcome !== "deny" && toolCallId && wasGranted(call)) {
+        record(call, decision.level, "confirm:later");
+        if (decision.level === 3) proven.add(idOf(runId, toolCallId));
+        grant(runId, toolCallId);
+        return undefined;
+      }
       record(call, decision.level, decision.outcome, "reason" in decision ? decision.reason : undefined);
 
       if (decision.outcome === "deny") return block(decision.reason);
+      see(call, decision.level);
       if (decision.outcome === "allow") return undefined;
-      if (call.toolCallId) wait(call.toolCallId, describeAll(call.params));
+
+      const { level } = decision;
+      const request: Waiting = { text: describeAll(call.params), level, unlockedUntil: 0 };
+      if (toolCallId) waiting.set(toolCallId, (waiting.get(toolCallId) ?? new Set()).add(request));
       return {
         requireApproval: {
           pluginId: PLUGIN_ID,
           title: `ASTRO: autorizar ${call.toolName}`.slice(0, TITLE_MAX),
           description: describe(call.params),
-          severity: "warning",
+          severity: level === 3 ? "critical" : "warning",
           allowedDecisions: ["allow-once", "deny"],
           timeoutMs: 600_000,
+          timeoutReason: UNANSWERED,
           onResolution: (resolution) => {
-            if (call.toolCallId) waiting.delete(call.toolCallId);
-            record(call, decision.level, `confirm:${resolution}`);
-            if (resolution === "allow-once" && call.toolCallId) recordApproval(call.runId, call.toolCallId);
+            if (toolCallId) {
+              const same = waiting.get(toolCallId);
+              same?.delete(request);
+              if (!same?.size) waiting.delete(toolCallId);
+            }
+            // Outra aplicação pode responder "sim" sem ter mostrado o PIN: aqui não chega.
+            const allowed = resolution === "allow-once" && (level === 2 || request.unlockedUntil > Date.now());
+            record(call, level, resolution === "allow-once" && !allowed ? "confirm:no-pin" : `confirm:${resolution}`);
+            if (!toolCallId) return;
+            if (allowed) {
+              if (level === 3) proven.add(idOf(runId, toolCallId));
+              recordApproval(runId, toolCallId);
+            } else if (resolution !== "allow-once" && resolution !== "deny") unanswered(runId, toolCallId);
           },
         },
       };
     },
 
-    /** Corre depois da aprovação: o travão pode ter sido puxado durante a espera. */
-    recheckBrake(): GateResult | undefined {
-      return isBrakeEngaged(brakePath) ? block("Travão de emergência ativo.") : undefined;
+    /** Corre depois da aprovação: o travão pode ter sido puxado durante a espera, e o nível 3 precisa do PIN. */
+    recheck(call: GateCall): GateResult | undefined {
+      const decision = decide(call, rules, stopped());
+      if (decision.outcome === "deny") return block(decision.reason);
+      if (decision.level !== 3) return undefined;
+      return call.toolCallId && proven.delete(idOf(call.runId, call.toolCallId)) ? undefined
+        : block("esta ação precisa do PIN, que só se digita na página do ASTRO.");
     },
   };
 }
+
+export type Gate = ReturnType<typeof createGate>;

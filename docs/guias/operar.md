@@ -5,8 +5,10 @@
 | Situação | O que fazer |
 | --- | --- |
 | Quero ver se está tudo bem | `sudo astro estado` |
-| O ASTRO fez algo que não devia | `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
-| Voltar a ligar | `sudo astro soltar` |
+| O ASTRO fez algo que não devia | Dizer ou escrever "ASTRO, para tudo", ou carregar em **Parar tudo** na página. Se a página não abrir: `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
+| Voltar a ligar | Na página, **Voltar a ligar** e o PIN. Se paraste com `travar`: `sudo astro soltar` |
+| Autorizar o que ficou por responder | Na página, **Segurança**, "Por autorizar". Cada pedido fica 7 dias |
+| Esqueci o PIN | `sudo astro pin apagar`, e criar outro na página, em **Segurança** |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
 | Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |
 | Ligar um navegador novo | Abrir a página com o Tailscale ligado na tua conta. Se for de outra conta, clicar em **Pedir código** e correr na VM o comando que aparece |

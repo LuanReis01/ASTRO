@@ -179,6 +179,14 @@ travao() {
 }
 teste "o travão para tudo, o serviço não o solta, e soltar repõe" travao
 
+travao_da_pagina() {
+  setpriv --reuid=astro --regid=astro --init-groups touch /var/lib/astro/policy/pausa /var/lib/astro/policy/pin.json
+  astro estado | grep "parado na página" && ! invocar sessions_list | grep '"ok":true' || return 1
+  astro soltar && pronto && invocar sessions_list | grep '"ok":true' || return 1
+  astro pin apagar && [[ ! -e /var/lib/astro/policy/pin.json ]]
+}
+teste "soltar na VM desfaz também a paragem da página, e o PIN apaga-se" travao_da_pagina
+
 # --- Modelo ---
 modelo_mau() { falha_com "não parece uma chave" bash -c 'echo curta | astro modelo anthropic anthropic/claude-sonnet-5-6' && falha_com "tem de começar por" bash -c 'echo x | astro modelo openai anthropic/x'; }
 teste "modelo: recusa dados errados" modelo_mau

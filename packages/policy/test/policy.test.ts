@@ -16,9 +16,11 @@ test("nível 2 pede confirmação", () => {
   assert.equal(decide(call("message", { action: "send" }), RULES, false).outcome, "confirm");
 });
 
-test("nível 3 é recusado", () => {
-  const d = decide(call("message", { action: "delete" }), RULES, false);
-  assert.deepEqual([d.outcome, d.level], ["deny", 3]);
+test("nível 3 pede confirmação reforçada, e apagar da memória é um deles", () => {
+  for (const c of [call("message", { action: "delete" }), call("astro_memory_forget"), call("astro_procedure_forget")]) {
+    const d = decide(c, RULES, false);
+    assert.deepEqual([d.outcome, d.level], ["confirm", 3], c.toolName);
+  }
 });
 
 test("tudo o que não está classificado é recusado", () => {

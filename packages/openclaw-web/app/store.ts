@@ -5,7 +5,8 @@ import { defaultRequest, FileProblem, MAX_FILES, NOT_SENT, prepare, type Attache
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
-import { continues, FAILURE, FAILURES, isCut } from "./words.ts";
+import { isStopAll } from "./voice/words.ts";
+import { continues, FAILURE, FAILURES, isCut, refusal, type Refusal } from "./words.ts";
 
 export type Link =
   | { readonly kind: "starting" | "online" | "offline" }
@@ -37,11 +38,31 @@ export interface Approval {
   readonly title: string;
   readonly description: string;
   readonly toolName: string | null;
+  readonly toolCallId: string | undefined;
+  /** O nível 3 só se autoriza com o PIN. */
+  readonly level: 2 | 3;
   readonly answering: boolean;
   /** A conversa que o pediu. */
   readonly chat: string | undefined;
   /** O envio a que se estava a responder. */
   readonly run: string | undefined;
+}
+
+/** Um pedido a que ninguém respondeu a tempo. */
+export interface Later {
+  readonly id: string;
+  readonly toolName: string;
+  readonly description: string;
+  readonly level: 1 | 2 | 3;
+  readonly askedAt: number;
+}
+
+/** O que o plugin da política diz de si (packages/openclaw-plugin/src/methods.ts). */
+export interface Safety {
+  readonly stopped: boolean;
+  /** Já há um PIN criado. */
+  readonly pin: boolean;
+  readonly later: readonly Later[];
 }
 
 /** Como o plugin da casa descreve a ligação de uma conta (packages/openclaw-home/src/link.ts). */
@@ -74,6 +95,8 @@ export interface State {
   readonly homeLink: HomeLink | undefined;
   /** O que se aprendeu da voz do dono, neste ou noutro aparelho. */
   readonly personal: Personal | undefined;
+  /** Até chegar, não se sabe se o ASTRO está parado. */
+  readonly safety: Safety | undefined;
 }
 
 /** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
@@ -107,7 +130,7 @@ interface ChatEvent {
 interface ApprovalRecord {
   readonly id: string;
   readonly expiresAtMs: number;
-  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null; readonly sessionKey?: string | null; readonly runId?: string | null };
+  readonly request: { readonly title: string; readonly description: string; readonly severity?: string | null; readonly toolName?: string | null; readonly toolCallId?: string | null; readonly sessionKey?: string | null; readonly runId?: string | null };
 }
 
 interface SessionRow {
@@ -145,7 +168,8 @@ const toChat = (row: SessionRow): Chat => ({
 });
 
 const toApproval = ({ id, request }: ApprovalRecord): Approval => ({
-  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false, chat: request.sessionKey ?? undefined, run: request.runId ?? undefined,
+  id, title: request.title, description: request.description, toolName: request.toolName ?? null, toolCallId: request.toolCallId ?? undefined,
+  level: request.severity === "critical" ? 3 : 2, answering: false, chat: request.sessionKey ?? undefined, run: request.runId ?? undefined,
 });
 
 /** Junta vários avisos seguidos numa só leitura. */
@@ -164,7 +188,7 @@ export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
     outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], attached: [],
-    homeLink: undefined, personal: undefined,
+    homeLink: undefined, personal: undefined, safety: undefined,
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
@@ -190,7 +214,7 @@ export class Store {
       unpaired: () => void saveToken(undefined).then(() => this.#enter()),
       refused: (reason) => this.#set({ link: { kind: "refused", reason } }),
       event: (frame) => this.#event(frame),
-      gap: () => { this.#readSoon(); this.#listSoon(); },
+      gap: () => { this.#readSoon(); this.#listSoon(); void this.readSafety(); },
     });
   }
 
@@ -271,6 +295,7 @@ export class Store {
       const chats = list.sessions.map(toChat);
       this.#set({ link: { kind: "online" }, chats, approvals: approvals.map((record) => this.#watchApproval(record)) });
       void this.readPersonal();
+      void this.readSafety();
       // Ao abrir, continua na conversa mais recente, venha ela de que dispositivo vier.
       if (!this.#opened) {
         this.#opened = true;
@@ -397,6 +422,7 @@ export class Store {
       case "session.message":
         if ((payload as { sessionKey?: string }).sessionKey === this.#state.current) this.#readSoon();
         return;
+      case "plugin.astro-policy.changed": return void this.readSafety();
       case "sessions.changed": return this.#listSoon();
       case "plugin.approval.requested": {
         const approval = this.#watchApproval(payload as ApprovalRecord);
@@ -441,6 +467,8 @@ export class Store {
 
   /** Diz se chegou ao Gateway. */
   async send(text: string, id: string = crypto.randomUUID()): Promise<boolean> {
+    // Escrito ou falado, não espera pelo modelo.
+    if (isStopAll(text)) return this.stopAll();
     // Quem fala não vê que um ficheiro ainda está a subir.
     await Promise.all(this.#uploads.values());
     const docs = this.#state.attached.flatMap(({ doc }) => doc ?? []);
@@ -640,6 +668,55 @@ export class Store {
       mark(false);
       this.#set({ problem: "Não consegui enviar a sua decisão. O pedido pode já ter expirado." });
       return false;
+    }
+  }
+
+  /** Um pedido de nível 3: o PIN destranca-o, e a autorização segue pelo caminho de sempre. */
+  async authorize(id: string, pin: string): Promise<string | undefined> {
+    const toolCallId = this.#state.approvals.find((a) => a.id === id)?.toolCallId;
+    return await this.#ask("astro.approval.unlock", { toolCallId, pin }) ?? (await this.answer(id, "allow-once") ? undefined : refusal({ reason: "gone" }));
+  }
+
+  // --- Segurança ---
+
+  async readSafety(tries = EARLY_TRIES): Promise<void> {
+    const safety = await this.#connection.request<Safety>("astro.safety.get", {}).catch(() => undefined);
+    if (safety) this.#set({ safety });
+    else if (tries > 1) setTimeout(() => void this.readSafety(tries - 1), EARLY_RETRY_MS);
+  }
+
+  /** Diz se parou. */
+  async stopAll(): Promise<boolean> {
+    try {
+      await this.#connection.request("astro.safety.stop", {});
+      this.#set({ problem: undefined });
+      void this.readSafety();
+      return true;
+    } catch (error) {
+      console.error(error);
+      this.#set({ problem: "Não consegui parar o ASTRO. Tente de novo ou, na VM, use: sudo astro travar" });
+      return false;
+    }
+  }
+
+  resume(pin?: string): Promise<string | undefined> { return this.#ask("astro.safety.resume", { pin }); }
+
+  setPin(pin: string, current?: string): Promise<string | undefined> { return this.#ask("astro.safety.pin", { pin, current }); }
+
+  /** Autorizar corre a ação na hora, e algumas demoram. */
+  decideLater(id: string, decision: "allow" | "deny", pin?: string): Promise<string | undefined> {
+    return this.#ask("astro.later.decide", { id, decision, pin }, 180_000);
+  }
+
+  /** Um pedido ao plugin da política. Devolve o que correu mal, se correu. */
+  async #ask(method: string, params: object, timeoutMs?: number): Promise<string | undefined> {
+    try {
+      const answer = await this.#connection.request<{ ok: true } | { ok: false } & Refusal>(method, params, timeoutMs);
+      await this.readSafety();
+      return answer.ok ? undefined : refusal(answer);
+    } catch (error) {
+      console.error(error);
+      return "Não consegui falar com o ASTRO. Tente de novo.";
     }
   }
 

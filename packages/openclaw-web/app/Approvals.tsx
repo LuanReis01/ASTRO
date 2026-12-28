@@ -1,26 +1,33 @@
-import type { Approval } from "./store.ts";
+import { PinForm } from "./PinForm.tsx";
+import type { Approval, Store } from "./store.ts";
 import { APPROVALS, details } from "./words.ts";
 
-export function Approvals({ approvals, onAnswer }: {
-  approvals: readonly Approval[];
-  onAnswer: (id: string, decision: "allow-once" | "deny") => void;
-}) {
-  return approvals.map(({ id, title, description, toolName, answering }) => (
+/** O pedido por inteiro, com nomes que se percebem. */
+export const Details = ({ description }: { description: string }) => (
+  <dl>
+    {details(description).map(([name, value]) => (
+      <div key={name}>
+        {name && <dt>{name}</dt>}
+        <dd>{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+export function Approvals({ approvals, store, pin }: { approvals: readonly Approval[]; store: Store; pin: boolean }) {
+  return approvals.map(({ id, title, description, toolName, level, answering }) => (
     <section key={id} className="approval" role="alertdialog" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{APPROVALS[toolName ?? ""] ?? title}</h2>
-      <dl>
-        {details(description).map(([name, value]) => (
-          <div key={name}>
-            {name && <dt>{name}</dt>}
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <Details description={description} />
       {toolName && <p className="quiet">Ferramenta: {toolName}</p>}
-      <div className="choices">
-        <button disabled={answering} onClick={() => onAnswer(id, "deny")}>Recusar</button>
-        <button className="primary" disabled={answering} onClick={() => onAnswer(id, "allow-once")}>Autorizar uma vez</button>
-      </div>
+      {level === 3
+        ? <PinForm store={store} exists={pin} action="Autorizar uma vez" onPin={(typed) => store.authorize(id, typed)} onRefuse={() => void store.answer(id, "deny")} />
+        : (
+          <div className="choices">
+            <button disabled={answering} onClick={() => void store.answer(id, "deny")}>Recusar</button>
+            <button className="primary" disabled={answering} onClick={() => void store.answer(id, "allow-once")}>Autorizar uma vez</button>
+          </div>
+        )}
     </section>
   ));
 }

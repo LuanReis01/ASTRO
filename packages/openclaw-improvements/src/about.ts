@@ -15,7 +15,7 @@ const TODAY = [
   "Google Calendar e Gmail, com autorização antes de enviar",
   "previsão do tempo, com aviso antes da chuva, e vigia de páginas: avisa quando um preço baixa, um produto volta a haver ou um texto aparece",
   "escolha automática entre modelos gratuitos (Qwen na Cloudflare, ChatGPT) e o Claude Pro",
-  "níveis de autorização, registro de ações e travão de emergência",
+  "três níveis de autorização, com PIN para apagar e para o que é crítico, lista de pedidos por autorizar, registro de ações e parada de emergência por voz, na página e na VM",
 ];
 
 /** O que não vale a pena propor. */

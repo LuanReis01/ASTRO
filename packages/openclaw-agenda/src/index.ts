@@ -1,4 +1,5 @@
 import { createExposure } from "@astro/memory/exposure";
+import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
@@ -94,7 +95,7 @@ export default definePluginEntry({
           run: async () => { await agenda.collect(); await delivery.reminders(scheduler.signal); },
         });
         // À parte, para uma tarefa demorada não atrasar os lembretes.
-        scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: () => delivery.tasks(scheduler.signal) });
+        scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: async () => { if (!isStopped()) await delivery.tasks(scheduler.signal); } });
       },
       stop: () => { offerAlert(undefined); return pool.end(); },
     });

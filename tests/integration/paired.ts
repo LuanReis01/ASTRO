@@ -8,6 +8,8 @@ export interface Approval {
   readonly pluginId: string;
   readonly title: string;
   readonly description: string;
+  readonly severity?: string;
+  readonly toolCallId?: string;
 }
 
 export interface Attachment {
@@ -30,16 +32,18 @@ export interface Paired {
   close(): void;
 }
 
+/** O PIN dos testes. O primeiro dispositivo que precisar dele cria-o. */
+export const PIN = "482913";
 const LIMITED = ["operator.read", "operator.write", "operator.approvals"];
 
 // Os ids não se podem repetir quando se volta a ligar ao mesmo Gateway.
 let turns = 0;
 const turnId = (turn: number, session: string) => `turno-${process.pid}-${turn}-${session}`;
 
-/** Liga-se ao Gateway como uma aplicação, com acesso total ou limitado, e responde sempre o mesmo às aprovações. */
+/** Liga-se ao Gateway como uma aplicação, com acesso total ou limitado, e responde sempre o mesmo às aprovações, com o PIN se for preciso. */
 export async function pair(
   gw: Gateway,
-  options: { readonly limited?: boolean; readonly answer?: "allow-once" | "deny"; readonly phone?: boolean } = {},
+  options: { readonly limited?: boolean; readonly answer?: "allow-once" | "deny"; readonly phone?: boolean; readonly pin?: false } = {},
 ): Promise<Paired> {
   const home = mkdtempSync(join(tmpdir(), "astro-app-"));
   const approvals: Approval[] = [];
@@ -62,7 +66,14 @@ export async function pair(
         const data = payload as { id: string; request: Approval; runId: string; state: string };
         if (event === "plugin.approval.requested") {
           approvals.push(data.request);
-          connection.request("plugin.approval.resolve", { id: data.id, decision: options.answer ?? "deny" })
+          const answer = async () => {
+            if (options.answer === "allow-once" && options.pin !== false && data.request.severity === "critical") {
+              await connection.request("astro.safety.pin", { pin: PIN, current: PIN });
+              await connection.request("astro.approval.unlock", { toolCallId: data.request.toolCallId, pin: PIN });
+            }
+            await connection.request("plugin.approval.resolve", { id: data.id, decision: options.answer ?? "deny" });
+          };
+          answer()
             .catch((error: unknown) => { failure = error; });
         }
         if (event === "chat" && ["final", "error", "aborted"].includes(data.state)) finished.get(data.runId)?.();

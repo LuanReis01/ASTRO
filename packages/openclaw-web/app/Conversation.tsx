@@ -24,7 +24,7 @@ const Rich = memo(({ text }: { text: string }) => (
 ));
 
 export function Conversation({ store, state }: { store: Store; state: State }) {
-  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, homeLink } = state;
+  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, homeLink, safety } = state;
   const sent = useMemo(() => {
     const bySend = new Map<string, Doc[]>();
     for (const doc of documents) if (doc.sendId) bySend.set(doc.sendId, [...bySend.get(doc.sendId) ?? [], doc]);
@@ -107,7 +107,7 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
         </div>
         {run && (run.text ? <article className="reply live"><Rich text={run.text} /></article> : <p className="thinking" role="status">Pensando…</p>)}
         {!run && outgoing.some((o) => !o.failed) && <p className="thinking" role="status">Enviando…</p>}
-        <Approvals approvals={approvals} onAnswer={(id, decision) => void store.answer(id, decision)} />
+        <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />
         {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
         {problem && <p className="problem" role="alert">{problem}</p>}
       </div>
