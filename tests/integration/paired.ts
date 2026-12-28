@@ -30,6 +30,9 @@ export interface Paired {
 
 const LIMITED = ["operator.read", "operator.write", "operator.approvals"];
 
+// Os ids não se podem repetir quando se volta a ligar ao mesmo Gateway.
+let turns = 0;
+
 /** Liga-se ao Gateway como uma aplicação, com acesso total ou limitado, e responde sempre o mesmo às aprovações. */
 export async function pair(
   gw: Gateway,
@@ -39,7 +42,6 @@ export async function pair(
   const approvals: Approval[] = [];
   const finished = new Map<string, () => void>();
   let failure: unknown;
-  let turns = 0;
 
   const client = await new Promise<GatewayClient>((ok, fail) => {
     const connection: GatewayClient = new GatewayClient({

@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const HOST = "search.parallel.ai";
+export const STUCK = "(nunca responde)";
 
 /**
  * Substitui o serviço de pesquisa. O Gateway sai por um proxy que só deixa passar este endereço
@@ -14,7 +15,7 @@ const HOST = "search.parallel.ai";
  */
 export async function startFakeSearch(
   results: Array<{ url: string; title: string; excerpts: string[] }>,
-  /** Páginas da Internet falsa, por endereço completo. */
+  /** Páginas da Internet falsa, por endereço completo. As que tiverem STUCK nunca respondem. */
   pages: Readonly<Record<string, string>> = {},
 ) {
   const hosts = [...new Set(Object.keys(pages).map((page) => new URL(page).hostname))];
@@ -30,6 +31,7 @@ export async function startFakeSearch(
     if (req.headers.host !== HOST) {
       const page = `https://${req.headers.host}${req.url}`;
       visits.push(page);
+      if (pages[page] === STUCK) return;
       return void res.writeHead(pages[page] ? 200 : 404, { "content-type": "text/html; charset=utf-8" }).end(pages[page] ?? "");
     }
     let body = "";

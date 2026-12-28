@@ -33,6 +33,8 @@ export interface Gateway {
   /** Corre o cliente de linha de comandos do OpenClaw contra este Gateway. */
   cli(...args: string[]): Promise<string>;
   invoke(tool: string, args?: Record<string, unknown>, token?: string): Promise<Reply>;
+  /** Para e volta a arrancar, como numa atualização. Pode mudar a configuração pelo caminho. */
+  restart(change?: (config: string) => string): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -126,13 +128,34 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     ...options.accounts?.env,
     ...options.env,
   };
-  const child: ChildProcess = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], {
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout?.on("data", (d) => (output += d));
-  child.stderr?.on("data", (d) => (output += d));
-  const exited = new Promise<void>((ok) => child.once("exit", () => ok()));
+  let child: ChildProcess;
+  let exited: Promise<void>;
+  const launch = () => {
+    child = spawn(process.execPath, [ENTRY, "gateway", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout?.on("data", (d) => (output += d));
+    child.stderr?.on("data", (d) => (output += d));
+    exited = new Promise<void>((ok) => child.once("exit", () => ok()));
+  };
+  const halt = async () => {
+    child.kill("SIGTERM");
+    const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
+    await exited;
+    clearTimeout(timer);
+  };
+  const ready = async () => {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline && child.exitCode === null) {
+      try {
+        // 503 quer dizer que as políticas de ferramentas ainda estão a arrancar.
+        if ((await gateway.invoke("sessions_list")).status !== 503) return;
+      } catch {
+        // O servidor ainda não aceita ligações.
+      }
+      await new Promise((ok) => setTimeout(ok, 500));
+    }
+    await gateway.stop();
+    throw new Error(`O Gateway não arrancou:\n${output.slice(-3000)}`);
+  };
 
   const gateway: Gateway = {
     dataDir,
@@ -164,25 +187,19 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
       });
       return { status: res.status, body: await res.text() };
     },
+    async restart(change) {
+      await halt();
+      if (change) writeFileSync(join(home, "base.json5"), change(readFileSync(join(home, "base.json5"), "utf8")), { mode: 0o600 });
+      launch();
+      await ready();
+    },
     async stop() {
-      child.kill("SIGTERM");
-      const timer = setTimeout(() => child.kill("SIGKILL"), 10_000);
-      await exited;
-      clearTimeout(timer);
+      await halt();
       rmSync(home, { recursive: true, force: true });
     },
   };
 
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline && child.exitCode === null) {
-    try {
-      // 503 quer dizer que as políticas de ferramentas ainda estão a arrancar.
-      if ((await gateway.invoke("sessions_list")).status !== 503) return gateway;
-    } catch {
-      // O servidor ainda não aceita ligações.
-    }
-    await new Promise((ok) => setTimeout(ok, 500));
-  }
-  await gateway.stop();
-  throw new Error(`O Gateway não arrancou:\n${output.slice(-3000)}`);
+  launch();
+  await ready();
+  return gateway;
 }

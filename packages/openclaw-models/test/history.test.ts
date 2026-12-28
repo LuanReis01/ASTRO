@@ -25,3 +25,9 @@ test("uma conversa longa fica pelas últimas mensagens", () => {
   assert.match(text, /mensagem 99 /);
   assert.doesNotMatch(text, /mensagem 50 /);
 });
+
+test("uma mensagem enorme é cortada, sem levar o resto da conversa com ela", () => {
+  const text = earlier([said("user", "O gato chama-se Zebra"), said("assistant", `princípio ${"x".repeat(20_000)} fim`)])!;
+  assert.match(text, /Zebra\n\nASTRO: princípio x+\n\[…\]\nx+ fim$/);
+  assert.ok(text.length < 18_000);
+});

@@ -95,8 +95,9 @@
     // Gratuita e sem conta (ver docs/adr/0017-pesquisa-na-internet.md). O fornecedor tem de estar
     // escrito: sem ele, alguns modelos usam a sua própria pesquisa, que não passa pelos plugins, e
     // a memória não saberia que a conversa leu conteúdo externo.
-    // Uma página inteira gastaria depressa o limite do plano: lê-se o começo.
-    web: { search: { enabled: true, provider: "parallel-free", maxResults: 5 }, fetch: { enabled: true, maxChars: 12000, maxCharsCap: 12000 } },
+    // Uma página inteira gastaria depressa o limite do plano: lê-se o começo. Uma que não responda
+    // em 12 segundos troca-se por outra: os 30 do OpenClaw eram metade do tempo de uma pesquisa.
+    web: { search: { enabled: true, provider: "parallel-free", maxResults: 5 }, fetch: { enabled: true, maxChars: 12000, maxCharsCap: 12000, timeoutSeconds: 12 } },
     // As mensagens de voz são transcritas na própria VM, pelo serviço astro-voz.
     media: {
       models: [
