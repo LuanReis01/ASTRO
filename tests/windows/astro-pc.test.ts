@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { Hub, type Answer } from "../../packages/openclaw-pc/src/hub.ts";
+
+const AGENT = resolve(import.meta.dirname, "../../infra/windows/pc/astro-pc.ps1");
+const TIDY = resolve(import.meta.dirname, "../../infra/windows/pc/tarefas/Arrumar Transferências.ps1");
+const powershell = (...args: string[]) =>
+  execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", ...args], { encoding: "utf8", stdio: "pipe" });
+
+/** O que só o Windows tem. O resto do agente está em tests/integration/memory/pc.test.ts. Não bloqueia, não suspende e não desliga. */
+describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !== "win32", timeout: 120_000 }, () => {
+  const home = mkdtempSync(join(tmpdir(), "astro pc "));
+  const base = join(home, "agente");
+  const docs = join(home, "docs");
+  const hub = new Hub(join(home, "hub", "computador.json"), 2000);
+  const key = hub.register("teste");
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const part of req.setEncoding("utf8")) raw += part;
+    const { answer, leaving, id } = JSON.parse(raw) as { answer?: Answer; leaving?: boolean; id?: string };
+    if (req.headers.authorization !== `Bearer ${key}`) return void res.writeHead(401).end();
+    if (req.url === "/astro/pc/continuar") return void res.writeHead(hub.wanted(id!) ? 204 : 410).end();
+    const order = leaving ? undefined : await hub.next(answer ?? undefined, new AbortController().signal);
+    if (!order) return void res.writeHead(204).end();
+    res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(order));
+  });
+  let agent: ChildProcess;
+  let output = "";
+  const act = (action: string, params: object = {}) => hub.call(action, params as Record<string, unknown>, 60_000) as Promise<Record<string, any>>;
+
+  before(async () => {
+    await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
+    mkdirSync(join(base, "tarefas"), { recursive: true });
+    mkdirSync(docs);
+    writeFileSync(join(docs, "luz ação.txt"), "Conta da luz: ação");
+    writeFileSync(join(base, "tarefas", "Dizer olá.ps1"), "\uFEFF'olá da tarefa'");
+    writeFileSync(join(base, "tarefas", "Falhar.ps1"), "\uFEFFthrow 'correu mal'");
+    // A lista verdadeira deste PC, com uma pasta só do teste.
+    const list = JSON.parse(powershell("-Command", `[Console]::OutputEncoding = New-Object Text.UTF8Encoding; ConvertTo-Json @(Get-StartApps | Where-Object { $_.AppID -like '*WindowsCalculator*' } | ForEach-Object { @{ nome = 'Calculadora'; id = $_.AppID } })`));
+    writeFileSync(join(base, "autorizado.json"), JSON.stringify({ pastas: [{ nome: "Documentos", caminho: docs }], aplicacoes: list, sites: [] }));
+    powershell("-Command", `New-Object Management.Automation.PSCredential 'http://127.0.0.1:${(server.address() as AddressInfo).port}/astro/', (ConvertTo-SecureString '${key}' -AsPlainText -Force) | Export-Clixml -LiteralPath '${join(base, "acesso.xml")}'`);
+    agent = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", AGENT, "-Base", base], { stdio: ["ignore", "pipe", "pipe"] });
+    agent.stdout!.on("data", (d) => { output += d; });
+    agent.stderr!.on("data", (d) => { output += d; });
+    for (let i = 0; i < 100 && !hub.online; i++) await new Promise((ok) => setTimeout(ok, 200));
+    assert.ok(hub.online, output);
+  });
+  after(async () => {
+    agent?.kill();
+    await new Promise((ok) => setTimeout(ok, 500));
+    server.closeAllConnections();
+    server.close();
+    rmSync(home, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  test("diz o estado, com acentos certos", async () => {
+    const state = await act("status");
+    assert.deepEqual([state["on"], state["folders"], state["tasks"]], [true, ["Documentos"], ["Dizer olá", "Falhar"]]);
+    assert.ok(state["volume"] === null || (state["volume"] >= 0 && state["volume"] <= 100));
+    assert.ok(Array.isArray(state["open_apps"]));
+  });
+  test("lista, lê, cria e move", async () => {
+    assert.equal((await act("list", { search: "acao" }))["items"][0].path, "Documentos/luz ação.txt");
+    assert.equal((await act("read", { path: "Documentos/luz ação.txt" }))["text"], "Conta da luz: ação");
+    await act("write", { path: "Documentos/Novo/ideia.txt", content: "Olá" });
+    assert.equal(readFileSync(join(docs, "Novo", "ideia.txt"), "utf8"), "\uFEFFOlá");
+    await act("move", { path: "Documentos/Novo/ideia.txt", to: "Documentos/ideia ç.txt" });
+    assert.ok(existsSync(join(docs, "ideia ç.txt")));
+  });
+  test("não segue uma junção para fora da pasta, nem aceita nomes especiais do Windows", async () => {
+    execFileSync("cmd", ["/c", "mklink", "/J", join(docs, "saida"), home]);
+    for (const path of ["Documentos/saida/agente/autorizado.json", "Documentos/../agente/autorizado.json", "Documentos/luz ação.txt::$DATA", "Documentos/con.txt", "C:/Windows/win.ini"]) {
+      await assert.rejects(act("read", { path }), /não é válido|não a sigo|pasta autorizada/, path);
+    }
+    execFileSync("cmd", ["/c", "rmdir", join(docs, "saida")]);
+  });
+  test("manda para a Reciclagem", async () => {
+    await act("write", { path: "Documentos/astro-teste-reciclar.txt", content: "teste" });
+    await act("recycle", { path: "Documentos/astro-teste-reciclar.txt" });
+    assert.ok(!existsSync(join(docs, "astro-teste-reciclar.txt")));
+    const names = powershell("-Command", "(New-Object -ComObject Shell.Application).NameSpace(10).Items() | ForEach-Object { $_.Name }");
+    assert.match(names, /astro-teste-reciclar/);
+  });
+  test("corre uma tarefa e diz quando ela falha", async () => {
+    assert.equal((await act("run", { target: "dizer ola" }))["output"], "olá da tarefa");
+    await assert.rejects(act("run", { target: "Falhar" }), /A tarefa falhou/);
+  });
+  test("abre e fecha a Calculadora", async (t) => {
+    if (!(await act("status"))["apps"].length) return t.skip("sem Calculadora");
+    await act("open", { target: "calculadora" });
+    let open: string[] = [];
+    for (let i = 0; i < 30 && !open.length; i++) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      open = (await act("status"))["open_apps"];
+    }
+    assert.deepEqual(open, ["Calculadora"]);
+    assert.equal((await act("close", { target: "Calculadora" }))["closed"], true);
+  });
+  test("muda o volume, e volta a pô-lo como estava", async (t) => {
+    const { volume } = await act("status");
+    if (volume === null) return t.skip("sem saída de som");
+    const other = volume > 50 ? volume - 7 : volume + 7;
+    try {
+      assert.equal((await act("sound", { volume: other }))["volume"], other);
+    } finally {
+      await act("sound", { volume });
+    }
+    assert.equal((await act("status"))["volume"], volume);
+  });
+  test("arruma as Transferências sem substituir nada nem mexer no que é recente", () => {
+    const folder = join(home, "transf");
+    mkdirSync(join(folder, "Imagens"), { recursive: true });
+    for (const name of ["a.pdf", "b.jpg", "novo.pdf", "x.estranho"]) writeFileSync(join(folder, name), name);
+    writeFileSync(join(folder, "Imagens", "b.jpg"), "outra");
+    powershell("-Command", `Get-ChildItem -LiteralPath '${folder}' -File | Where-Object Name -ne 'novo.pdf' | ForEach-Object { $_.LastWriteTime = (Get-Date).AddHours(-1) }`);
+    assert.match(powershell("-File", TIDY, "-Pasta", folder), /^1 arquivos/);
+    assert.ok(existsSync(join(folder, "Documentos", "a.pdf")) && existsSync(join(folder, "b.jpg")) && existsSync(join(folder, "novo.pdf")));
+    assert.equal(readFileSync(join(folder, "Imagens", "b.jpg"), "utf8"), "outra");
+  });
+});
