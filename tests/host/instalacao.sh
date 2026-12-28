@@ -237,6 +237,34 @@ desligar_contas() {
 teste "contas: desligar uma deixa a outra a responder" desligar_contas
 kill "$ia_falsa"
 
+# Google: o serviço é falso, e aceita o pedido como a pessoa aceitaria no browser.
+google_falso=$aqui/fake-google.ts
+[[ -f $google_falso ]] || google_falso=$aqui/../integration/fake-google.ts
+export ASTRO_GOOGLE_FALSO=http://127.0.0.1:8788
+/opt/astro/node/bin/node "$google_falso" 8788 &
+google_pid=$!
+cliente_google=(123456-teste.apps.googleusercontent.com segredo-falso-so-para-teste)
+aceitar_google() { # lê o endereço que o comando mostra e devolve-lhe aquele para onde o Google mandaria o browser
+  local pedido
+  printf '%s\n' "${cliente_google[@]}"
+  esperar 20 grep -q '^http.*/auth?' "$1" || return 1
+  pedido=$(grep -m1 '^http.*/auth?' "$1")
+  curl -sS -o /dev/null -w '%{redirect_url}\n' "$pedido"
+}
+google_mau() {
+  falha_com "acaba em .apps.googleusercontent.com" bash -c "printf 'x\n' | astro google" || return 1
+  falha_com "não está ligada" astro google testar && [[ ! -e /etc/astro/google.env ]] && pronto
+}
+teste "google: um ID errado não muda nada" google_mau
+google_ligar() {
+  : >"$trabalho/google.txt"
+  aceitar_google "$trabalho/google.txt" | astro google >"$trabalho/google.txt" 2>&1 || { cat "$trabalho/google.txt"; return 1; }
+  [[ $(stat -c '%a %U' /etc/astro/google.env) == "600 root" ]] || return 1
+  ! grep -qF "${cliente_google[1]}" "$trabalho/google.txt" || { echo "o segredo apareceu no ecrã"; return 1; }
+  astro google testar && astro estado | grep -F "calendário e e-mail ligados" && pronto
+}
+teste "google: liga a conta, com as credenciais protegidas" google_ligar
+
 # --- Casa ---
 # O Home Assistant é o real e descarrega cerca de 700 MB, por isso é a pedido. O Smart Life e a Amazon são falsos.
 casa_falsa=$aqui/casa-falsa
@@ -314,7 +342,7 @@ repor_em_limpo() {
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
   jq -e '.agents.defaults.model.primary == "workers-ai/@cf/qwen/qwen3.8-27b"' /etc/astro/openclaw/modelo.json5 || return 1
-  grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env || return 1
+  grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env && astro google testar || return 1
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
@@ -322,6 +350,11 @@ if [[ ${TESTE_CASA:-} == 1 ]]; then
   casa_reposta() { astro casa testar && casa_acender; }
   teste "casa: a cópia repõe as ligações" casa_reposta
 fi
+
+google_desligar() { astro google desligar && [[ ! -e /etc/astro/google.env ]] && astro estado | grep -F "sudo astro google" && pronto; }
+teste "google: desligar retira o acesso e apaga as credenciais" google_desligar
+kill "$google_pid"
+unset ASTRO_GOOGLE_FALSO
 
 # --- Repetir a instalação ---
 repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto && recordar; }

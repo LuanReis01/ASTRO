@@ -8,8 +8,8 @@ CASA_ADMIN=/etc/astro/casa-admin.env  # o acesso que liga contas, só para este 
 
 casa_ligada() { [[ -s $CASA_ENV && -s $CASA_ADMIN ]]; }
 
-# Qualquer resposta serve: sem acesso, ele responde com uma recusa.
-casa_responde() { curl -sS -m 5 -o /dev/null http://127.0.0.1:8123/api/ 2>/dev/null; }
+# Este endereço não pede acesso, e só responde quando já dá para criar os acessos do ASTRO.
+casa_responde() { curl -fsS -m 5 -o /dev/null http://127.0.0.1:8123/api/onboarding 2>/dev/null; }
 
 casa_esperar() {
   local i

@@ -44,6 +44,12 @@ export const RULES: Rules = {
   // O plugin do ecrã pede aprovação se a mensagem da pessoa não pedir para olhar.
   astro_screen_look: 1,
 
+  // O plugin do Google pede aprovação para criar um evento numa conversa que já leu conteúdo externo.
+  astro_calendar_list: 1,
+  astro_calendar_create: 1,
+  astro_mail_search: 1,
+  astro_mail_read: 1,
+  astro_mail_send: 2,
   // Acender uma lâmpada ou falar em casa desfaz-se logo. Uma ordem livre à Alexa pode comprar ou telefonar.
   astro_home_list: 1,
   astro_home_light: 1,

@@ -3,13 +3,14 @@
 name: Instalador da VM
 on:
   pull_request:
-    paths: &caminhos
+    paths:
       - "infra/host/**"
       - "infra/openclaw/**"
       - "packages/openclaw-plugin/**"
       - "packages/openclaw-memory/**"
       - "packages/openclaw-agenda/**"
       - "packages/openclaw-screen/**"
+      - "packages/openclaw-google/**"
       - "packages/openclaw-home/**"
       - "packages/openclaw-web/**"
       - "packages/openclaw-models/**"
@@ -20,9 +21,8 @@ on:
       - "scripts/empacotar.sh"
       - "tests/host/**"
       - ".github/workflows/instalador.yml"
-  push:
-    branches: [main]
-    paths: *caminhos
+  # Em main não se repete: gastava um terço dos minutos gratuitos. Pode correr-se à mão.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

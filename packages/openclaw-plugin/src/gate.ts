@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import {
-  appendAudit, decide, describe, isBrakeEngaged, recordApproval, RULES, type ApprovalRequest, type Rules, type ToolCall,
+  appendAudit, decide, describe, describeAll, isBrakeEngaged, recordApproval, RULES, type ApprovalRequest, type Rules, type ToolCall,
 } from "@astro/policy";
 
 export interface GateCall extends ToolCall {
@@ -37,7 +37,17 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
     });
   };
 
+  /** Os pedidos à espera de resposta, por inteiro: o Gateway só mostra os primeiros 512 caracteres. */
+  const waiting = new Map<string, Set<string>>();
+  const wait = (toolCallId: string, text: string) => { waiting.set(toolCallId, (waiting.get(toolCallId) ?? new Set()).add(text)); };
+
   return {
+    /** Nada, se dois pedidos à espera tiverem o mesmo identificador: podia mostrar-se o errado. */
+    pending(toolCallId: string): string | undefined {
+      const texts = waiting.get(toolCallId);
+      return texts?.size === 1 ? [...texts][0] : undefined;
+    },
+
     /** Corre antes de todos os outros hooks. Uma exceção aqui bloqueia a chamada. */
     evaluate(call: GateCall): GateResult | undefined {
       const decision = decide(call, rules, isBrakeEngaged(brakePath));
@@ -45,6 +55,7 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
 
       if (decision.outcome === "deny") return block(decision.reason);
       if (decision.outcome === "allow") return undefined;
+      if (call.toolCallId) wait(call.toolCallId, describeAll(call.params));
       return {
         requireApproval: {
           pluginId: PLUGIN_ID,
@@ -54,6 +65,7 @@ export function createGate(dataDir: string, rules: Rules = RULES) {
           allowedDecisions: ["allow-once", "deny"],
           timeoutMs: 600_000,
           onResolution: (resolution) => {
+            if (call.toolCallId) waiting.delete(call.toolCallId);
             record(call, decision.level, `confirm:${resolution}`);
             if (resolution === "allow-once" && call.toolCallId) recordApproval(call.runId, call.toolCallId);
           },

@@ -1,6 +1,6 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
-// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento e mandar na Alexa. O serviço não arranca sem o
-// plugin que pede a aprovação, e a memória não apaga nada sem prova dela.
+// Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento, enviar um e-mail e mandar na Alexa.
+// O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
 {
   // A identidade do ASTRO, só de leitura.
   agents: { defaults: { workspace: "/opt/astro/agents/astro", skipBootstrap: true, userTimezone: "Europe/Lisbon" } },
@@ -50,6 +50,12 @@
       "astro_agenda_list",
       "astro_agenda_cancel",
       "astro_screen_look",
+      // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
+      "astro_calendar_list",
+      "astro_calendar_create",
+      "astro_mail_search",
+      "astro_mail_read",
+      "astro_mail_send",
       // Só aparecem com a casa ligada (ver docs/adr/0022-casa.md).
       "astro_home_list",
       "astro_home_light",
@@ -115,7 +121,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-home", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-google", "astro-home", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -123,6 +129,7 @@
         "/opt/astro/packages/openclaw-memory",
         "/opt/astro/packages/openclaw-agenda",
         "/opt/astro/packages/openclaw-screen",
+        "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
         "/opt/astro/packages/openclaw-web",
         "/opt/astro/packages/openclaw-models",
@@ -141,6 +148,7 @@
       "astro-agenda": { enabled: true, hooks: { allowConversationAccess: true } },
       // Só mostra o ecrã se a mensagem da pessoa o pedir, por isso tem de a ler.
       "astro-screen": { enabled: true, hooks: { allowConversationAccess: true } },
+      "astro-google": { enabled: true },
       "astro-home": { enabled: true },
       // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.
       "astro-web": { enabled: true, hooks: { allowConversationAccess: true } },

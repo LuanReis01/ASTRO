@@ -1,0 +1,28 @@
+# 21. Calendário e e-mail ligados diretamente ao Google
+
+**Estado:** aceite (2026-12-27)
+
+## Contexto
+
+O plano previa o n8n para as ligações a outros serviços. Para o calendário e o e-mail, o n8n guardaria as credenciais fora das autorizações do ASTRO e ocuparia memória da VM (o plano reservava cerca de 2 GB), sem poupar nenhum passo ao dono: o acesso ao Google cria-se da mesma maneira.
+
+## Decisão
+
+- **Um plugin próprio fala com as API do Google.** O n8n fica para quando houver um fluxo que precise dele. O dono escolheu isto a 2026-12-27.
+- **Quatro permissões, e nenhuma apaga e-mail:** ver e criar eventos, ver a lista de calendários, ler e-mail e enviar e-mail.
+- **Ler é de nível 1. Enviar é sempre de nível 2**, com aprovação de cada e-mail.
+- **A aprovação mostra o e-mail inteiro.** O OpenClaw corta o pedido aos 512 caracteres. A página pede o resto ao plugin de autorização, e só o aceita se começar pelo texto que já mostrava. O que sai é o que foi mostrado.
+- **Criar um evento não pergunta quando só o dono falou na conversa.** Se ela já leu conteúdo de fora, pergunta.
+- **O que outras pessoas escreveram é conteúdo externo:** todos os e-mails, e os eventos que não foi o dono a criar.
+- **Só o dono.** Um dispositivo com acesso limitado nem vê as ferramentas, e as tarefas agendadas também não. O resumo da manhã e as tarefas recebem apenas os eventos do dia.
+- **As credenciais ficam em `/etc/astro/google.env`**, só legível pelo root. O plugin retira-as do ambiente ao arrancar, para nenhum processo filho as receber.
+- **Um envio sem resposta não se repete.** O ASTRO pede para confirmar na pasta Enviados, em vez de arriscar mandar duas vezes.
+
+## Limitações
+
+- **O texto lido vai para a IA que estiver a responder** (OpenAI, Cloudflare ou Anthropic), fica no histórico da conversa e entra nas cópias de segurança cifradas.
+- **Depois de ler um e-mail, a pesquisa na Internet continua aberta.** Um e-mail malicioso podia tentar que o modelo pusesse dados numa pesquisa. As instruções proíbem-no, mas isso não é uma barreira.
+- **A permissão do calendário deixa mudar e apagar eventos.** O Google não tem uma só para criar. O plugin não tem nenhuma função que o faça.
+- **Não muda nem apaga eventos, não convida pessoas, não abre anexos e só escreve para endereços sem acentos.**
+- **O acesso acaba** se a palavra-passe do Google mudar ou se passar 6 meses sem uso. O ASTRO diz para ligar outra vez.
+- **Os testes usam um Google falso** com o plugin e o OpenClaw reais. O verdadeiro confirma-se na VM: `sudo astro google` só guarda as credenciais depois de o calendário e o Gmail responderem.

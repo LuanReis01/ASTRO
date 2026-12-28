@@ -5,6 +5,7 @@
 ## Decisão
 
 - Um só ficheiro, criado a partir do repositório, instala tudo. A VM não guarda credenciais do GitHub.
+- O contentor do Home Assistant é a exceção, e só se instala a pedido ([ADR 22](0022-casa.md)).
 - Node.js e OpenClaw têm versão exata e soma de verificação. Correr o instalador outra vez é seguro.
 - O Gateway é um serviço do sistema, com utilizador próprio, sem privilégios e com a configuração só de leitura. O serviço de metadados da OCI fica-lhe vedado.
 - **O serviço só arranca se o plugin de autorização decidir uma chamada de teste.** Sem plugin, não há ASTRO.
