@@ -25,7 +25,7 @@ Estes passos são só da primeira vez. Daí em diante abre e fica à escuta sozi
 
 - Diz **"ASTRO"** e o pedido, de seguida ou com uma pequena pausa. Ouves dois toques curtos quando ele te reconhece.
 - Para o interromper, fala por cima. "Para" ou "chega" cala-o.
-- Se um pedido precisar de autorização, ele avisa e tu decides no ecrã.
+- Se um pedido precisar de autorização, ele avisa e tu decides no ecrã. Um e-mail curto é lido em voz alta: quando ele acabar, diz **"ASTRO, pode enviar"** ou **"ASTRO, cancela"**.
 - A janela pode ficar minimizada. Se a fechares, deixa de ouvir até a abrires outra vez.
 
 ## 3. Desligar

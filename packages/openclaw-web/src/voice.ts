@@ -14,6 +14,10 @@ const MAX_TEXT = 5000;
 const TICKET_MS = 30_000;
 const MAX_TICKETS = 50;
 
+const NOTES: Readonly<Record<string, string>> = {
+  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", autorizou: "envio de um e-mail decidido por voz", recusou: "envio de um e-mail decidido por voz",
+};
+
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
   + "Se as palavras não fizerem sentido como pedido, pense no que soa parecido (“coração” pode ser “que horas são”) e responda a isso. "
   + "Se não descobrir, pergunte o que a pessoa disse. Nunca faça uma ação com base num palpite: confirme primeiro. "
@@ -46,8 +50,9 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
 
   api.registerGatewayMethod("astro.voice.note", ({ params, respond }) => {
     const { over } = params;
-    if (over !== "engano" && over !== "interrompeu") return respond(false, undefined, { code: "INVALID_REQUEST", message: "Nota desconhecida." });
-    api.logger.info(`astro-web: voz por cima da resposta: ${over}`);
+    const about = NOTES[String(over)];
+    if (!about) return respond(false, undefined, { code: "INVALID_REQUEST", message: "Nota desconhecida." });
+    api.logger.info(`astro-web: ${about}: ${over}`);
     respond(true, {});
   }, { scope: "operator.write" });
 
