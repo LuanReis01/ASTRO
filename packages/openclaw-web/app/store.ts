@@ -445,7 +445,7 @@ export class Store {
       const text = readText(this.#stream);
       // Entre passos, o Gateway limpa o texto. O anterior fica à vista até o histórico o trazer.
       if (text || run?.id !== event.runId) this.#set({ run: { id: event.runId, text } });
-      if (text) this.#tell({ id: event.runId, text });
+      this.#tell({ id: event.runId, text });
       return;
     }
     // Diz que respondeu uma reserva. Tomá-lo pela resposta deixava a verdadeira por dizer.

@@ -88,8 +88,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
 
   test("ouve a palavra, envia o pedido e diz a resposta, sem botões", async () => {
     const file = join(dir, "pc.wav");
-    // A mesma fala volta aos 42 segundos, mas a transcrição combinada para essa vez não tem a palavra.
-    writeFileSync(file, scene(55, [10, QUESTION], [24, OVER], [42, QUESTION]));
+    // A mesma fala volta aos 48 segundos, mas a transcrição combinada para essa vez não tem a palavra.
+    writeFileSync(file, scene(60, [10, QUESTION], [24, OVER], [48, QUESTION]));
     voice.expect("Astro, que horas é a reunião?", "E amanhã, será que vai chover?", "Nosso outro carro.");
     voice.speakFor(1);
 

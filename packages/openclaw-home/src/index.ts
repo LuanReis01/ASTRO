@@ -79,7 +79,7 @@ export default definePluginEntry({
             if (sessionKey === undefined) throw new Error("Só dá para ligar uma conta a partir da página do ASTRO.");
             await door.open(account, sessionKey);
           },
-        }, book, { runId, assertCurrent: assertInvocationCurrent })
+        }, book, { runId, assertCurrent: assertInvocationCurrent, touched: (id) => shortcut.touched(id) })
         : null,
     }, { names: TOOLS });
 

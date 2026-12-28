@@ -5,7 +5,7 @@ import type { Send } from "../src/connection.ts";
 import { Linker } from "../src/link.ts";
 import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
-import { orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
+import { againIn, orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
 import { readSteps, runSteps } from "../src/steps.ts";
 import { applianceOf, findDevice, pick, readHome, say, setDevice, type Change } from "../src/home.ts";
 import { createTools } from "../src/tools.ts";
@@ -202,8 +202,37 @@ test("reconhece uma ordem simples, e mais nada", () => {
     ["Acende a luz", { on: true, target: "luz" }], ["ASTRO, apaga a luz do quarto, por favor.", { on: false, target: "luz do quarto" }],
     ["Desligue a lâmpada!", { on: false, target: "lampada" }], ["pode ligar o abajur", { on: true, target: "abajur" }],
     ["A luz está acesa?", undefined], ["Pode apagar a luz?", undefined], ["Não apague a luz", undefined], ["Quando eu disser, apaga a luz", undefined],
-    ["Acende", undefined],
+    ["Acende", undefined], ["Agora apaga a luz", { on: false, target: "luz" }], ["Acende a luz agora", { on: true, target: "luz" }],
+    ["Agora pode desligar.", undefined], ["Liga de novo", undefined],
   ] as const) assert.deepEqual(orderIn(text), order, text);
+  for (const [text, on] of [["Agora pode desligar.", false], ["Astro, apaga.", false], ["Liga de novo", true], ["E agora acende", true]] as const) assert.deepEqual(againIn(text), { on }, text);
+  for (const text of ["Desliga a tomada", "Pode desligar?", "Não desliga", "Desliga tudo", "Pode"]) assert.equal(againIn(text), undefined, text);
+});
+
+test("“agora pode desligar” só vale para a lâmpada da mensagem anterior", async () => {
+  const { calls, send } = house([lamp(), plug()]);
+  const shortcut = new Shortcut((run) => run(send), () => true, async () => undefined);
+  const ask = async (text: string, now?: number) => { shortcut.expect("r", now); return shortcut.reply(text, "r", now); };
+  assert.equal(await ask("Agora pode desligar"), undefined);
+  await ask("Acende a luz");
+  assert.equal(await ask("Agora pode desligar"), "Apagada.");
+  assert.equal(await ask("Liga de novo"), "Acesa.");
+  // Falou-se de outra coisa pelo meio.
+  await ask("Toca uma música");
+  assert.equal(await ask("Pode desligar"), undefined);
+  // Foi o modelo a acender.
+  shortcut.touched("light.quarto");
+  assert.equal(await ask("Pode desligar"), "Apagada.");
+  await ask("Olá");
+  const before = calls.length;
+  shortcut.touched("light.quarto");
+  shortcut.touched("switch.outra");
+  assert.equal(await ask("Pode desligar"), undefined);
+  shortcut.touched("switch.outra");
+  assert.equal(await ask("Pode desligar"), undefined);
+  shortcut.touched("light.quarto");
+  assert.equal(await ask("Pode desligar", Date.now() + 6 * 60_000), undefined);
+  assert.equal(calls.length, before);
 });
 
 test("acende sem o modelo só para o dono, com a política a deixar e sem dúvidas sobre a lâmpada", async () => {

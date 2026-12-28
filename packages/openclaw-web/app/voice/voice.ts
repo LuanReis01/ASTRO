@@ -27,6 +27,15 @@ export interface VoiceState {
   readonly asks: boolean;
 }
 
+interface Asked {
+  readonly id: string;
+  readonly sentences: Sentences;
+  answered: boolean;
+  /** Quando a pessoa se calou, e quando o pedido seguiu. */
+  readonly silent: number;
+  readonly sent: number;
+}
+
 /** Um e-mail à espera de autorização, num pedido falado. */
 interface Offer {
   readonly id: string;
@@ -46,6 +55,8 @@ export const MAYBE = 0.2;
 export const SURE = 0.6;
 /** Sem resposta ao fim deste tempo, avisa que está a tratar do pedido. */
 const PATIENCE_MS = 2500;
+/** A resposta parou a meio, no fim de uma frase: o modelo foi fazer outra coisa. */
+const PAUSE_MS = 350;
 const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
 const BYE = "Até já.";
@@ -89,7 +100,7 @@ export class Voice {
   #personal: Personal | undefined;
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
-  #asked: { readonly id: string; readonly sentences: Sentences; answered: boolean; readonly silent: number; readonly sent: number } | undefined;
+  #asked: Asked | undefined;
   #offer: Offer | undefined;
   #offerEnds: ReturnType<typeof setTimeout> | undefined;
   /** O que se está a ouvir começou com o ASTRO calado e à espera da resposta. */
@@ -114,6 +125,7 @@ export class Voice {
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
   #patience: ReturnType<typeof setTimeout> | undefined;
+  #pausing: ReturnType<typeof setTimeout> | undefined;
   readonly #ready = new Map<string, Sound>();
   /** A transcrição adiantada, feita enquanto se confirma que a pessoa acabou de falar. */
   #early: { readonly id: string; readonly text: Promise<string> } | undefined;
@@ -585,6 +597,7 @@ export class Voice {
 
   #forget(): void {
     clearTimeout(this.#patience);
+    clearTimeout(this.#pausing);
     clearTimeout(this.#offerEnds);
     this.#asked = undefined;
     this.#offer = undefined;
@@ -593,14 +606,19 @@ export class Voice {
   #reply({ id, text, done, problem, needsApproval }: Reply): void {
     const asked = this.#asked;
     if (!asked || (id !== undefined && asked.id !== id)) return;
+    clearTimeout(this.#pausing);
     if (needsApproval) {
       clearTimeout(this.#patience);
       if (this.#pending(needsApproval.id)) return void (this.#offer || this.#ask());
       return this.#sayReady(NEEDS_APPROVAL);
     }
-    const sentences = text === undefined ? [] : asked.sentences.push(text);
-    if (done) sentences.push(...asked.sentences.end());
+    const sentences = text === undefined ? done ? asked.sentences.end() : [] : done ? asked.sentences.finish(text) : asked.sentences.push(text);
+    if (!done) this.#pausing = setTimeout(() => { if (this.#asked === asked) this.#speak(asked, asked.sentences.pause()); }, PAUSE_MS);
     if (problem) sentences.push(problem);
+    this.#speak(asked, sentences, done);
+  }
+
+  #speak(asked: Asked, sentences: readonly string[], done = false): void {
     if (sentences.length || done) clearTimeout(this.#patience);
     let first: (() => void) | undefined;
     if (sentences.length && !asked.answered) {
