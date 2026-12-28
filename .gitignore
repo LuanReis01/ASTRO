@@ -7,3 +7,5 @@ dist/
 *.pem
 *.key
 .openclaw/
+# Saídas de tests/pedidos
+tests/pedidos/*.json
