@@ -19,10 +19,14 @@ const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode t
   + "Se não descobrir, pergunte o que a pessoa disse. Nunca faça uma ação com base num palpite: confirme primeiro. "
   + "A resposta vai ser ouvida: siga as regras de “Quando a conversa é por voz”.";
 
+const UNNAMED = " A conversa já estava aberta, por isso a pessoa não precisou de dizer o seu nome. Se for claramente a televisão ou uma conversa com outra pessoa, "
+  + "não use ferramentas e responda só com “…”.";
+
 /** Dá ouvidos e voz à página, na própria VM, e avisa o modelo de que a conversa é falada. */
 export function registerVoice(api: OpenClawPluginApi, path: string, socket: string): void {
   registerSpeech(api, path, socket);
-  const spoken = new Set<string>();
+  /** Cada envio falado, e se começou pelo nome do ASTRO. */
+  const spoken = new Map<string, boolean>();
 
   api.registerGatewayMethod("astro.voice.hear", async ({ params, respond }) => {
     const { audio, sendId } = params;
@@ -31,8 +35,8 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     }
     try {
       const text = (await ask(socket, "/transcrever?chamada", Buffer.from(audio, "base64"))).toString("utf8").trim();
-      spoken.add(sendId);
-      for (const oldest of spoken) {
+      spoken.set(sendId, params["named"] !== false);
+      for (const oldest of spoken.keys()) {
         if (spoken.size <= MAX_REMEMBERED) break;
         spoken.delete(oldest);
       }
@@ -53,7 +57,7 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
 
   // O identificador do envio é também o da resposta que ele desencadeia.
   api.on("before_prompt_build", (_event, { runId }) =>
-    runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN } : undefined);
+    runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN + (spoken.get(runId) ? "" : UNNAMED) } : undefined);
 }
 
 /**

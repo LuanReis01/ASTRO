@@ -57,7 +57,7 @@ void main(){
 type Weights = [waiting: number, hearing: number, thinking: number, speaking: number];
 const WEIGHTS: Readonly<Record<Mode, Weights>> = {
   off: [1, 0, 0, 0], waiting: [1, 0, 0, 0], blocked: [1, 0, 0, 0], elsewhere: [1, 0, 0, 0],
-  hearing: [0, 1, 0, 0], starting: [0, 0, 1, 0], thinking: [0, 0, 1, 0], speaking: [0, 0, 0, 1],
+  open: [0.5, 0.5, 0, 0], hearing: [0, 1, 0, 0], starting: [0, 0, 1, 0], thinking: [0, 0, 1, 0], speaking: [0, 0, 0, 1],
 };
 
 /** Tira o ruído de fundo e dá mais corpo às sílabas fortes. */

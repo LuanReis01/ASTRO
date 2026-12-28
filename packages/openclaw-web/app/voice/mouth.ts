@@ -58,10 +58,8 @@ const AHEAD = 2;
 /** Som que se junta antes de começar, para uma falha pequena da rede não o cortar. */
 const CUSHION = 0.3;
 
-/** Volume enquanto não se sabe se a voz que se ouve por cima é de uma pessoa ou é o próprio eco. */
+/** Volume enquanto se confirma se alguém disse o nome por cima. */
 const LOW = 0.3;
-/** Só baixa se a voz durar: numa resposta curta, como "Acesa.", perdia-se o fim. */
-const LOWER_AFTER = 0.7;
 const FADE = 0.03;
 
 /** Diz frases por ordem. Pode ser posta em pausa a meio de uma palavra e continuar daí. */
@@ -116,8 +114,8 @@ export class Mouth {
     this.#onChange();
   }
 
-  /** Continua a falar e, daí a pouco, mais baixo, até `resume` ou `quiet`. */
-  lower(): void { this.#volume(LOW, LOWER_AFTER); }
+  /** Continua a falar, mais baixo, até `resume` ou `quiet`. */
+  lower(): void { this.#volume(LOW); }
 
   resume(): void {
     this.#volume(1);
@@ -141,9 +139,9 @@ export class Mouth {
     this.#onChange();
   }
 
-  #volume(value: number, wait = 0): void {
+  #volume(value: number): void {
     const now = this.#context.currentTime;
-    this.#output.gain.cancelScheduledValues(now).setTargetAtTime(value, now + wait, FADE);
+    this.#output.gain.cancelScheduledValues(now).setTargetAtTime(value, now, FADE);
   }
 
   #silence(): void {

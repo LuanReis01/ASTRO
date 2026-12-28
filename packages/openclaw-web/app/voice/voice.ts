@@ -3,13 +3,15 @@ import { openMicrophone, reason, type Microphone } from "./microphone.ts";
 import { Mouth, type Sound } from "./mouth.ts";
 import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
-import { Turn, type TurnEvent } from "./turn.ts";
-import { afterName, isHush, isMistaken, Sentences } from "./words.ts";
+import { Turn, type Scene, type TurnEvent } from "./turn.ts";
+import { afterName, isBye, isHush, isNoise, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
   /** À espera da palavra. */
   | "waiting"
+  /** Numa conversa: à espera da pergunta seguinte, que não precisa da palavra. */
+  | "open"
   | "hearing" | "thinking" | "speaking"
   /** O navegador só deixa tocar e ouvir som depois de um toque na página. */
   | "blocked"
@@ -31,7 +33,24 @@ export const SURE = 0.6;
 const PATIENCE_MS = 2500;
 const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
+const BYE = "Até já.";
+/** Silêncio, depois de uma resposta, que acaba a conversa. */
+const OPEN_MS = 10_000;
+/** Depois de um ruído, ainda se espera pelo menos isto. */
+const OPEN_AGAIN_MS = 3_000;
+/** Uma voz muito mais baixa do que a de quem chamou vem de longe ou da televisão. */
+const FAR = 0.25;
 const SETTING = "astro.voz";
+const OPENED = [660, 880];
+const CLOSED = [660, 440];
+
+/** Volume das partes mais fortes de uma gravação, sem contar com os silêncios. */
+function strength(audio: Float32Array): number {
+  const size = 1280;
+  const levels: number[] = [];
+  for (let at = 0; at + size <= audio.length; at += size) levels.push(Math.sqrt(audio.subarray(at, at + size).reduce((sum, s) => sum + s * s, 0) / size));
+  return levels.sort((a, b) => a - b)[Math.floor(levels.length * 0.8)] ?? 0;
+}
 
 /** Conversa falada: ouve a palavra, envia o pedido, diz a resposta e cala-se quando a pessoa fala. */
 export class Voice {
@@ -48,15 +67,20 @@ export class Voice {
   #personal: Personal | undefined;
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
-  #asked: { readonly id: string; readonly sentences: Sentences } | undefined;
+  #asked: { readonly id: string; readonly sentences: Sentences; answered: boolean } | undefined;
   /** A conversa do último pedido falado. */
   #chat: string | undefined;
   /** Muda a cada pedido, para deitar fora transcrições atrasadas. */
   #request = 0;
   #transcribing = false;
   #called = false;
-  /** Já se enganou com o eco ou com um barulho. O som das colunas volta pelo microfone, apesar do navegador: a partir daí, só o nome interrompe o ASTRO. */
-  #echoes = false;
+  /** Há uma conversa aberta: entre respostas, ouve sem ser preciso dizer o nome. */
+  #talking = false;
+  /** Quando a conversa acaba, se ninguém disser nada. */
+  #until: number | undefined;
+  #ending: ReturnType<typeof setTimeout> | undefined;
+  /** Volume da voz de quem chamou. */
+  #voice = 0;
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
   #patience: ReturnType<typeof setTimeout> | undefined;
@@ -150,6 +174,7 @@ export class Voice {
   }
 
   #close(): void {
+    this.#endConversation();
     this.#session?.abort();
     this.#session = undefined;
     this.#forget();
@@ -225,7 +250,7 @@ export class Voice {
 
   /** Pede de avanço as frases que têm de sair logo. */
   async #prepare(signal: AbortSignal): Promise<void> {
-    for (const text of [...WAIT, NEEDS_APPROVAL]) {
+    for (const text of [...WAIT, NEEDS_APPROVAL, BYE]) {
       if (signal.aborted || this.#ready.has(text)) continue;
       // Sem ligação, fica para o pedido seguinte.
       const sound = this.#mouth?.prepare(text);
@@ -240,29 +265,62 @@ export class Voice {
     if (!context || !this.#session) return;
     this.#set({
       mode: context.state !== "running" ? "blocked"
-        : this.#turn.listening ? "hearing"
-        : this.#mouth?.audible ? "speaking"
+        : this.#turn.sure ? "hearing"
+        // Entre duas frases pode haver um instante sem som.
+        : this.#mouth?.audible || this.#mouth?.busy && this.#state.mode === "speaking" ? "speaking"
         : this.#transcribing || this.#asked || this.#mouth?.busy ? "thinking"
-        : "waiting",
+        : this.#talking ? "open" : "waiting",
     });
-    if (this.#state.mode !== "waiting" || this.#mouth?.busy) return;
+    clearTimeout(this.#ending);
+    const { mode } = this.#state;
+    if (mode !== "waiting" && mode !== "open" || this.#mouth?.busy) return;
     const announcement = this.#announcements.shift();
-    if (announcement === undefined) return;
+    if (announcement === undefined) {
+      if (mode === "open") this.#waitForMore();
+      return;
+    }
     this.#chat = this.#store.get().current;
     this.#chime();
     this.#mouth?.say(announcement);
   }
 
+  /** Conta o silêncio desde o fim da resposta. Um ruído pelo meio não o faz recomeçar. */
+  #waitForMore(): void {
+    const now = performance.now();
+    this.#until ??= now + OPEN_MS;
+    this.#ending = setTimeout(() => {
+      // Alguém começou a falar mesmo agora: espera-se para saber o que disse.
+      if (this.#turn.listening) return;
+      this.#endConversation();
+      this.#chime(CLOSED);
+      this.#settle();
+    }, Math.max(this.#until - now, OPEN_AGAIN_MS));
+  }
+
+  #endConversation(): void {
+    clearTimeout(this.#ending);
+    this.#talking = false;
+    this.#until = undefined;
+  }
+
+  #scene(): Scene {
+    // Entre duas frases não há som, mas ele ainda está a falar.
+    if (this.#mouth?.busy) return "speaking";
+    return this.#talking && !this.#asked && !this.#transcribing ? "open" : undefined;
+  }
+
   #hear({ audio, heard }: Step): void {
     this.#listeningTo = loudness(audio);
-    const event = this.#turn.hear(audio, heard, !this.#echoes && this.#microphone?.cancelsEcho === true && this.#mouth?.audible === true);
+    const scene = this.#scene();
+    const event = this.#turn.hear(audio, heard, scene);
+    if (scene === "speaking" && heard.wake >= SURE && this.#turn.listening) this.#mouth?.lower();
     if (event) this.#take(event);
   }
 
   #take(event: TurnEvent): void {
     if (event.kind === "lull") {
       const id = crypto.randomUUID();
-      const text = this.#store.hear(toWavBase64(event.audio), id);
+      const text = this.#store.hear(toWavBase64(event.audio), id, event.named);
       // Se falhar, tenta-se outra vez com a gravação completa.
       text.catch(() => undefined);
       this.#early = { id, text };
@@ -272,9 +330,7 @@ export class Voice {
     if (event.kind === "resumed") return void (this.#early = undefined);
     if (event.kind === "said") return void this.#understand(event);
     if (event.sure) {
-      // Sem o nome, pode ser o eco do próprio ASTRO. Pará-lo já cortava-lhe a resposta a meio de uma palavra.
-      if (event.named) this.#mouth?.pause();
-      else this.#mouth?.lower();
+      this.#mouth?.pause();
       this.#set({ problem: undefined });
       if (event.named) this.#chime();
     }
@@ -284,8 +340,14 @@ export class Voice {
   /** Disse só o nome, e o detetor ficou na dúvida: a transcrição confirma-o, para responder com o sinal sonoro. */
   async #confirm(audio: Float32Array): Promise<void> {
     const heard = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => "");
-    const event = afterName(heard, this.#personal?.names) === "" ? this.#turn.confirm(audio) : undefined;
-    if (event) this.#take(event);
+    const request = afterName(heard, this.#personal?.names);
+    if (request === "") {
+      const event = this.#turn.confirm(audio);
+      if (event) this.#take(event);
+    } else if (request === undefined) {
+      this.#turn.dismiss(audio);
+      if (!this.#turn.listening) this.#mouth?.resume();
+    }
   }
 
   async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
@@ -297,7 +359,7 @@ export class Voice {
     this.#settle();
     let heard = "";
     try {
-      const again = () => this.#store.hear(toWavBase64(audio), id);
+      const again = () => this.#store.hear(toWavBase64(audio), id, named);
       heard = await (early ? early.text.catch(again) : again());
     } catch (error) {
       console.error(error);
@@ -306,11 +368,16 @@ export class Voice {
     if (request !== this.#request) return;
     this.#transcribing = false;
 
-    const over = !named && this.#mouth?.busy === true;
-    const mistaken = over && isMistaken(heard, this.#mouth?.saying ?? "");
-    if (over) this.#store.note(mistaken ? "engano" : "interrompeu");
-    if (mistaken) this.#echoes = true;
-    const wanted = named ? afterName(heard, this.#personal?.names) : mistaken ? undefined : heard;
+    const level = strength(audio);
+    const called = afterName(heard, this.#personal?.names);
+    const wanted = named ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
+    if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
+    if (wanted === "") {
+      // Só chamou, e ainda não disse para quê.
+      this.#voice = level;
+      this.#talking = true;
+      this.#until = undefined;
+    }
     if (!wanted) {
       // Não era para o ASTRO: continua o que estava a dizer.
       this.#mouth?.resume();
@@ -320,9 +387,17 @@ export class Voice {
     this.#forget();
     const running = this.#store.get().run !== undefined;
     if (running) await this.#store.stop();
+    this.#until = undefined;
+    if (isBye(wanted)) {
+      this.#endConversation();
+      this.#sayReady(BYE);
+      return this.#settle();
+    }
+    if (named) this.#voice = level;
+    this.#talking = true;
     if (isHush(wanted)) return this.#settle();
 
-    this.#asked = { id, sentences: new Sentences() };
+    this.#asked = { id, sentences: new Sentences(), answered: false };
     this.#chat = this.#store.get().current;
     this.#patience = setTimeout(() => this.#sayReady(WAIT[Math.floor(Math.random() * WAIT.length)]!), PATIENCE_MS);
     this.#settle();
@@ -363,6 +438,9 @@ export class Voice {
     if (done) sentences.push(...asked.sentences.end());
     if (problem) sentences.push(problem);
     if (sentences.length || done) clearTimeout(this.#patience);
+    if (sentences.length) asked.answered = true;
+    // Achou que não era com ele, e respondeu só com reticências: a conversa acabou.
+    else if (done && !asked.answered) this.#endConversation();
     for (const sentence of sentences) this.#mouth?.say(sentence);
     if (done) this.#asked = undefined;
     this.#settle();
@@ -378,12 +456,12 @@ export class Voice {
     this.#mouth?.quiet();
   }
 
-  /** Dois tons curtos e baixos: pode falar. */
-  #chime(): void {
+  /** Dois tons curtos e baixos. A subir, pode falar. A descer, a conversa acabou. */
+  #chime(tones: readonly number[] = OPENED): void {
     const context = this.#context;
     if (!context) return;
     const at = context.currentTime;
-    for (const [i, frequency] of [660, 880].entries()) {
+    for (const [i, frequency] of tones.entries()) {
       const tone = context.createOscillator();
       const gain = context.createGain();
       const start = at + i * 0.09;

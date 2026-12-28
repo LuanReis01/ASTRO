@@ -56,19 +56,20 @@ const HUSH = new Set([
 /** Pedidos para se calar, que não precisam do modelo. */
 export const isHush = (request: string): boolean => HUSH.has(tokens(request).join(" "));
 
-/** O microfone apanhou o próprio ASTRO: quase tudo o que se ouviu é o que ele estava a dizer. */
-export function isEcho(heard: string, saying: string): boolean {
-  const said = tokens(saying);
-  const words = tokens(heard);
-  // A gravação pode começar ou acabar a meio de uma palavra.
-  const known = (word: string, at: number) => said.some((whole) => whole === word
-    || word.length > 1 && (at === 0 && whole.endsWith(word) || at === words.length - 1 && whole.startsWith(word)));
-  return words.length > 0 && words.filter(known).length >= words.length * 0.8;
+const BYE = /\b(?:tchau(?: tchau)?|adeus|ate (?:logo|mais|ja|amanha|depois)|(?:muito )?obrigad[oa]|valeu|(?:por (?:hoje|agora|enquanto) )?(?:e|era) (?:so|tudo)(?: isso)?(?: (?:por (?:hoje|agora|enquanto)|mesmo))?|(?:pode )?(?:descansar|parar de ouvir|para de ouvir)|(?:encerra|encerrar|termina|terminar|acaba|acabar|acabou|fim)(?: (?:a|da|de))? conversa)\b/gu;
+/** Palavras que acompanham uma despedida sem pedirem nada. */
+const WITH_BYE = /\b(?:astro|ok|entao|pronto|ja|esta|bom|bem|certo|beleza|por|hoje|agora|enquanto|e|ate|a|o|voce|pode|boa|noite|por tudo|mais nada)\b/gu;
+/** Despediu-se, e não pediu mais nada. */
+export function isBye(request: string): boolean {
+  const said = tokens(request).join(" ");
+  const rest = said.replace(BYE, " ");
+  return rest !== said && !rest.replace(WITH_BYE, " ").trim();
 }
 
-/** O que se ouviu por cima do ASTRO não era um pedido: era o eco dele, um barulho ou uma palavra solta. */
-export const isMistaken = (heard: string, saying: string): boolean =>
-  !isHush(heard) && (tokens(heard).length < 2 || isEcho(heard, saying));
+/** Sons que se fazem a pensar, e que a transcrição escreve como palavras. */
+const FILLER = /^(?:h?[aeou]+h*n?|h?u?m+)$/u;
+/** Numa conversa sem o nome, isto não é um pedido. */
+export const isNoise = (heard: string): boolean => tokens(heard).every((word) => FILLER.test(word));
 
 /** Abaixo disto, junta-se à frase seguinte: frases muito curtas soam cortadas. */
 const SHORT = 25;

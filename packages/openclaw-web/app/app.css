@@ -139,13 +139,13 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 
 /* Conversa falada */
 .ear { display: flex; align-items: center; justify-content: center; gap: .5rem; width: 100%; max-width: 44rem; margin: 0 auto; padding: 0 1rem; color: var(--soft); font-size: .9375rem; }
-.ear.hearing, .ear.speaking { color: var(--ink); }
+.ear.open, .ear.hearing, .ear.speaking { color: var(--ink); }
 .ear.problem { color: var(--alarm); padding: .5rem 1rem; }
 /* O disco ocupa dois quintos da tela e o resto é luz, por isso a tela sai um pouco da caixa. */
 .orb { flex: none; display: grid; place-items: center; width: 72px; height: 72px; }
 .orb canvas, .orb .mark { flex: none; width: 130%; height: 130%; margin: -15%; pointer-events: none; }
 .orb .mark { width: 60%; height: 60%; margin: 0; }
-.hearing .orb, .thinking .orb, .speaking .orb { width: 136px; height: 136px; }
+.open .orb, .hearing .orb, .thinking .orb, .speaking .orb { width: 136px; height: 136px; }
 .blocked .orb, .elsewhere .orb { opacity: .5; }
 .icon[aria-pressed="true"] { color: var(--ember); }
 

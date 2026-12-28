@@ -105,9 +105,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await mode(page, "waiting", 10_000);
     assert.equal(await page.locator(".orb canvas").count(), 1, "o eclipse é desenhado, e não substituído pela imagem parada");
     await shot(page, "pc-voz-espera");
-    // Os avisos já foram pedidos; a resposta demora, para se poder falar por cima.
-    await until("pedir os avisos", () => voice.spoken.length >= 4);
-    voice.speakFor(20);
+    await until("pedir os avisos", () => voice.spoken.length >= 5);
+    voice.speakFor(2);
 
     await mode(page, "hearing");
     await shot(page, "pc-voz-ouvir");
@@ -125,13 +124,18 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.match(model.lastRequest(), /dita em voz alta e transcrita[\s\S]*Que horas são\?/);
   });
 
-  test("cala-se quando se fala por cima, e responde ao que foi dito", async () => {
-    await mode(page, "hearing");
-    // Curta, para já estar calado na fala seguinte: por cima dele não é preciso dizer o nome.
-    voice.speakFor(1);
+  test("depois da resposta, a pergunta seguinte não precisa do nome", async () => {
+    await mode(page, "open");
+    await shot(page, "pc-voz-conversa");
     await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor();
     await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor();
     assert.equal(await page.locator(".said").count(), 2);
+    assert.match(model.lastRequest(), /A conversa já estava aberta/);
+  });
+
+  test("com alguns segundos de silêncio, a conversa acaba e volta a ser preciso o nome", async () => {
+    await mode(page, "open");
+    await mode(page, "waiting", 15_000);
   });
 
   test("se a transcrição não tiver a palavra, o que se ouviu é deitado fora", async () => {
@@ -159,35 +163,45 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.equal(await page.locator(".ear").count(), 0);
   });
 
-  test("o eco dele próprio não lhe corta a resposta, e a partir daí só o nome o interrompe", async () => {
-    const file = join(dir, "eco.wav");
-    writeFileSync(file, scene(45, [10, QUESTION], [20, OVER], [28, OVER]));
-    voice.expect("Astro, que horas são?", "quase três da tar");
+  test("um ruído ou a voz de alguém não o calam, e o nome cala-o", async () => {
+    const file = join(dir, "ruido.wav");
+    writeFileSync(file, scene(60, [10, QUESTION], [20, OVER], [28, OVER], [36, QUESTION]));
+    voice.expect("Astro, que horas são?", "Astro, para.");
     voice.speakFor(1);
     const screen = hearing(file);
     const browser = await screen.launch();
     browsers.push(browser);
-    const echoing = await (await browser.newContext(screen.options)).newPage();
-    watchErrors(echoing, serve.origin);
-    await echoing.addInitScript(() => {
+    const noisy = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(noisy, serve.origin);
+    await noisy.addInitScript(() => {
       const stop = AudioBufferSourceNode.prototype.stop;
       (window as any).cuts = 0;
       AudioBufferSourceNode.prototype.stop = function (...args) { (window as any).cuts++; stop.apply(this, args); };
     });
-    await echoing.goto(`${serve.origin}/astro/`);
-    await pair(echoing);
-    await echoing.getByRole("button", { name: "Nova conversa" }).last().click();
+    await noisy.goto(`${serve.origin}/astro/`);
+    await pair(noisy);
+    await noisy.getByRole("button", { name: "Nova conversa" }).last().click();
     const [heard, spoken] = [voice.heard.length, voice.spoken.length];
-    await listen(echoing);
-    await until("pedir os avisos", () => voice.spoken.length >= spoken + 4);
+    await listen(noisy);
+    await until("pedir os avisos", () => voice.spoken.length >= spoken + 5);
     voice.speakFor(20);
-    await mode(echoing, "speaking");
-    await until("ouvir o eco", () => voice.heard.length === heard + 2);
-    await echoing.waitForTimeout(9_000);
-    assert.equal(voice.heard.length, heard + 2, "o segundo eco já nem se transcreve");
-    assert.equal(await echoing.evaluate(() => (window as any).cuts), 0, "a resposta parou a meio");
-    assert.equal(await echoing.locator(".said").count(), 1);
-    assert.equal(await echoing.locator(".ear.speaking").count(), 1);
+    // Antes pode dizer "um instante".
+    await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Já são quase três da tarde."));
+    await mode(noisy, "speaking");
+    // Regista qualquer mudança de estado enquanto há barulho.
+    await noisy.evaluate(() => {
+      const seen = ((window as any).seen = new Set<string>());
+      const look = () => { seen.add(document.querySelector(".ear")?.className ?? ""); };
+      look();
+      (window as any).looking = setInterval(look, 50);
+    });
+    await noisy.waitForTimeout(16_000);
+    assert.deepEqual(await noisy.evaluate(() => [...(window as any).seen]), ["ear speaking"], "o ruído mudou o que se vê");
+    assert.equal(voice.heard.length, heard + 1, "o ruído nem se transcreve");
+    assert.equal(await noisy.evaluate(() => (window as any).cuts), 0, "a resposta parou a meio");
+    await mode(noisy, "open");
+    assert.equal(voice.heard.length, heard + 2);
+    assert.equal(await noisy.locator(".said").count(), 1);
     await browser.close();
   });
 
