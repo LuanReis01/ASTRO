@@ -14,7 +14,7 @@ Antes de falar, o texto é preparado: `R$ 1.250,00` passa a "mil duzentos e cinq
 
 ## Vozes
 
-`astro` (por omissão) é uma voz original. Foi criada com o Qwen3-TTS VoiceDesign (Apache 2.0) a partir de uma descrição, sem imitar ninguém, e é dita pelo Pocket TTS da Kyutai (programa MIT, modelo CC BY 4.0). O ficheiro `vozes/astro.safetensors` guarda o timbre. Para o refazer é preciso aceitar as condições da Kyutai no Hugging Face. Para o usar, não.
+`astro` (por omissão) é uma voz original. Foi criada com o Qwen3-TTS VoiceDesign (Apache 2.0) a partir de uma descrição, sem imitar ninguém, e é dita pelo Pocket TTS da Kyutai (programa MIT, modelo CC BY 4.0). O ficheiro `vozes/astro.safetensors` guarda o timbre. Para o refazer é preciso aceitar as condições da Kyutai no Hugging Face. Para o usar, não. As frases com 30 letras ou mais são ditas pelo Aureon-TTS-PTBR, de Paulo Victor (CC BY-NC 4.0, só uso não comercial), um Pocket TTS treinado com português do Brasil.
 
 As outras correm no Piper. `cadu`, `faber` e `jeff` têm dados de treino em domínio público (CC0). A `dii` só pode ter uso não comercial (CC BY-NC-SA 4.0). O reconhecimento usa o Parakeet Ultra (CC BY 4.0).
 
@@ -26,7 +26,7 @@ Precisa do `ffmpeg`.
 export ASTRO_VOICE_MODEL_DIR=/caminho/para/os/modelos
 export ASTRO_VOICE_SOCKET=/tmp/astro-voz.sock
 export ASTRO_VOICE=astro               # opcional
-pnpm voice download                     # cerca de 900 MB, uma só vez
+pnpm voice download                     # cerca de 1,3 GB, uma só vez
 pnpm voice serve                        # deixar a correr
 echo "Bom dia." | pnpm voice speak ola.mp3
 pnpm voice transcribe ola.mp3
