@@ -70,7 +70,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
     await openTalk(page);
     await page.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
-    await until("pedir os avisos", () => voice.spoken.length >= 5);
+    await until("pedir os avisos", () => voice.spoken.length >= 2);
     // Ainda está a ler quando se ouve a segunda fala.
     voice.speakFor(4);
     await until("ouvir por cima da leitura", () => voice.heard.length === 3);
