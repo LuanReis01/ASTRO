@@ -11,6 +11,11 @@ const SHORTEST_TALK = 25;
 const MOST_MESSAGES = 40;
 const MOST_FACTS = 5;
 const DEDUCED = 0.7;
+/** Uma resposta que não se percebe pode ser azar do modelo. Três seguidas já não. */
+const MOST_TRIES = 3;
+const RETRY_MINUTES = 60;
+/** Sem modelo nenhum durante este tempo, as mensagens apagam-se por rever. */
+const KEEP_DAYS = 7;
 const SECRET = /\b(senhas?|palavras?-?\s?passe|passwords?|pin|cvv|iban|tokens?|c[oó]digos?|cart(?:ão|ao|ões|oes) de cr[eé]dito)(?![\p{L}])/iu;
 const KINDS: readonly string[] = ["fact", "preference", "project"] satisfies Kind[];
 
@@ -75,29 +80,47 @@ export class Review {
 
   /** Devolve os factos que guardou, ou nada se ainda não era altura. */
   async run(signal: AbortSignal): Promise<Fact[] | undefined> {
+    await this.#pool.query(
+      "delete from memory.heard where tries >= $1 or said_at < now() - make_interval(days => $2)", [MOST_TRIES, KEEP_DAYS]);
     const { rows } = await this.#pool.query<{ id: string; session_id: string; message: string }>(
       `select id, session_id, message from memory.heard
-       where (select max(said_at) from memory.heard) < now() - make_interval(mins => $1)
-       order by id desc limit $2`, [QUIET_MINUTES, MOST_MESSAGES]);
-    const last = rows[0];
+       where retry_at <= now() and (select max(said_at) from memory.heard) < now() - make_interval(mins => $1)
+       order by id limit $2`, [QUIET_MINUTES, MOST_MESSAGES]);
+    const last = rows.at(-1);
     if (!last) return undefined;
-    rows.reverse();
+    const ids = rows.map((row) => row.id);
     const messages = rows.map((row) => row.message);
-    const done = () => this.#pool.query("delete from memory.heard where id <= $1", [last.id]);
+    const done = async () => (await this.#pool.query("delete from memory.heard where id = any($1::bigint[])", [ids])).rowCount;
     if (messages.join(" ").length < SHORTEST_TALK) return void (await done());
     if (!(await this.#admit())) return undefined;
-    // Apaga-se antes de perguntar: uma falha perde uma revisão, mas nunca a repete sem fim.
-    await done();
+    // Conta-se antes de perguntar: mesmo que o Gateway caia a meio, não se repete sem fim.
+    await this.#pool.query(
+      "update memory.heard set tries = tries + 1, retry_at = now() + make_interval(mins => $2) where id = any($1::bigint[])", [ids, RETRY_MINUTES]);
 
     const known = await this.#known(messages);
-    const answer = await this.#ask(INSTRUCTIONS, JSON.stringify({ known, messages }), signal);
+    let answer: string;
+    try {
+      answer = await this.#ask(INSTRUCTIONS, JSON.stringify({ known, messages }), signal);
+    } catch (error) {
+      await this.#refund(ids);
+      throw error;
+    }
     signal.throwIfAborted();
+    const candidates = readFacts(answer, messages);
+    // Se já não há nada para apagar, a pessoa mandou esquecer durante a revisão.
+    if ((await done()) === 0) return [];
     const saved: Fact[] = [];
-    for (const { content, kind } of readFacts(answer, messages)) {
+    for (const { content, kind } of candidates) {
       // Fica como deduzido: quem o escreveu foi um modelo, sem a pessoa ver.
       saved.push((await this.#memory.remember({ content, kind, confidence: DEDUCED, source: { type: "assistant", ref: last.session_id } })).fact);
     }
     return saved;
+  }
+
+  /** Nenhum modelo respondeu: não conta como tentativa nem como uma das revisões do dia. */
+  async #refund(ids: readonly string[]): Promise<void> {
+    await this.#pool.query("update memory.heard set tries = tries - 1 where id = any($1::bigint[])", [ids]);
+    await this.#pool.query("update memory.reviews set done = done - 1 where day = current_date and done > 0");
   }
 
   async #admit(): Promise<boolean> {

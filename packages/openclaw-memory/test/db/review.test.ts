@@ -54,14 +54,74 @@ test("um facto que a pessoa mandou esquecer não volta", async () => {
   assert.equal(asked.length, 0);
 });
 
-test("uma falha não se repete, e há um máximo por dia", async () => {
+const down = () => { throw new Error("429"); };
+const anHourLater = () => db.pool.query("update memory.heard set retry_at = now()");
+
+test("se nenhum modelo responder, a conversa espera e é revista mais tarde", async () => {
+  let up = false;
+  const { asked, review } = setup(() => up ? FOUND : down());
+  await review.hear("s1", LINE);
+  await quiet();
+  await assert.rejects(review.run(signal), /429/);
+  assert.equal(await waiting(), 1);
+  // Não insiste logo a seguir, nem gasta as revisões do dia com recusas.
+  assert.equal(await review.run(signal), undefined);
+  assert.equal(asked.length, 1);
+  for (let i = 0; i < 14; i++) {
+    await anHourLater();
+    await assert.rejects(review.run(signal), /429/);
+  }
+  up = true;
+  await anHourLater();
+  assert.equal((await review.run(signal))?.length, 1);
+  assert.equal(await waiting(), 0);
+});
+
+test("uma resposta que não se percebe repete-se até três vezes", async () => {
   const { asked, review } = setup(() => "não sei");
+  await review.hear("s1", LINE);
+  await quiet();
+  for (let i = 0; i < 5; i++) {
+    await review.run(signal).catch(() => {});
+    await anHourLater();
+  }
+  assert.deepEqual([asked.length, await waiting()], [3, 0]);
+});
+
+test("há um máximo por dia, e o que sobra espera pelo dia seguinte", async () => {
+  const { asked, review } = setup(() => '{"facts":[]}');
   for (let i = 0; i < 14; i++) {
     await review.hear("s1", LINE);
     await quiet();
-    await review.run(signal).catch(() => {});
+    await review.run(signal);
   }
-  assert.equal(asked.length, 12);
-  // O que ficou por rever espera pelo dia seguinte.
-  assert.equal(await waiting(), 2);
+  assert.deepEqual([asked.length, await waiting()], [12, 2]);
+});
+
+test("muitas mensagens à espera são revistas todas, da mais antiga para a mais nova", async () => {
+  const { asked, review } = setup(() => '{"facts":[]}');
+  for (let i = 0; i < 50; i++) await review.hear("s1", `Esta é a mensagem número ${i} de hoje`);
+  await quiet();
+  await review.run(signal);
+  await review.run(signal);
+  const messages = asked.map((body) => (JSON.parse(body) as { messages: string[] }).messages);
+  assert.deepEqual(messages.map((m) => m.length), [40, 10]);
+  assert.match(messages[0]![0]!, /número 0 /);
+  assert.equal(await waiting(), 0);
+});
+
+test("o que a pessoa manda esquecer durante a revisão não se guarda", async () => {
+  const review: Review = new Review(db.pool, memory, async () => { await review.drop(); return FOUND; });
+  await review.hear("s1", LINE);
+  await quiet();
+  assert.deepEqual(await review.run(signal), []);
+  assert.equal((await db.pool.query("select 1 from memory.facts")).rowCount, 0);
+});
+
+test("ao fim de uma semana sem modelo, desiste", async () => {
+  const { asked, review } = setup();
+  await review.hear("s1", LINE);
+  await db.pool.query("update memory.heard set said_at = now() - interval '8 days'");
+  await review.run(signal);
+  assert.deepEqual([asked.length, await waiting()], [0, 0]);
 });
