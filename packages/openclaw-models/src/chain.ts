@@ -1,0 +1,32 @@
+import type { Route } from "./router.ts";
+
+const FIRST_MS = 10 * 60_000;
+const LONGEST_MS = 2 * 60 * 60_000;
+
+/** O modelo, separado do fornecedor. */
+export const routeTo = (model: string, fallbacks: string[] = []): Route => {
+  const slash = model.indexOf("/");
+  return { providerOverride: model.slice(0, slash), modelOverride: model.slice(slash + 1), fallbacksOverride: fallbacks };
+};
+
+/**
+ * Os modelos do dia a dia, por ordem. Tentar um que já recusou custa segundos em cada resposta, e o
+ * limite gratuito pode demorar horas a voltar: fica de fora 10 minutos, e o dobro a cada nova recusa.
+ */
+export function createChain(models: readonly string[], now: () => number = Date.now) {
+  const resting = new Map<string, { until: number; wait: number }>();
+  const rests = (model: string) => now() < (resting.get(model)?.until ?? 0);
+  return {
+    refused(model: string): void {
+      if (!models.includes(model) || rests(model)) return;
+      const wait = Math.min((resting.get(model)?.wait ?? FIRST_MS / 2) * 2, LONGEST_MS);
+      resting.set(model, { until: now() + wait, wait });
+    },
+    answered(model: string): void { resting.delete(model); },
+    /** O caminho sem os que estão de fora. Nada, se for para seguir a configuração. */
+    route(): Route | undefined {
+      const able = models.filter((model) => !rests(model));
+      return able.length === models.length || !able[0] ? undefined : routeTo(able[0], able.slice(1));
+    },
+  };
+}
