@@ -10,36 +10,31 @@ O texto dos e-mails e dos eventos que ele lê vai para a IA que estiver a respon
 
 **No PC**, com a conta Google que tem o teu calendário e o teu e-mail:
 
-1. Abre https://console.cloud.google.com/auth/overview/personal. Esta página cria um projeto só para ti. Se pedir um nome, escreve `ASTRO`. Se perguntar o tipo de utilizador, escolhe **Personal**.
-2. Se pedir o tipo de aplicação, escolhe **Desktop app** (aplicação para computador).
-3. No fim aparecem o **Client ID** e o **Client secret**. Deixa essa janela aberta, porque o segredo só aparece uma vez. Não o envies a ninguém, nem o coles numa conversa.
+1. Abre https://console.cloud.google.com/auth/overview/personal. O Google cria um projeto próprio, chamado `personal-mode-app`, e não deixa escolher um que já exista.
+2. No tipo de aplicação, escolhe **App para computador** (Desktop app) e, no nome, escreve `ASTRO`. Marca a caixa que diz que é para um agente de IA. Lê a política de dados e, se concordares, marca a caixa e cria.
+3. Aparecem o **ID do cliente** e a **Chave secreta do cliente** (o segredo, que começa por `GOCSPX-`). Copia os dois para o Bloco de Notas, sem o guardar, porque o segredo só aparece uma vez. Não o envies a ninguém, nem numa imagem.
 
-Se a página não mostrar o ID e o segredo, abre https://console.cloud.google.com/auth/clients e escolhe **Create client > Desktop app > Create**.
+Se perderes o segredo, abre https://console.cloud.google.com/auth/clients, escolhe `ASTRO`, carrega no **ⓘ** em cima à direita e em **Add secret**. O Google só guarda dois: para criar outro, desativa e apaga primeiro um que o ASTRO não esteja a usar.
 
 ## 2. Ligar as duas API
 
-Noutro separador, confirma no topo que o projeto é o mesmo e carrega em **Enable** (Ativar) em cada página:
+Confirma no topo de cada página que o projeto é `personal-mode-app` e carrega em **Ativar** (Enable):
 
 - https://console.cloud.google.com/apis/library/gmail.googleapis.com
 - https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
 
 ## 3. Ligar ao ASTRO
 
-1. **No PC**, abre o PowerShell e entra na VM:
+1. **No PC**, abre o PowerShell e corre:
 
    ```powershell
-   ssh -i "$HOME\.ssh\astro_oci" ubuntu@astro
+   ssh -t -i "$HOME\.ssh\astro_oci" ubuntu@astro "sudo astro google"
    ```
 
-2. **Na VM**, corre:
-
-   ```bash
-   sudo astro google
-   ```
-
-3. Cola o Client ID e carrega em Enter. Cola o Client secret e carrega em Enter. O segredo não aparece no ecrã.
-4. Aparece um endereço comprido. Copia-o para o browser **do PC**, escolhe a tua conta, **marca todas as caixas** e continua.
-5. O browser mostra uma página que não abre, com um endereço que começa por `http://127.0.0.1`. É assim mesmo. Copia o endereço inteiro da barra e cola-o na VM.
+2. Se pedir **Enter passphrase**, é a frase da tua chave SSH. Ainda não é o ID.
+3. Em **ID do cliente**, cola o ID e carrega em Enter. Em **Segredo do cliente**, cola o segredo e carrega em Enter. O segredo não aparece no ecrã.
+4. Aparece um endereço comprido. Copia-o para o Chrome ou o Edge **do PC**, escolhe a tua conta, **marca todas as caixas** e continua.
+5. O browser mostra uma página que não abre. É assim mesmo. Copia o endereço inteiro da barra, que começa por `http://127.0.0.1:8765/`, e cola-o no PowerShell. Se colares outro por engano, ele volta a perguntar. Não o envies a ninguém, porque contém um código de acesso.
 
 No fim aparece `OK: Conta Google ligada`.
 
