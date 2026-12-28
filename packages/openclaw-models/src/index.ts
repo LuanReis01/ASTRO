@@ -8,6 +8,7 @@ import { createRouter } from "./router.ts";
 import { Said } from "./said.ts";
 import { slim, type Request } from "./slim.ts";
 import { OPEN } from "./tools.ts";
+import { Warm } from "./warm.ts";
 
 /** O nome que infra/host/modelos.sh dá à Cloudflare. */
 const FREE = "workers-ai";
@@ -23,6 +24,29 @@ export default definePluginEntry({
     const everyday = api.config.agents?.defaults?.model;
     const chain = createChain(typeof everyday === "object" ? [everyday.primary, ...(everyday.fallbacks ?? [])].filter((model) => model !== undefined) : []);
     const said = new Said();
+    const warm = new Warm(api.runtime.subagent);
+    api.on("before_agent_run", (_event, { sessionKey }) => {
+      if (warm.has(sessionKey)) return { outcome: "block", reason: "só para aquecer" };
+      warm.used();
+      return undefined;
+    });
+    api.registerService({
+      id: "astro-models",
+      apiVersion: 2,
+      start({ scheduler }) {
+        scheduler.schedule({
+          id: "aquecer", delayMs: 5_000, everyMs: 60_000,
+          run: async () => {
+            try {
+              const ms = await warm.run();
+              if (ms !== undefined) api.logger.info(`astro-models: aquecido em ${ms} ms`);
+            } catch (error) {
+              api.logger.warn(`astro-models: não aqueceu: ${String(error)}`);
+            }
+          },
+        });
+      },
+    });
     api.on("before_model_resolve", (event, context) => {
       const { sessionKey } = context;
       // Um trabalho entregue a um agente é sempre dos difíceis, seja qual for o texto.
