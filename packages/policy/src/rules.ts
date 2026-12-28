@@ -68,6 +68,8 @@ export const RULES: Rules = {
   astro_home_routine: { actions: { list: 1, run: 1, save: 2, delete: 2 } },
   // Pedir trabalho a um agente. O plugin dos agentes pede aprovação para planear depois de conteúdo externo.
   astro_agent_research: 1,
+  // Corre em segundo plano, com um limite de tempo. O agente é o mesmo e não pode mais nada.
+  astro_research_long: { actions: { start: 1, list: 1, read: 1, note: 1, finish: 1, stop: 1 } },
   astro_agent_document: 1,
   astro_agent_plan: 1,
   astro_document_pages: { only: "documentos", level: 1 },

@@ -7,7 +7,8 @@ import { Seen } from "./links.ts";
 /** Quanto se espera por um agente. Quem pediu está à espera da resposta. */
 const WORK_MS: Readonly<Partial<Record<Agent, number>>> = { pesquisa: 5 * 60_000, documentos: 5 * 60_000 };
 const DEFAULT_MS = 3 * 60_000;
-const MOST_AT_ONCE = 3;
+/** Três a pedido da conversa e uma pesquisa longa. */
+const MOST_AT_ONCE = 4;
 const LONGEST_REPORT = 20_000;
 
 /** Os documentos que se entregam a um agente, e a conversa a que pertencem. */
@@ -22,6 +23,10 @@ export interface Run {
   readonly seen: Seen;
   readonly calls: Map<string, number>;
   readonly documents?: Handed | undefined;
+  /** O texto das páginas lidas, por endereço, para se confirmarem as citações. */
+  readonly texts: Map<string, string>;
+  /** Só pensa: não pesquisa nem abre páginas. */
+  readonly offline: boolean;
 }
 
 export interface Order {
@@ -32,8 +37,14 @@ export interface Order {
   /** Os endereços que a pessoa escreveu. */
   readonly links?: readonly string[];
   readonly documents?: Handed | undefined;
+  readonly offline?: boolean;
+  /** Quanto se espera, se não for o costume. */
+  readonly timeMs?: number;
   readonly signal?: AbortSignal | undefined;
 }
+
+/** O agente passou do tempo dele. */
+export class Late extends Error {}
 
 interface Log {
   info(message: string): void;
@@ -66,19 +77,20 @@ export class Runs {
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, signal }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, signal, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
     const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
-    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents };
+    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline };
     this.#active.set(sessionKey, run);
-    const stop = AbortSignal.any([AbortSignal.timeout(WORK_MS[agent] ?? DEFAULT_MS), ...(signal ? [signal] : [])]);
+    const stop = AbortSignal.any([AbortSignal.timeout(timeMs), ...(signal ? [signal] : [])]);
     const start = Date.now();
     let end = "falhou";
     try {
       const { runId } = await this.#subagent.run({
         sessionKey, message: task, extraSystemPrompt: brief, deliver: false, idempotencyKey: sessionKey,
       });
-      const result = await Promise.race([this.#subagent.waitForRun({ runId, timeoutMs: WORK_MS[agent] ?? DEFAULT_MS }), stopped(stop, signal)]);
+      const result = await Promise.race([this.#subagent.waitForRun({ runId, timeoutMs: timeMs }), stopped(stop, signal)]);
+      if (result.status === "timeout") throw new Late("O agente demorou demais e foi parado.");
       if (result.status !== "ok") throw new Error(`O agente não terminou: ${result.error ?? result.status}`);
       const { messages } = await this.#subagent.getSessionMessages({ sessionKey, limit: 20 });
       const report = answerOf(messages);
@@ -98,7 +110,7 @@ export class Runs {
 
 const stopped = (stop: AbortSignal, asked: AbortSignal | undefined) =>
   new Promise<never>((_, fail) => {
-    const end = () => fail(new Error(asked?.aborted ? "O pedido foi interrompido." : "O agente demorou demais e foi parado."));
+    const end = () => fail(asked?.aborted ? new Error("O pedido foi interrompido.") : new Late("O agente demorou demais e foi parado."));
     if (stop.aborted) end();
     else stop.addEventListener("abort", end, { once: true });
   });
