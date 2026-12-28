@@ -65,6 +65,14 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
     assert.equal(app.approvals.length, 0);
   });
 
+  test("uma ordem que não passa pelo modelo também conta para notar hábitos", async () => {
+    await app.request("astro.home.mine", { runId: app.nextId("casa") });
+    const before = model.requestsWith("").length;
+    await app.say("casa", "Acende a luz do quarto");
+    assert.equal(model.requestsWith("").length, before);
+    assert.deepEqual((await db.pool.query("select message from memory.requests where message like 'Acende%'")).rows, [{ message: "Acende a luz do quarto" }]);
+  });
+
   test("corre sozinha à hora marcada, uma vez, e o travão impede-a", async () => {
     const dueNow = () => db.pool.query("update memory.home_routines set next_at = now()");
     const last = async () => (await db.pool.query<{ last_at: Date; last_failures: string[] }>("select last_at, last_failures from memory.home_routines")).rows[0]!;

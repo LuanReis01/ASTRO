@@ -1,4 +1,4 @@
-# 31. O ASTRO diz como está, e avisa quando algo avaria
+# 35. O ASTRO diz como está, e avisa quando algo avaria
 
 **Estado:** aceite (2026-12-28)
 

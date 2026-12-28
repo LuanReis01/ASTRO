@@ -56,6 +56,7 @@ export const RULES: Rules = {
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,
+  astro_mail_triage: 1,
   // Uma lâmpada desfaz-se logo e uma frase em casa é só som. Para uma tomada ou uma rotina, o plugin da casa pergunta
   // quando a conversa já leu conteúdo externo.
   // Sincronizar só procura, e uma conta nova liga-a a própria pessoa. Uma ordem livre à Alexa pode comprar ou telefonar.
@@ -77,6 +78,7 @@ export const RULES: Rules = {
   // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
   astro_weather: 1,
   astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
+  astro_news: { actions: { list: 1, read: 1, follow: 1, unfollow: 1 } },
 
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },

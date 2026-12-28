@@ -12,7 +12,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw |
 | `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0016-procedimentos.md)) |
-| `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)) |
+| `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)), [triagem do e-mail](docs/adr/0034-triagem-do-email.md) e [aviso antes dos compromissos](docs/adr/0031-preparar-compromissos.md) |
 | `packages/openclaw-home` | Aparelhos do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)) |
 | `packages/openclaw-agents` | Agentes de pesquisa, de documentos e de tarefas, a lista de tarefas ([decisões](docs/adr/0025-agentes.md)) e pesquisas longas em segundo plano ([decisões](docs/adr/0030-pesquisas-longas.md)) |
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), e avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) |
@@ -20,7 +20,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-pc` | Ações autorizadas no PC: ficheiros, aplicações, tarefas ([decisões](docs/adr/0027-agir-no-pc.md)) |
 | `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) |
 | `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) |
-| `packages/openclaw-watch` | Previsão do tempo com avisos, e páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0031-estado-do-astro.md)) |
+| `packages/openclaw-watch` | Previsão do tempo com avisos, páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)) e [notícias dos temas escolhidos](docs/adr/0033-noticias.md). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0035-estado-do-astro.md)) |
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)). [Identidade visual](docs/adr/0020-identidade-visual.md) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |

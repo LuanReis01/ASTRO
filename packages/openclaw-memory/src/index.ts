@@ -1,4 +1,4 @@
-import { createExposure, createLocalEmbedder, createLocalReranker, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -75,6 +75,19 @@ export default definePluginEntry({
       const parts = await Promise.all([recall(memory, message), recallProcedures(procedures, message)]);
       return parts.filter((part) => part !== undefined).join("\n\n") || undefined;
     };
+    const zone = api.config.agents?.defaults?.userTimezone;
+    const habits = zone ? new Habits(pool, zone) : undefined;
+    /** Nunca atrasa nem estraga a resposta: sem isto só falta uma sugestão. */
+    const noticed = async (message: string, runId: string | undefined) => {
+      try {
+        await habits?.hear(message);
+        const habit = runId ? await habits?.offer(runId) : undefined;
+        return habit && describeHabit(habit);
+      } catch (error) {
+        api.logger.warn(`astro-memory: hábitos: ${String(error)}`);
+        return undefined;
+      }
+    };
     const guard = createGuard(exposure);
     const everyday = api.config.agents?.defaults?.model;
     const reserves = typeof everyday === "object" ? everyday.fallbacks ?? [] : [];
@@ -108,7 +121,7 @@ export default definePluginEntry({
           sessionId: context.sessionId,
           runId: context.runId,
           assertCurrent: context.assertInvocationCurrent,
-          forgotten: () => review.drop(),
+          forgotten: async () => { await Promise.all([review.drop(), habits?.drop()]); },
         };
         return [...createTools(memory, exposure, session), ...createProcedureTools(procedures, session)];
       },
@@ -130,9 +143,10 @@ export default definePluginEntry({
       try {
         await loaded();
         if (context.sessionId) await review.hear(context.sessionId, message);
-        const prependContext = await remember(message);
+        const parts = await Promise.all([remember(message), noticed(message, context.runId)]);
         context.toolAuthority.assertActive();
-        return prependContext === undefined ? undefined : { prependContext };
+        const prependContext = parts.filter((part) => part !== undefined).join("\n\n");
+        return prependContext === "" ? undefined : { prependContext };
       } catch (error) {
         // Sem memória o ASTRO continua a responder, mas fica registado.
         api.logger.error(`astro-memory: não foi possível recordar: ${String(error)}`);
