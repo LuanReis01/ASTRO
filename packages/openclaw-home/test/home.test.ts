@@ -5,6 +5,7 @@ import type { Send } from "../src/connection.ts";
 import { Linker } from "../src/link.ts";
 import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
+import { orderIn, ordersDone, Shortcut } from "../src/shortcut.ts";
 import { applianceOf, findDevice, pick, readHome, say, setDevice, type Change } from "../src/home.ts";
 import { createTools } from "../src/tools.ts";
 
@@ -190,4 +191,40 @@ test("ligar uma conta avança passo a passo, e a senha nunca volta para a págin
   await settle();
   assert.deepEqual(seen, [{ username: "a@b.c", password: " com espaço ", code: "123456" }]);
   assert.doesNotMatch(JSON.stringify(linker.view), /espaço|segredo/);
+});
+
+test("reconhece uma ordem simples, e mais nada", () => {
+  for (const [text, order] of [
+    ["Acende a luz", { on: true, target: "luz" }], ["ASTRO, apaga a luz do quarto, por favor.", { on: false, target: "luz do quarto" }],
+    ["Desligue a lâmpada!", { on: false, target: "lampada" }], ["pode ligar o abajur", { on: true, target: "abajur" }],
+    ["A luz está acesa?", undefined], ["Pode apagar a luz?", undefined], ["Não apague a luz", undefined], ["Quando eu disser, apaga a luz", undefined],
+    ["Acende", undefined],
+  ] as const) assert.deepEqual(orderIn(text), order, text);
+});
+
+test("acende sem o modelo só para o dono, com a política a deixar e sem dúvidas sobre a lâmpada", async () => {
+  const { calls, send } = house([lamp(), plug()]);
+  let allowed = true;
+  const shortcut = new Shortcut((run) => run(send), () => allowed);
+  const ask = async (text: string, mine = true) => { if (mine) shortcut.expect("r"); return shortcut.reply(text, "r"); };
+  assert.equal(await ask("Acende a luz", false), undefined);
+  for (const text of ["Liga a tomada", "Acende a luz da cozinha", "Acende a luz às dez", "Acende a luz e a tomada", "Olá"]) assert.equal(await ask(text), undefined, text);
+  allowed = false;
+  assert.equal(await ask("Acende a luz"), undefined);
+  assert.deepEqual(calls, []);
+  allowed = true;
+  assert.equal(await ask("Acende a luz"), "Acesa.");
+  // Cada marca vale para um pedido.
+  assert.equal(await shortcut.reply("Apaga a luz", "r"), undefined);
+  const two = new Shortcut((run) => run(house([lamp(), thing("light.sala", "off", { friendly_name: "Sala", supported_color_modes: ["onoff"] })]).send), () => true);
+  two.expect("r");
+  assert.equal(await two.reply("Apaga a luz", "r"), undefined);
+});
+
+test("diz ao modelo que ordens já foram cumpridas sem ele", () => {
+  const user = (...texts: string[]) => ({ role: "user", content: texts.map((text) => ({ type: "text", text })) });
+  const reply = { role: "assistant", content: "Acesa." };
+  assert.deepEqual(ordersDone([
+    user("Acende a luz"), reply, user("[Mon] Conversation info:\n{}\n\nApaga a luz"), { role: "user", content: "Que horas são?" },
+  ]), ["Apaga a luz"]);
 });

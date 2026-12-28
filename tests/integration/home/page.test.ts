@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -73,6 +73,33 @@ describe("ligar as contas da casa na página, sem terminal", { timeout: 300_000 
     await shot("casa-pronto");
     await card().getByRole("button", { name: "Fechar" }).click();
     await card().waitFor({ state: "detached" });
+  });
+
+  test("acende sem chamar o modelo, regista a decisão, e o modelo sabe-o na mensagem seguinte", async () => {
+    const write = async (text: string) => {
+      await page.getByLabel("Mensagem", { exact: true }).fill(text);
+      await page.getByRole("button", { name: "Enviar", exact: true }).click();
+    };
+    const lamp = () => house.asked().filter((one) => one["device"] === "lamp1").length;
+    const started = Date.now();
+    await write("Acende a luz do quarto");
+    await page.getByText("Acesa.", { exact: true }).waitFor();
+    console.log(`Luz acesa e respondida em ${Date.now() - started} ms`);
+    assert.deepEqual(model.requestsWith("Acende a luz do quarto"), []);
+    const orders = lamp();
+    assert.ok(orders > 0);
+    const audit = readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8").trim().split("\n").at(-1)!;
+    assert.match(audit, /"tool":"astro_home_set","level":1,"outcome":"allow"/);
+    await write("Obrigado");
+    for (let i = 0; i < 100 && model.requestsWith("Obrigado").length === 0; i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(model.lastRequest(), /já cumpriu e respondeu, antes desta mensagem: "Acende a luz do quarto"\. Não repita/);
+
+    // Com o travão puxado, ninguém mexe na luz.
+    writeFileSync(join(gw.dataDir, "brake"), "");
+    await write("Apaga a luz do quarto");
+    await new Promise((ok) => setTimeout(ok, 3000));
+    rmSync(join(gw.dataDir, "brake"));
+    assert.equal(lamp(), orders);
   });
 
   test("Alexa: um código errado não estraga nada, e a senha não fica em lado nenhum do ASTRO", async () => {

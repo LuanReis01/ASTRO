@@ -461,6 +461,8 @@ export class Store {
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
+      // Uma ordem curta pode ser para a casa, que a cumpre sem esperar pelo modelo. Sem casa ligada, este pedido não existe.
+      if (message.text.length <= 60 && !message.docs.length) this.#connection.request("astro.home.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.

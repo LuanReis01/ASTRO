@@ -1,3 +1,4 @@
+import { allowedByPolicy } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
@@ -6,6 +7,7 @@ import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
 import { findDevice } from "./home.ts";
 import { AccountsClient } from "./service.ts";
+import { ordersDone, Shortcut } from "./shortcut.ts";
 import { createTools, TOOLS } from "./tools.ts";
 
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo. */
@@ -59,6 +61,22 @@ export default definePluginEntry({
     api.on("before_tool_call", (event, context) => guard({
       toolName: event.toolName, params: event.params, toolCallId: event.toolCallId, runId: event.runId ?? context.runId, sessionId: context.sessionId,
     }));
+
+    const shortcut = new Shortcut(home, (runId) => allowedByPolicy({ toolName: "astro_home_set", params: {}, runId }));
+    // O OpenClaw não diz a este hook quem escreveu: a página do dono, que tem este acesso, marca o pedido antes de o enviar.
+    api.registerGatewayMethod("astro.home.mine", async ({ params, respond }) => {
+      shortcut.expect(params["runId"]);
+      respond(true, {});
+    }, { scope: "operator.admin" });
+    api.on("before_agent_reply", async (event, { runId }) => {
+      const text = await shortcut.reply(event.cleanedBody, runId);
+      return text === undefined ? undefined : { handled: true, reply: { text } };
+    }, { eligibleTriggers: ["user"] });
+    // O OpenClaw esconde do modelo as respostas que não são dele. Sem este aviso, veria uma ordem por cumprir e podia repeti-la.
+    api.on("before_prompt_build", ({ messages }) => {
+      const done = ordersDone(messages);
+      return done.length ? { prependContext: `Você já cumpriu e respondeu, antes desta mensagem: ${done.map((one) => JSON.stringify(one)).join(", ")}. Não repita.` } : undefined;
+    });
 
     api.registerService({ id: "astro-home", start() {}, stop: () => pool.end() });
   },

@@ -132,7 +132,7 @@ export function applianceOf({ entity_id, state, attributes: is }: State): Applia
   };
 }
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
+export const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 
 export async function readHome(send: Send): Promise<House> {
   const [states, entities, devices] = await Promise.all([
