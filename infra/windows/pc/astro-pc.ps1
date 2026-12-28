@@ -322,6 +322,7 @@ function Invoke-Abrir($P) {
 function Invoke-Fechar($P) {
   $app = Find-Nome (Read-Autorizado).aplicacoes $P.target
   if (-not $app) { throw "$($P.target) não está na lista autorizada." }
+  if (-not (Get-Campo $app 'processo') -and $app.id -notmatch '!') { throw "Sei abrir $($app.nome), mas não reconheço a janela dele para o fechar." }
   $janelas = @(Get-JanelasDe $app)
   if (-not $janelas.Count) { throw "$($app.nome) não está aberto." }
   $janelas | ForEach-Object { [Astro.Janelas]::Fechar($_.Hwnd) }
