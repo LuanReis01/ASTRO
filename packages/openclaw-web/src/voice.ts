@@ -60,6 +60,13 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     respond(true, {});
   }, { scope: "operator.write" });
 
+  api.registerGatewayMethod("astro.voice.times", ({ params, respond }) => {
+    const [sent, text, sound] = ["sent", "text", "sound"].map((name) => params[name]);
+    if (![sent, text, sound].every((ms) => Number.isInteger(ms) && (ms as number) >= 0)) return respond(false, undefined, { code: "INVALID_REQUEST", message: "Tempos inválidos." });
+    api.logger.info(`astro-web: resposta falada, em ms desde o fim do pedido: enviado ${sent}, primeira frase ${text}, primeiro som ${sound}`);
+    respond(true, {});
+  }, { scope: "operator.write" });
+
   // O identificador do envio é também o da resposta que ele desencadeia.
   api.on("before_prompt_build", (_event, { runId }) =>
     runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN + (spoken.get(runId) ? "" : UNNAMED) } : undefined);

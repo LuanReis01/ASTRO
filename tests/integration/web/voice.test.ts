@@ -124,6 +124,13 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.match(model.lastRequest(), /dita em voz alta e transcrita[\s\S]*Que horas são\?/);
   });
 
+  test("o registo diz quanto demorou até se ouvir a resposta, só em números", () => {
+    const times = /resposta falada, em ms desde o fim do pedido: enviado (\d+), primeira frase (\d+), primeiro som (\d+)/.exec(gw.log());
+    assert.ok(times);
+    const [sent, text, sound] = times.slice(1).map(Number);
+    assert.ok(sent! <= text! && text! < sound!, times[0]);
+  });
+
   test("depois da resposta, a pergunta seguinte não precisa do nome", async () => {
     await mode(page, "open");
     await shot(page, "pc-voz-conversa");
