@@ -49,7 +49,7 @@ modelos_config() {
               compat: {supportedReasoningEfforts: ["low", "medium", "xhigh"]}}]
           }}}
         # Um modelo pequeno resiste pior a instruções escondidas numa página. Só vê trechos de pesquisa, e nunca abre páginas,
-        # mesmo quando substitui o Claude no agente de pesquisa (ver docs/adr/0027-autorizacao-reforcada.md).
+        # mesmo quando substitui o Claude no agente de pesquisa (ver docs/adr/0028-autorizacao-reforcada.md).
         | .tools.byProvider["workers-ai"] = {deny: ["web_fetch", "browser"]}
         # O texto só coincide enquanto a pesquisa for a única: se mais alguma ferramenta abrir, o aviso volta a crítico.
         | .security.audit.suppressions = [{checkId: "models.small_params", detailIncludes: "tools allowed: web_search.",

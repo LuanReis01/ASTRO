@@ -273,7 +273,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   test("“ASTRO, para tudo” cala-o, para tudo sem passar pelo modelo e confirma em voz alta", async () => {
     const file = join(dir, "parar.wav");
     writeFileSync(file, scene(40, [10, QUESTION], [20, QUESTION]));
-    voice.expect("Astro, que horas é a reunião?", "Astro.", "Astro, para tudo!");
+    // Conforme a certeza do detetor, ouve-se uma ou duas vezes: primeiro para confirmar o nome, e depois tudo.
+    voice.expect("Astro, que horas é a reunião?", "Astro, para tudo!", "Astro, para tudo!");
     voice.speakFor(1);
     const screen = hearing(file);
     const browser = await screen.launch();

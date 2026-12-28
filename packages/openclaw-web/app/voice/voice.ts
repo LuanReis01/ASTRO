@@ -422,7 +422,7 @@ export class Voice {
     try {
       const again = () => this.#store.hear(toWavBase64(audio), id, named && !free);
       // "ASTRO, para" já se percebeu. A gravação inteira tem também a voz do ASTRO até se calar, e confundia-o.
-      if (complete && confirmed && isHush(confirmed)) heard = `ASTRO, ${confirmed}`;
+      if (complete && confirmed && (isHush(confirmed) || isStopAll(confirmed))) heard = `ASTRO, ${confirmed}`;
       else heard = await (early ? early.text.catch(again) : again());
     } catch (error) {
       console.error(error);

@@ -1,4 +1,4 @@
-# 27. PIN para o nível 3, pedidos por autorizar e paragem de emergência
+# 28. PIN para o nível 3, pedidos por autorizar e paragem de emergência
 
 **Estado:** aceite (2026-12-28)
 
