@@ -4,6 +4,7 @@ import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
 import { Agenda } from "./agenda.ts";
 import { Alerts, createSend } from "./alerts.ts";
+import { offerAlert } from "./bridge.ts";
 import { contextFor, contextForTask } from "./context.ts";
 import { createDelivery } from "./deliver.ts";
 import { createGuard } from "./guard.ts";
@@ -77,6 +78,7 @@ export default definePluginEntry({
       id: "astro-agenda",
       apiVersion: 2,
       start({ scheduler }) {
+        offerAlert((alert) => alerts.send(alert));
         scheduler.schedule({
           id: "lembretes", delayMs: 0, everyMs: TICK_MS,
           run: async () => { await agenda.collect(); await delivery.reminders(scheduler.signal); },
@@ -84,7 +86,7 @@ export default definePluginEntry({
         // À parte, para uma tarefa demorada não atrasar os lembretes.
         scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: () => delivery.tasks(scheduler.signal) });
       },
-      stop: () => pool.end(),
+      stop: () => { offerAlert(undefined); return pool.end(); },
     });
   },
 });

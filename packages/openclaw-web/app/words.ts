@@ -18,6 +18,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_agenda_create: "Marcar isto na agenda?",
   astro_agenda_cancel: "Cancelar isto na agenda?",
   astro_screen_look: "Olhar para a tela do PC?",
+  astro_improvements: "Aprovar esta melhoria do ASTRO?",
 };
 
 const DAY = 86_400_000;
@@ -33,6 +34,7 @@ export function when(time: number, now = Date.now()): string {
 const NAMES: Readonly<Record<string, string>> = {
   content: "conteúdo", origin: "origem", kind: "tipo", name: "nome", use_when: "quando usar", steps: "passos",
   date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
+  action: "ação", number: "número", title: "título", adjustments: "ajustes pedidos",
 };
 
 /** O pedido vem em JSON. Se não se conseguir ler, por estar cortado, mostra-se tal como veio. */

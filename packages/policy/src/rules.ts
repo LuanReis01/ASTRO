@@ -44,5 +44,8 @@ export const RULES: Rules = {
   // O plugin do ecrã pede aprovação se a mensagem da pessoa não pedir para olhar.
   astro_screen_look: 1,
 
+  // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
+  astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

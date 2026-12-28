@@ -43,6 +43,8 @@ export interface GatewayOptions {
   readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly voiceSocket?: string;
+  /** Substitui o npm, onde o ASTRO vê se há versões novas. */
+  readonly registry?: string;
   /** Variáveis a mais para o processo. */
   readonly env?: Record<string, string>;
   /** Configuração feita por infra/host/modelos.sh, com o Claude Code real a falar com um servidor falso. */
@@ -78,6 +80,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
     .replace("/opt/astro/packages/openclaw-agenda", join(ROOT, "packages/openclaw-agenda"))
     .replace("/opt/astro/packages/openclaw-screen", join(ROOT, "packages/openclaw-screen"))
+    .replace("/opt/astro/packages/openclaw-improvements", join(ROOT, "packages/openclaw-improvements"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/runtime/node_modules", join(home, "node_modules"))
@@ -87,6 +90,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace('"astro-policy": { enabled: true', `"astro-policy": { enabled: ${options.plugin}`);
   config = config.replaceAll("/opt/astro/node/bin/node", process.execPath)
     .replaceAll("/opt/astro/packages/voice", join(ROOT, "packages/voice"));
+  // Por omissão, nenhum teste fala com o npm verdadeiro.
+  config = config.replace('"astro-improvements": { enabled: true', `"astro-improvements": { enabled: true, config: { registry: ${JSON.stringify(options.registry ?? "http://127.0.0.1:1")} }`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
