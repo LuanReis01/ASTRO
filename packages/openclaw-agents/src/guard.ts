@@ -22,7 +22,8 @@ export const DOCUMENT = "astro_agent_document";
 export const PAGES = "astro_document_pages";
 export const PLAN = "astro_agent_plan";
 export const TASKS = "astro_tasks";
-export const TOOLS = [RESEARCH, DOCUMENT, PLAN, TASKS];
+export const LONG = "astro_research_long";
+export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS];
 
 /** Limites de cada trabalho, para um agente às voltas não gastar o plano do dono. */
 const MOST_CALLS: Readonly<Record<string, number>> = { web_search: 8, web_fetch: 12, [PAGES]: 20, [TASKS]: 12 };
@@ -38,6 +39,7 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
   const inside = ({ toolName, params, runId, toolCallId, sessionKey }: GuardCall): GuardResult | undefined => {
     const run = runOf(sessionKey);
     if (!run) return block("este agente só trabalha a pedido do ASTRO.");
+    if (run.offline) return block("nesta etapa não use ferramentas. Responda com o que recebeu.");
     const count = (run.calls.get(toolName) ?? 0) + 1;
     run.calls.set(toolName, count);
     if (count > (MOST_CALLS[toolName] ?? 0)) return block("você chegou ao limite de consultas deste trabalho. Responda com o que já tem e diga o que faltou.");
