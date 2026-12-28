@@ -1,6 +1,7 @@
 import { askRecall } from "@astro/memory/bridge";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { Alert } from "./alerts.ts";
+import type { Context } from "./context.ts";
 import type { Host } from "./deliver.ts";
 import { isTask, TASK_MARK } from "./guard.ts";
 
@@ -11,7 +12,7 @@ const BRIEF = "Esta é uma tarefa que o usuário agendou e que você está cumpr
 export interface HostOptions {
   isExposed(sessionId: string): Promise<boolean>;
   /** O que uma tarefa deve saber antes de começar. */
-  context(): Promise<string>;
+  context(): Promise<Context>;
   alert(alert: Alert): Promise<unknown>;
 }
 
@@ -44,7 +45,8 @@ export function createHost(api: OpenClawPluginApi, { isExposed, context, alert }
         api.logger.warn(`astro-agenda: tarefa sem memória: ${String(error)}`);
         return undefined;
       });
-      const extraSystemPrompt = [BRIEF, await context(), known].filter(Boolean).join("\n\n");
+      const today = await context();
+      const extraSystemPrompt = [BRIEF, today.text, known].filter(Boolean).join("\n\n");
       const { runId, sessionKey = wanted } = await subagent.run({
         sessionKey: wanted, message: notice.content, extraSystemPrompt, deliver: false, idempotencyKey: `astro-agenda:${notice.id}:${notice.attempts}`,
       });
@@ -55,7 +57,7 @@ export function createHost(api: OpenClawPluginApi, { isExposed, context, alert }
         const text = answerOf(messages);
         if (!text) throw new Error("não houve resposta");
         const sessionId = running.get(sessionKey);
-        return { text, external: running.has(sessionKey) && (sessionId === undefined || await isExposed(sessionId)) };
+        return { text, external: today.external || running.has(sessionKey) && (sessionId === undefined || await isExposed(sessionId)) };
       } finally {
         running.delete(sessionKey);
         await subagent.deleteSession({ sessionKey }).catch((error: unknown) => api.logger.warn(`astro-agenda: ${String(error)}`));

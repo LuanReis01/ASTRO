@@ -27,6 +27,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_memory_search", "astro_memory_save", "astro_memory_correct", "astro_memory_forget",
   "astro_procedure_read", "astro_procedure_save", "astro_procedure_forget",
   "astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel",
+  // Quando o calendário traz texto de outras pessoas, é o próprio plugin do Google que regista a leitura.
+  "astro_calendar_list", "astro_calendar_create", "astro_mail_send",
   "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
 ]);
 

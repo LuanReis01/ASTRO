@@ -17,6 +17,10 @@ export default definePluginEntry({
       description: "Classifica cada chamada por nível e recusa o que não conhece",
       evaluate: (event) => gate.evaluate(event),
     });
+    // A página do ASTRO mostra por inteiro o que a pessoa vai aprovar, como o texto de um e-mail.
+    api.registerGatewayMethod("astro.approval.full", async ({ params, respond }) => {
+      respond(true, { text: gate.pending(String(params["toolCallId"])) ?? null });
+    }, { scope: "operator.admin" });
     api.on("before_tool_call", () => gate.recheckBrake());
   },
 });

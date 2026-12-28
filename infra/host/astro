@@ -84,6 +84,9 @@ cmd_estado() {
 
   modelo_estado
 
+  if [[ -s $CFG/google.env ]]; then echo "Google:        calendário e e-mail ligados"
+  else echo "Google:        por ligar (sudo astro google)"; fi
+
   factos=$(memoria_factos || true)
   if [[ -n $factos ]]; then echo "Memória:       $factos factos guardados"
   else echo "Memória:       não responde"; fi
@@ -455,7 +458,7 @@ copia_criar() (
   install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
   memoria_guardar "$tmp/astro/memoria.dump" || erro "Não foi possível copiar a memória."
   find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
-  for f in gateway.env modelo.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
+  for f in gateway.env modelo.env google.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
@@ -515,7 +518,7 @@ copia_repor() (
   mv "$estado" "$DADOS/openclaw"
   chown -R astro:astro "$DADOS/openclaw"
   chmod 700 "$DADOS/openclaw"
-  for f in gateway.env modelo.env voz.env copia.pub alertas.url; do
+  for f in gateway.env modelo.env google.env voz.env copia.pub alertas.url; do
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
@@ -597,6 +600,53 @@ cmd_ecra() {
   esac
 }
 
+# Fala com o Google como o utilizador astro. Os segredos vão no ambiente, nunca nos argumentos.
+google_cli() (
+  set -a
+  # shellcheck source=/dev/null
+  . "$HOST/sistema/ambiente.env"
+  # shellcheck source=/dev/null
+  if [[ $1 != ligar ]]; then . "$CFG/google.env"; fi
+  set +a
+  cd "$HOME"
+  exec setpriv --reuid=astro --regid=astro --init-groups --no-new-privs \
+    /opt/astro/node/bin/node /opt/astro/packages/openclaw-google/dist/cli.js "$1"
+)
+
+# Com o travão puxado, a mudança conta quando ele se soltar.
+google_reiniciar() { [[ -e $TRAVAO ]] || systemctl restart astro-gateway || erro "O ASTRO não arrancou. Ver: sudo astro registos"; }
+
+cmd_google() {
+  local id segredo novo
+  case ${1:-} in
+    "")
+      echo "Precisas do ID e do segredo do cliente que criaste no Google. O guia é infra/google/ligar.md."
+      read -rp "ID do cliente: " id
+      [[ $id =~ ^[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com$ ]] || erro "O ID acaba em .apps.googleusercontent.com. Nada foi alterado."
+      segredo=$(ler_segredo "Segredo do cliente")
+      [[ $segredo =~ ^[A-Za-z0-9_-]{16,}$ ]] || erro "Isto não parece um segredo de cliente do Google. Nada foi alterado."
+      novo=$(ASTRO_GOOGLE_ID=$id ASTRO_GOOGLE_SECRET=$segredo google_cli ligar) || erro "A conta Google não ficou ligada. Nada foi alterado."
+      (umask 077; printf '%s\n' "$novo" >"$CFG/google.env.novo")
+      mv "$CFG/google.env.novo" "$CFG/google.env"
+      google_reiniciar
+      ok "Conta Google ligada. Experimenta: \"ASTRO, o que tenho no calendário esta semana?\""
+      ;;
+    testar)
+      [[ -s $CFG/google.env ]] || erro "A conta Google não está ligada."
+      google_cli testar || erro "O Google não respondeu bem. A razão está acima."
+      ok "O calendário e o e-mail respondem."
+      ;;
+    desligar)
+      [[ -s $CFG/google.env ]] || erro "A conta Google não está ligada."
+      google_cli revogar || echo "Aviso: o Google não confirmou. Remove o ASTRO em https://myaccount.google.com/connections"
+      rm -f "$CFG/google.env"
+      google_reiniciar
+      ok "Conta Google desligada. Os e-mails e eventos no Google ficam como estavam."
+      ;;
+    *) erro "Uso: sudo astro google [testar|desligar]" ;;
+  esac
+}
+
 cmd_alertas() {
   local url
   url=$(ler_segredo "Endereço que recebe os avisos (https://...)")
@@ -626,6 +676,8 @@ Uso: sudo astro COMANDO
   telemovel                  Mostra o código QR para ligar o telemóvel
   ecra                       Mostra o código para o ASTRO poder ver o ecrã do PC
   ecra aprovar               Aprova o PC que está à espera
+  google                     Liga o calendário e o e-mail do Google
+  google testar | desligar   Confirma a ligação | retira o acesso
   copia chave                Cria a chave que cifra as cópias de segurança
   copia criar | listar       Faz uma cópia agora | mostra as que existem
   copia testar FICHEIRO      Confirma que uma cópia se consegue abrir
@@ -655,6 +707,7 @@ case $comando in
   aprovar) cmd_aprovar "$@" ;;
   telemovel) cmd_telemovel ;;
   ecra) cmd_ecra "$@" ;;
+  google) cmd_google "$@" ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;
   openclaw) oc "$@" ;;

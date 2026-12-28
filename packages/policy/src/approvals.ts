@@ -11,9 +11,13 @@ export interface ApprovalRequest {
   onResolution: (decision: string) => void;
 }
 
-/** Mostra os parâmetros sem caracteres invisíveis que possam enganar quem aprova. */
+/** Os parâmetros por inteiro, sem caracteres invisíveis que possam enganar quem aprova. */
+export const describeAll = (params: Readonly<Record<string, unknown>>): string =>
+  JSON.stringify(params).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "\u{FFFD}");
+
+/** O mesmo, dentro do que o Gateway aceita. */
 export function describe(params: Readonly<Record<string, unknown>>): string {
-  const text = JSON.stringify(params).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "\u{FFFD}");
+  const text = describeAll(params);
   if (text.length <= DESCRIPTION_MAX) return text;
   return text.slice(0, DESCRIPTION_MAX - TRUNCATED.length) + TRUNCATED;
 }

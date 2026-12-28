@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import { Agenda, type NewEntry } from "../../src/agenda.ts";
-import { contextFor } from "../../src/context.ts";
+import { contextFor, contextForTask } from "../../src/context.ts";
 import { createDelivery, type Host } from "../../src/deliver.ts";
 
 const LISBON = "Europe/Lisbon";
@@ -211,5 +211,17 @@ describe("agenda", () => {
       assert.equal(here.external, true);
       assert.doesNotMatch((await contextFor(agenda, LISBON, turn("r3"), later)).text, /Ligar/);
     });
+  });
+
+  test("o calendário do dia entra só na primeira conversa, e as tarefas também o recebem", async () => {
+    const read = async (date: string) => ({ events: [{ title: `Reunião de ${date}` }] as never, external: true });
+    const first = await contextFor(agenda, LISBON, { sessionKey: "a", runId: "1" }, NOW, read);
+    assert.match(first.text, /Google Calendar de hoje.*Reunião de 2026-12-26.*primeira conversa do dia/s);
+    assert.equal(first.external, true);
+    const second = await contextFor(agenda, LISBON, { sessionKey: "a", runId: "2" }, NOW, read);
+    assert.deepEqual([second.external, second.text.includes("Reunião")], [false, false]);
+    assert.equal((await contextForTask(agenda, LISBON, NOW, read)).external, true);
+    const broken = await contextForTask(agenda, LISBON, NOW, async () => { throw new Error("em baixo"); });
+    assert.match(broken.text, /não respondeu/);
   });
 });

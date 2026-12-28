@@ -35,6 +35,19 @@ test("ferramenta não classificada é bloqueada", () => {
   assert.equal(setup().gate.evaluate({ toolName: "exec", params: {} })?.block, true);
 });
 
+test("um pedido comprido lê-se por inteiro enquanto espera, e nunca o de outra chamada", () => {
+  const { gate } = setup();
+  const long = { toolName: "astro_mail_send", params: { to: ["ana@example.com"], body: "a".repeat(2000) + "fim\u202E" }, toolCallId: "c1" };
+  const approval = gate.evaluate(long)?.requireApproval;
+  assert.match(approval!.description, /CORTADO/);
+  assert.match(gate.pending("c1")!, /a{2000}fim\u{FFFD}/u);
+  assert.equal(gate.pending("c2"), undefined);
+  gate.evaluate({ ...long, params: { body: "outro" } });
+  assert.equal(gate.pending("c1"), undefined);
+  approval!.onResolution("deny");
+  assert.equal(gate.pending("c1"), undefined);
+});
+
 test("travão puxado durante a espera bloqueia a ação já aprovada", () => {
   const { dir, gate } = setup();
   assert.ok(gate.evaluate(send)?.requireApproval);

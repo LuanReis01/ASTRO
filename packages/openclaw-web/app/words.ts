@@ -18,6 +18,8 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_agenda_create: "Marcar isto na agenda?",
   astro_agenda_cancel: "Cancelar isto na agenda?",
   astro_screen_look: "Olhar para a tela do PC?",
+  astro_calendar_create: "Criar isto no Google Calendar?",
+  astro_mail_send: "Enviar este e-mail em seu nome?",
   astro_improvements: "Aprovar esta melhoria do ASTRO?",
 };
 
@@ -31,18 +33,27 @@ export function when(time: number, now = Date.now()): string {
   return new Date(time).toLocaleDateString("pt-BR", { day: "numeric", month: "short" });
 }
 
+const CUT = / \[CORTADO: [^\]]*\]$/;
+export const isCut = (description: string): boolean => CUT.test(description);
+/** O texto inteiro tem de começar pelo que o pedido já mostrava. */
+export const continues = (description: string, full: string): boolean => full.startsWith(description.replace(CUT, ""));
+
 const NAMES: Readonly<Record<string, string>> = {
   content: "conteúdo", origin: "origem", kind: "tipo", name: "nome", use_when: "quando usar", steps: "passos",
   date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
-  action: "ação", number: "número", title: "título", adjustments: "ajustes pedidos",
+  to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
+  title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
+  action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
+
+const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === "string");
 
 /** O pedido vem em JSON. Se não se conseguir ler, por estar cortado, mostra-se tal como veio. */
 export function details(description: string): ReadonlyArray<readonly [name: string, value: string]> {
   try {
     const parsed: unknown = JSON.parse(description);
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return Object.entries(parsed).map(([name, value]) => [NAMES[name] ?? name, typeof value === "string" ? value : JSON.stringify(value)]);
+      return Object.entries(parsed).map(([name, value]) => [NAMES[name] ?? name, typeof value === "string" ? value : isTexts(value) ? value.join(", ") : JSON.stringify(value)]);
     }
   } catch {
     // Mostra-se o texto original.
