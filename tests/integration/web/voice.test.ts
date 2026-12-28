@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { answer, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { hearing, IPHONE } from "./browser.ts";
+import { hearing, IPHONE, openTalk, closeTalk } from "./browser.ts";
 import { RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
 
@@ -56,14 +56,19 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await target.getByRole("button", { name: "Pedir código" }).click();
     const code = (await target.locator(".command").innerText()).split(" ").at(-1)!;
     await gw.cli("pair", code, "--yes");
-    await target.getByLabel("Mensagem", { exact: true }).waitFor();
+    await target.getByRole("button", { name: "Ligar a escuta" }).waitFor();
   }
-  const listen = (target: Page) => target.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
+  const listen = (target: Page) => target.getByRole("button", { name: "Ligar a escuta" }).click();
+  const startAnew = async (target: Page) => {
+    await openTalk(target);
+    await target.getByRole("button", { name: "Nova conversa" }).last().click();
+    await closeTalk(target);
+  };
   const mode = async (target: Page, name: string, timeout = 30_000) => {
     try {
       await target.locator(`.ear.${name}`).waitFor({ timeout });
     } catch {
-      const now = await target.locator("main").innerText().catch(() => "sem página");
+      const now = await target.locator("body").innerText().catch(() => "sem página");
       assert.fail(`não chegou a "${name}". No ecrã: ${now}. Falas: ${voice.spoken.join(" | ")}. Gravações: ${voice.heard.map((h) => h.length / RATE).join(", ")}. Consola: ${logs.join(" | ")}`);
     }
   };
@@ -104,13 +109,15 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await listen(page);
     await mode(page, "waiting", 10_000);
     assert.equal(await page.locator(".orb canvas").count(), 1, "o eclipse é desenhado, e não substituído pela imagem parada");
+    const { width, height } = (await page.locator(".orb").boundingBox())!;
+    assert.ok(width === height && height > 600, `o eclipse enche o ecrã também à espera: ${width} x ${height}`);
     await shot(page, "pc-voz-espera");
     await until("pedir os avisos", () => voice.spoken.length >= 5);
     voice.speakFor(2);
 
     await mode(page, "hearing");
     await shot(page, "pc-voz-ouvir");
-    await page.locator(".said", { hasText: "Que horas é a reunião?" }).waitFor();
+    await page.locator(".said", { hasText: "Que horas é a reunião?" }).waitFor({ state: "attached" });
     assert.equal(await page.locator(".said").innerText(), "Que horas é a reunião?", "o nome não faz parte do pedido");
     await mode(page, "speaking");
     await shot(page, "pc-voz-falar");
@@ -135,8 +142,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   test("depois da resposta, a pergunta seguinte não precisa do nome", async () => {
     await mode(page, "open");
     await shot(page, "pc-voz-conversa");
-    await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor();
-    await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor();
+    await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor({ state: "attached" });
+    await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor({ state: "attached" });
     assert.equal(await page.locator(".said").count(), 2);
     assert.match(model.lastRequest(), /A conversa já estava aberta/);
   });
@@ -164,11 +171,13 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
   test("ao recarregar volta a ouvir sozinho, e desligar larga o microfone", async () => {
     await page.reload();
     await page.locator(".ear.waiting, .ear.blocked").waitFor({ timeout: 15_000 });
-    await listen(page);
-    await page.locator(".ear").waitFor({ state: "detached" });
+    await openTalk(page);
+    await shot(page, "pc-voz-conversa-aberta");
+    await page.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
+    await page.locator(".ear.off").waitFor();
     await page.reload();
     await page.getByLabel("Mensagem", { exact: true }).waitFor();
-    assert.equal(await page.locator(".ear").count(), 0);
+    assert.equal(await page.locator(".ear.off").count(), 1, "a conversa continua aberta e a escuta desligada");
   });
 
   test("um ruído ou a voz de alguém não o calam, e o nome cala-o", async () => {
@@ -188,7 +197,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     });
     await noisy.goto(`${serve.origin}/astro/`);
     await pair(noisy);
-    await noisy.getByRole("button", { name: "Nova conversa" }).last().click();
+    await startAnew(noisy);
     const [heard, spoken] = [voice.heard.length, voice.spoken.length];
     await listen(noisy);
     await until("pedir os avisos", () => voice.spoken.length >= spoken + 5);
@@ -226,7 +235,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     watchErrors(talk, serve.origin);
     await talk.goto(`${serve.origin}/astro/`);
     await pair(talk);
-    await talk.getByRole("button", { name: "Nova conversa" }).last().click();
+    await startAnew(talk);
     const spoken = voice.spoken.length;
     const after = () => voice.spoken.slice(spoken);
     await listen(talk);
@@ -261,13 +270,13 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     }, scene(20, [9, QUESTION]).toString("base64"));
     await phone.goto(`${origin}/astro/`);
     await pair(phone);
-    await phone.getByRole("button", { name: "Nova conversa" }).last().click();
+    await startAnew(phone);
     await listen(phone);
     await mode(phone, "waiting", 15_000);
     await shot(phone, "iphone-voz-espera");
     await mode(phone, "hearing");
     await shot(phone, "iphone-voz-ouvir");
-    await phone.locator(".reply:not(.live)", { hasText: "Já são quase três da tarde." }).waitFor();
+    await phone.locator(".reply:not(.live)", { hasText: "Já são quase três da tarde." }).waitFor({ state: "attached" });
   });
 
   test("“ASTRO, para tudo” cala-o, para tudo sem passar pelo modelo e confirma em voz alta", async () => {
@@ -283,7 +292,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     watchErrors(target, serve.origin);
     await target.goto(`${serve.origin}/astro/`);
     await pair(target);
-    await target.getByRole("button", { name: "Nova conversa" }).last().click();
+    await startAnew(target);
     const spoken = voice.spoken.length;
     await listen(target);
     await until("preparar as frases", () => voice.spoken.length >= spoken + 8);

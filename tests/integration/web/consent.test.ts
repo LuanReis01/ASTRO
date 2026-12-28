@@ -7,7 +7,7 @@ import type { Browser, Page } from "playwright-core";
 import { startFakeGoogle } from "../fake-google.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { hearing } from "./browser.ts";
+import { hearing, openTalk } from "./browser.ts";
 import { RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
 
@@ -68,7 +68,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     await page.goto(`${serve.origin}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
     await page.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
     await until("pedir os avisos", () => voice.spoken.length >= 5);
     // Ainda está a ler quando se ouve a segunda fala.

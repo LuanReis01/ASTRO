@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { PC, IPHONE, type Screen } from "./browser.ts";
+import { PC, IPHONE, type Screen, openTalk } from "./browser.ts";
 import { startServe, startTailscale } from "./serve.ts";
 
 const OWNER = "dono@example.com";
@@ -39,6 +39,8 @@ describe("entrar sem código com o Tailscale", { timeout: 120_000 }, () => {
   }
   /** Só com a ligação feita é que se pode enviar. */
   const online = async (page: Page) => {
+    // Ao recarregar, a conversa fica como estava: aberta.
+    if (!await page.locator(".talk.open").count()) await openTalk(page);
     await page.getByLabel("Mensagem", { exact: true }).fill("Olá");
     await page.locator("button:enabled", { hasText: "Enviar" }).or(page.locator("button[aria-label=Enviar]:enabled")).waitFor({ timeout: 20_000 });
   };

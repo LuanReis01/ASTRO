@@ -5,17 +5,17 @@
 | Situação | O que fazer |
 | --- | --- |
 | Quero ver se está tudo bem | `sudo astro estado` |
-| O ASTRO fez algo que não devia | Dizer ou escrever "ASTRO, para tudo", ou carregar em **Parar tudo** na página. Se a página não abrir: `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
+| O ASTRO fez algo que não devia | Dizer ou escrever "ASTRO, para tudo", ou abrir **Conversas** na página e carregar em **Parar tudo**. Se a página não abrir: `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
 | Voltar a ligar | Na página, **Voltar a ligar** e o PIN. Se paraste com `travar`: `sudo astro soltar` |
-| Autorizar o que ficou por responder | Na página, **Segurança**, "Por autorizar". Cada pedido fica 7 dias |
-| Esqueci o PIN | `sudo astro pin apagar`, e criar outro na página, em **Segurança** |
+| Autorizar o que ficou por responder | Na página, **Conversas**, **Segurança**, "Por autorizar". Cada pedido fica 7 dias |
+| Esqueci o PIN | `sudo astro pin apagar`, e criar outro na página, em **Conversas**, **Segurança** |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
 | Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |
 | Ligar um navegador novo | Abrir a página com o Tailscale ligado na tua conta. Se for de outra conta, clicar em **Pedir código** e correr na VM o comando que aparece |
-| Falar com o ASTRO sem botões | Carregar uma vez no microfone, no topo da página, e dizer "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, ver [este guia](../../infra/windows/ouvir-sempre.md) |
-| Fazer o ASTRO reconhecer melhor a tua voz | Na lista de conversas, **Treinar a minha voz**. Lês 16 frases em voz alta, em cerca de 2 minutos, no aparelho e com o microfone que usas mais. Vale para todos os aparelhos ([como funciona](../adr/0019-treinar-a-voz.md)) |
+| Falar com o ASTRO sem botões | Carregar uma vez em **Ligar a escuta**, na página, e dizer "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, ver [este guia](../../infra/windows/ouvir-sempre.md) |
+| Fazer o ASTRO reconhecer melhor a tua voz | Na página, **Conversas**, **Treinar a minha voz**. Lês 16 frases em voz alta, em cerca de 2 minutos, no aparelho e com o microfone que usas mais. Vale para todos os aparelhos ([como funciona](../adr/0019-treinar-a-voz.md)) |
 | Falar com ele no iPhone | Com a página aberta e o ecrã aceso, funciona como no PC. Um atalho dos Atalhos Vocais pode abrir `https://NOME-DA-VM/astro/?ouvir`, que começa logo a ouvir o pedido. Só com o iPhone desbloqueado |
-| Receber lembretes no PC com a página fechada | Na página, em baixo na lista de conversas, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
+| Receber lembretes no PC com a página fechada | Na página, em **Conversas**, em baixo na lista, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
 | Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone e tocar em **Receber avisos aqui** |
 | Deixar o ASTRO ver o ecrã do PC | Seguir [este guia](../../infra/windows/ver-ecra.md), uma vez. Depois basta dizer "olha para o meu ecrã" |
 | Pedir uma investigação | "Pesquisa a fundo qual é o melhor aspirador até 200 euros", ou mandar um link e perguntar. Um agente lê as páginas e o ASTRO resume, com os links. Demora de 1 a 5 minutos |

@@ -145,7 +145,7 @@ Em alternativa às contas, `sudo astro modelo anthropic` (ou `openai`, `google`,
 
 Se aparecer **Pedir código**, o aparelho está noutra conta. Clica no botão e, **na VM**, escreve o comando que a página mostra, parecido com `sudo astro aprovar ABCD-EFGH`. Confirma que o código é o mesmo e responde `y`. Aprova só códigos que tenhas acabado de pedir: quem for aprovado fala com o ASTRO como se fosses tu.
 
-Para falar com ele, carrega no microfone no topo da página, autoriza-o e diz "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, segue [este guia](../../infra/windows/ouvir-sempre.md).
+Para falar com ele, carrega em **Ligar a escuta**, autoriza o microfone e diz "ASTRO" e o pedido. Para o PC abrir sozinho à escuta, segue [este guia](../../infra/windows/ouvir-sempre.md).
 
 ## 7. Confirmar
 

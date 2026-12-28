@@ -7,7 +7,7 @@ const PAST_STEP = 0.022;
 const CALM_FPS = 20;
 const TURN = Math.PI * 2;
 /** A luz é difusa: mais pontos do que isto só gastam bateria. */
-const MAX_PIXELS = 640;
+const MAX_PIXELS = 900;
 
 const VERTEX = `#version 300 es
 in vec2 at; void main(){ gl_Position=vec4(at,0.,1.); }`;

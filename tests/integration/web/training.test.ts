@@ -6,7 +6,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import { startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { hearing } from "./browser.ts";
+import { hearing, openTalk } from "./browser.ts";
 import { RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
 
@@ -61,7 +61,7 @@ describe("treinar a voz do dono na página", { timeout: 240_000 }, () => {
     await page.getByRole("button", { name: "Pedir código" }).click();
     const code = (await page.locator(".command").innerText()).split(" ").at(-1)!;
     await gw.cli("pair", code, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
   });
   after(async () => {
     await browser?.close();
@@ -109,6 +109,7 @@ describe("treinar a voz do dono na página", { timeout: 240_000 }, () => {
   test("o treino fica na VM, vale para outra janela e pode ser esquecido", async () => {
     const other = await context.newPage();
     await other.goto(`${serve.origin}/astro/`);
+    await openTalk(other);
     await other.getByRole("button", { name: "Treinar a minha voz" }).click();
     await other.getByText("Já conheço a sua voz.").waitFor();
     await other.getByRole("button", { name: "Esquecer a minha voz" }).click();

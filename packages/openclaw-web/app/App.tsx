@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Alerts } from "./alerts.ts";
 import { AlertsSwitch } from "./AlertsSwitch.tsx";
+import { Approvals } from "./Approvals.tsx";
 import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
+import { HomeLinkCard } from "./HomeLink.tsx";
 import { Logo, Mark } from "./Logo.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { Safety } from "./Safety.tsx";
@@ -12,6 +14,9 @@ import type { Training } from "./voice/training.ts";
 import type { Voice } from "./voice/voice.ts";
 import { VoiceTraining } from "./VoiceTraining.tsx";
 import { when } from "./words.ts";
+
+/** Guardado só nesta janela: ao recarregar fica como estava, e uma janela nova abre só com o ASTRO. */
+const OPEN = "astro.conversas";
 
 interface Parts {
   readonly store: Store;
@@ -49,14 +54,22 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   const [lesson, setLesson] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  const { link, chats, current, safety } = state;
+  const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN) === "1");
+  const opener = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const { link, chats, current, safety, approvals, homeLink, problem } = state;
   const later = safety?.later.length ?? 0;
   const online = link.kind === "online";
   const title = current ? chats.find((c) => c.key === current)?.title ?? "Conversa" : "Nova conversa";
 
-  // Sem conversa aberta, o ASTRO ocupa o centro.
-  const fresh = !current && !state.loading && !state.entries.length && !state.outgoing.length && !state.run;
-
+  const show = (next: boolean) => {
+    setOpen(next);
+    setListOpen(false);
+    if (next) sessionStorage.setItem(OPEN, "1");
+    else sessionStorage.removeItem(OPEN);
+    // O botão que se carregou desaparece: o teclado segue para o que apareceu.
+    requestAnimationFrame(() => (next ? heading : opener).current?.focus());
+  };
   const go = (key: string | undefined) => {
     store.open(key);
     setListOpen(false);
@@ -73,40 +86,68 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   if (lesson) return <VoiceTraining store={store} training={training} onClose={() => setLesson(false)} />;
   if (safetyOpen) return <Safety store={store} state={state} onClose={() => setSafetyOpen(false)} />;
 
+  const banners = (
+    <>
+      {link.kind === "offline" && <p className="banner" role="status">Sem conexão com o ASTRO. Tentando de novo…</p>}
+      {safety?.stopped && <p className="banner alarm" role="status">O ASTRO está parado. <button onClick={() => setSafetyOpen(true)}>Voltar a ligar</button></p>}
+      {!safety?.stopped && later > 0 && <p className="banner" role="status">{later === 1 ? "Um pedido espera" : `${later} pedidos esperam`} a sua autorização. <button onClick={() => setSafetyOpen(true)}>Ver</button></p>}
+    </>
+  );
+
   return (
-    <div className="talk">
+    <div
+      className={open ? "talk open" : "talk"}
+      onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        store.attach([...event.dataTransfer.files]);
+        if (!open) show(true);
+      }}
+    >
       <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go}>
         <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
         <button className="wide-button" onClick={() => { setListOpen(false); setSafetyOpen(true); }}>Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
         {!safety?.stopped && <button className="halt" disabled={!online} onClick={() => { setListOpen(false); void store.stopAll(); }}>Parar tudo</button>}
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
-      <main
-        className={fresh ? "fresh" : undefined}
-        onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
-        onDrop={(event) => {
-          if (!event.dataTransfer.files.length) return;
-          event.preventDefault();
-          store.attach([...event.dataTransfer.files]);
-        }}
-      >
+      {/* Fechada, a conversa fica escondida e não desmontada, para não se perder o que se estava a escrever. */}
+      <main onKeyDown={(event) => { if (event.key === "Escape") show(false); }}>
         <header>
-          <button className="icon only-narrow" aria-label="Conversas" onClick={() => setListOpen(true)}>
+          <button className="icon menu" aria-label="Lista de conversas" onClick={() => setListOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
           </button>
-          <h1>{title}</h1>
+          <h1 ref={heading} tabIndex={-1}>{title}</h1>
           <VoiceSwitch voice={voice} />
-          <button className="icon only-narrow" aria-label="Nova conversa" onClick={() => go(undefined)}>
+          <button className="icon menu" aria-label="Nova conversa" onClick={() => go(undefined)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
+          <button className="icon" aria-label="Fechar conversas" title="Ver só o ASTRO" onClick={() => show(false)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
         </header>
-        {link.kind === "offline" && <p className="banner" role="status">Sem conexão com o ASTRO. Tentando de novo…</p>}
-        {safety?.stopped && <p className="banner alarm" role="status">O ASTRO está parado. <button onClick={() => setSafetyOpen(true)}>Voltar a ligar</button></p>}
-        {!safety?.stopped && later > 0 && <p className="banner" role="status">{later === 1 ? "Um pedido espera" : `${later} pedidos esperam`} a sua autorização. <button onClick={() => setSafetyOpen(true)}>Ver</button></p>}
-        <Conversation key={current ?? ""} store={store} state={state} />
-        <VoiceBar voice={voice} />
+        {open && banners}
+        <Conversation key={current ?? ""} store={store} state={state} cards={open} />
         <Composer store={store} attached={state.attached} online={online} running={state.run !== undefined} />
       </main>
+      <section className="stage" aria-label="ASTRO">
+        {!open && banners}
+        <VoiceBar voice={voice} alone={!open} />
+        {/* O que precisa da pessoa aparece mesmo com a conversa fechada. */}
+        {!open && (approvals.length > 0 || homeLink || problem) && (
+          <div className="needs">
+            <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />
+            {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
+            {problem && <p className="problem" role="alert">{problem}</p>}
+          </div>
+        )}
+        {!open && (
+          <button ref={opener} className="side" onClick={() => show(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+            Conversas
+          </button>
+        )}
+      </section>
     </div>
   );
 }

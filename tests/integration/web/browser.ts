@@ -1,4 +1,4 @@
-import { chromium, devices, webkit, type Browser, type BrowserContextOptions } from "playwright-core";
+import { chromium, devices, webkit, type Browser, type BrowserContextOptions, type Page } from "playwright-core";
 import { NAME } from "./serve.ts";
 
 export interface Screen {
@@ -34,3 +34,12 @@ export const hearing = (file: string): Screen => ({
   ...PC, name: "PC, Chrome com microfone",
   launch: () => openChromium("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-audio-capture=${file}%noloop`),
 });
+
+/** A página abre só com o ASTRO. Isto abre o que está escrito. */
+export async function openTalk(page: Page): Promise<void> {
+  await page.getByRole("button", { name: "Conversas", exact: true }).click();
+  await page.getByLabel("Mensagem", { exact: true }).waitFor();
+}
+
+/** Volta a deixar só o ASTRO. */
+export const closeTalk = (page: Page): Promise<void> => page.getByRole("button", { name: "Fechar conversas" }).click();
