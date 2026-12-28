@@ -2,9 +2,11 @@ import { consumeApproval } from "@astro/policy";
 import { ACCOUNTS, LABELS, type Account } from "./accounts.ts";
 import type { Send } from "./connection.ts";
 import { command, findDevice, readHome, say, setDevice, UnknownDevice } from "./home.ts";
+import type { Routine } from "./routines.ts";
 import type { Synced } from "./service.ts";
+import { changeOf, readSteps, type Step } from "./steps.ts";
 
-export const TOOLS = ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa"];
+export const TOOLS = ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine"];
 
 export interface ToolSession {
   readonly runId?: string | undefined;
@@ -19,6 +21,15 @@ export interface Sources {
   readonly open: (account: Account) => Promise<void>;
 }
 
+/** As rotinas guardadas e quem as corre. */
+export interface RoutineBook {
+  readonly list: () => Promise<Routine[]>;
+  readonly save: (routine: { name: string; steps: readonly Step[]; time?: string | undefined; days?: readonly number[] | undefined }) => Promise<Routine>;
+  readonly remove: (name: string) => Promise<boolean>;
+  /** Corre uma rotina do ASTRO ou, se não houver, a da aplicação Alexa com esse nome. Nada, se não há nenhuma. */
+  readonly run: (name: string) => Promise<{ name: string; failures: readonly string[] } | undefined>;
+}
+
 /** Liga-se ao Home Assistant, corre o pedido e desliga-se. */
 export type Home = <T>(run: (send: Send) => Promise<T>) => Promise<T>;
 
@@ -27,13 +38,27 @@ const object = (properties: Record<string, unknown>, required: string[]) =>
   ({ type: "object", additionalProperties: false, properties, required });
 const echo = text("Nome da Alexa. Omita se só há uma");
 const optional = (value: unknown) => (typeof value === "string" ? value : undefined);
-const number = (value: unknown) => (typeof value === "number" ? value : undefined);
+const WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+/** O que se pode mudar num aparelho. */
+const CHANGE = {
+  on: { type: "boolean", description: "true liga, abre ou muda. false desliga ou fecha" },
+  level: { type: "number", minimum: 1, maximum: 100, description: "Brilho, velocidade ou abertura, em %" },
+  color: text("#RRGGBB. Não use junto com kelvin"),
+  kelvin: { type: "number", minimum: 1500, maximum: 9000, description: "Tom do branco: 2700 quente, 4000 neutro, 6500 frio" },
+  temperature: { type: "number", description: "Ar-condicionado, em °C" },
+  mode: text("Ar-condicionado: um dos modes da lista"),
+};
 
 /** Um nome que não existe não pode pôr as contas a sincronizar sem parar. */
 const SYNC_AGAIN_MS = 60_000;
 let lastSync = 0;
 
-export function createTools(home: Home, sources: Sources, session: ToolSession) {
+const present = ({ name, steps, time, days, lastAt, lastFailures }: Routine) => ({
+  name, steps, ...(time ? { time, days: days.length === 7 ? "every day" : days.map((day) => WEEK[day - 1]) } : {}),
+  ...(lastAt ? { last_run: lastAt, ...(lastFailures.length ? { last_failures: lastFailures } : {}) } : {}),
+});
+
+export function createTools(home: Home, sources: Sources, book: RoutineBook, session: ToolSession) {
   const tool = (
     name: string, label: string, description: string, parameters: object,
     run: (params: Record<string, unknown>, toolCallId: string) => Promise<unknown>,
@@ -60,12 +85,7 @@ export function createTools(home: Home, sources: Sources, session: ToolSession) 
       "Liga, desliga ou muda uma luz, tomada, ventilador, cortina ou ar-condicionado. confirmed: false quer dizer que o pedido foi, mas o aparelho ainda não confirmou.",
       object({
         device: text("Nome ou id. Omita se só há uma lâmpada"),
-        on: { type: "boolean", description: "true liga, abre ou muda. false desliga ou fecha" },
-        level: { type: "number", minimum: 1, maximum: 100, description: "Brilho, velocidade ou abertura, em %" },
-        color: text("#RRGGBB. Não use junto com kelvin"),
-        kelvin: { type: "number", minimum: 1500, maximum: 9000, description: "Tom do branco: 2700 quente, 4000 neutro, 6500 frio" },
-        temperature: { type: "number", description: "Ar-condicionado, em °C" },
-        mode: text("Ar-condicionado: um dos modes da lista"),
+        ...CHANGE,
       }, ["on"]),
       async (params, toolCallId) => {
         const approved = consumeApproval(session.runId, toolCallId);
@@ -73,10 +93,7 @@ export function createTools(home: Home, sources: Sources, session: ToolSession) 
         const change = () => home(async (send) => {
           const device = await findDevice(send, wanted);
           if (device.kind !== "light" && !approved) throw new Error(`Falta a autorização da pessoa para mexer em ${device.name}. Repita o pedido.`);
-          return setDevice(send, device, {
-            on: params["on"] === true, level: number(params["level"]), color: optional(params["color"]), kelvin: number(params["kelvin"]),
-            temperature: number(params["temperature"]), mode: optional(params["mode"]),
-          });
+          return setDevice(send, device, changeOf(params));
         });
         try {
           return await change();
@@ -121,6 +138,44 @@ export function createTools(home: Home, sources: Sources, session: ToolSession) 
       async (params, toolCallId) => {
         if (!consumeApproval(session.runId, toolCallId)) throw new Error("Falta a autorização da pessoa para mandar na Alexa.");
         return { sent_to: await home((send) => command(send, optional(params["alexa"]), String(params["command"]))) };
+      }),
+
+    tool("astro_home_routine", "Rotinas da casa",
+      "Rotinas do ASTRO: vários passos com um nome, que correm quando a pessoa diz o nome, ou sozinhas à hora marcada. save cria ou substitui, com todos os passos, e a pessoa autoriza. "
+        + "run corre também as rotinas da aplicação Alexa. Não cria rotinas na aplicação Alexa.",
+      object({
+        action: { type: "string", enum: ["list", "save", "run", "delete"] },
+        name: text("Como a pessoa a chama: \"Boa noite\"", { maxLength: 60 }),
+        steps: {
+          type: "array", minItems: 1, maxItems: 12, description: "Só em save, por ordem",
+          items: object({
+            do: text("device: muda um aparelho. say: diz text na Alexa. alexa: dá a ordem text à Alexa, como tocar música. alexa_routine: corre a rotina text da aplicação Alexa", { enum: ["device", "say", "alexa", "alexa_routine"] }),
+            device: text("Nome do aparelho"), text: text("Para say, alexa e alexa_routine"), alexa: echo, ...CHANGE,
+          }, ["do"]),
+        },
+        time: text("HH:MM, hora local, para correr sozinha. Omita se é só a pedido"),
+        days: { type: "array", items: { type: "string", enum: WEEK }, description: "Com time. Omita para todos os dias" },
+      }, ["action"]),
+      async (params, toolCallId) => {
+        const action = params["action"];
+        if (action === "list") {
+          const [routines, inAlexa] = await Promise.all([book.list(), home(readHome).then(({ routines }) => routines.map(({ name }) => name))]);
+          return { routines: routines.map(present), alexa_routines: inAlexa };
+        }
+        if (!consumeApproval(session.runId, toolCallId)) throw new Error("Falta a autorização da pessoa para mexer nas rotinas.");
+        const name = optional(params["name"])?.trim();
+        if (!name) throw new Error("Falta o nome da rotina.");
+        if (action === "save") {
+          const days = Array.isArray(params["days"]) ? params["days"].map((day) => WEEK.indexOf(String(day)) + 1).filter(Boolean) : undefined;
+          return { saved: present(await book.save({ name, steps: await home((send) => readSteps(send, params["steps"])), time: optional(params["time"]), days })) };
+        }
+        if (action === "delete") {
+          if (!(await book.remove(name))) throw new Error("Não há nenhuma rotina do ASTRO com esse nome.");
+          return { deleted: name };
+        }
+        const ran = action === "run" ? await book.run(name) : undefined;
+        if (!ran) throw new Error("Não há nenhuma rotina com esse nome. Veja a lista.");
+        return { ran: ran.name, ...(ran.failures.length ? { failures: ran.failures } : {}) };
       }),
   ];
 }

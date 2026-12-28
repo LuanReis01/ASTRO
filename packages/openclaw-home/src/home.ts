@@ -14,6 +14,8 @@ interface Entity {
   readonly entity_category: string | null;
   readonly disabled_by: string | null;
   readonly hidden_by: string | null;
+  readonly name?: string | null;
+  readonly original_name?: string | null;
 }
 
 interface Device {
@@ -55,10 +57,14 @@ export interface Echo {
 
 export interface Reading { readonly name: string; readonly value: string }
 
+/** Uma rotina feita na aplicação Alexa. */
+export interface AlexaRoutine { readonly id: string; readonly name: string }
+
 export interface House {
   readonly appliances: readonly Appliance[];
   readonly echoes: readonly Echo[];
   readonly readings: readonly Reading[];
+  readonly routines: readonly AlexaRoutine[];
   /** Aparelhos que as contas trazem e que o ASTRO não sabe controlar. */
   readonly others: readonly string[];
 }
@@ -146,6 +152,7 @@ export async function readHome(send: Send): Promise<House> {
   const found: Array<Appliance & { platform: string }> = [];
   const echoes: Echo[] = [];
   const readings: Reading[] = [];
+  const routines: AlexaRoutine[] = [];
   const known = new Set<string>();
   for (const entity of entities) {
     const state = stateOf.get(entity.entity_id);
@@ -158,6 +165,10 @@ export async function readHome(send: Send): Promise<House> {
       found.push({ ...applianceOf(state), platform: entity.platform });
     } else if (domain === "sensor" && ["temperature", "humidity"].includes(type) && Number.isFinite(Number.parseFloat(state.state))) {
       readings.push({ name: String(state.attributes["friendly_name"] ?? entity.entity_id), value: `${state.state} ${String(state.attributes["unit_of_measurement"] ?? "")}`.trim() });
+    } else if (alexa && domain === "button") {
+      // O nome completo leva o da conta. Este é só o da rotina.
+      const name = entity.name ?? entity.original_name;
+      if (name && state.state !== "unavailable") routines.push({ id: entity.entity_id, name });
     } else if (alexa && entity.unique_id.endsWith("-speak") && entity.device_id) {
       // A Alexa tem duas vozes: "speak" fala, "announce" toca antes um sinal.
       echoes.push({
@@ -171,7 +182,7 @@ export async function readHome(send: Send): Promise<House> {
   const appliances = found.filter((one) => one.platform !== "alexa_devices"
     || !found.some((other) => other.platform !== one.platform && other.kind === one.kind && plain(other.name) === plain(one.name)));
   return {
-    appliances: appliances.map(({ platform: _, ...one }) => one), echoes, readings,
+    appliances: appliances.map(({ platform: _, ...one }) => one), echoes, readings, routines,
     others: devices.filter((device) => !known.has(device.id) && !device.disabled_by && device.entry_type !== "service")
       .flatMap((device) => nameOf(device) ?? []),
   };
@@ -218,11 +229,8 @@ function services({ kind, on: was, modes = [] }: Appliance, { on, level, color, 
   }]];
 }
 
-export async function setDevice(send: Send, device: Appliance, change: Change): Promise<{ device: Appliance; confirmed: boolean }> {
-  if (!device.available) {
-    throw new Error(`${device.name} não responde. Ou está sem energia, por exemplo no interruptor da parede, ou a ligação à conta caiu.`);
-  }
-  const { on, level, color, kelvin, temperature, mode } = change;
+/** Lança se o aparelho não permite esta mudança. */
+export function check(device: Appliance, { on, level, color, kelvin, temperature, mode }: Change): void {
   const details = Object.entries({ level, color, kelvin, temperature, mode }).filter(([, value]) => value !== undefined);
   if (!on && details.length) throw new Error("Com on: false não se muda mais nada.");
   if (color !== undefined && kelvin !== undefined) throw new Error("Use color ou kelvin, não os dois.");
@@ -230,7 +238,14 @@ export async function setDevice(send: Send, device: Appliance, change: Change): 
   if (level !== undefined && !(level >= 1 && level <= 100)) throw new Error("level vai de 1 a 100.");
   if (color !== undefined && !/^#[0-9a-f]{6}$/i.test(color)) throw new Error("color tem de ser #RRGGBB.");
   if (mode !== undefined && !device.modes?.includes(mode)) throw new Error(`Os modos são: ${device.modes?.join(", ")}.`);
+}
 
+export async function setDevice(send: Send, device: Appliance, change: Change): Promise<{ device: Appliance; confirmed: boolean }> {
+  if (!device.available) {
+    throw new Error(`${device.name} não responde. Ou está sem energia, por exemplo no interruptor da parede, ou a ligação à conta caiu.`);
+  }
+  check(device, change);
+  const { on, level, color, kelvin, temperature, mode } = change;
   for (const [service, data] of services(device, change)) {
     await send({ type: "call_service", domain: device.kind, service, target: { entity_id: device.id }, service_data: data ?? {} });
   }
@@ -248,7 +263,7 @@ export async function setDevice(send: Send, device: Appliance, change: Change): 
   }
 }
 
-async function findEcho(send: Send, wanted: string | undefined): Promise<Echo> {
+export async function findEcho(send: Send, wanted: string | undefined): Promise<Echo> {
   const echo = pick((await readHome(send)).echoes, wanted, "Não há nenhuma Alexa ligada ao ASTRO. Use astro_home_sync com link: alexa, se a pessoa quiser ligá-la.");
   if (!echo.available) throw new Error(`${echo.name} não está na Internet.`);
   return echo;
@@ -267,4 +282,15 @@ export async function command(send: Send, wanted: string | undefined, text: stri
   const echo = await findEcho(send, wanted);
   await send({ type: "call_service", domain: "alexa_devices", service: "send_text_command", service_data: { device_id: echo.deviceId, text_command: text } });
   return echo.name;
+}
+
+export async function findRoutine(send: Send, wanted: string): Promise<AlexaRoutine> {
+  const { routines } = await readHome(send);
+  const found = routines.find(({ name }) => plain(name) === plain(wanted));
+  if (found) return found;
+  throw new Error(routines.length ? `Na aplicação Alexa não há essa rotina. Há: ${routines.map(({ name }) => name).join(", ")}.` : "Não encontrei rotinas na aplicação Alexa.");
+}
+
+export async function press(send: Send, routine: AlexaRoutine): Promise<void> {
+  await send({ type: "call_service", domain: "button", service: "press", target: { entity_id: routine.id }, service_data: {} });
 }

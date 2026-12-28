@@ -10,7 +10,7 @@ const TODAY = [
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",
   "lista de tarefas por projeto, com prazos",
   "ler PDFs e fotos enviados na página",
-  "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, sincronização de aparelhos novos",
+  "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, sincronização de aparelhos novos, rotinas por nome ou à hora marcada",
   "ver a tela do PC a pedido, sem clicar nem escrever",
   "Google Calendar e Gmail, com autorização antes de enviar",
   "escolha automática entre modelos gratuitos (Qwen na Cloudflare, ChatGPT) e o Claude Pro",

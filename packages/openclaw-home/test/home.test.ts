@@ -5,7 +5,8 @@ import type { Send } from "../src/connection.ts";
 import { Linker } from "../src/link.ts";
 import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
-import { orderIn, ordersDone, Shortcut } from "../src/shortcut.ts";
+import { orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
+import { readSteps, runSteps } from "../src/steps.ts";
 import { applianceOf, findDevice, pick, readHome, say, setDevice, type Change } from "../src/home.ts";
 import { createTools } from "../src/tools.ts";
 
@@ -27,7 +28,9 @@ function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ 
     if (command["type"] === "config/device_registry/list") return [{ id: "d1", name: "Echo", name_by_user: "Echo da sala" }];
     calls.push(command);
     const { brightness_pct: percent } = command["service_data"] as { brightness_pct?: number };
-    if (obeys && states[0]) states[0] = lamp(command["service"] === "turn_on" ? "on" : "off", percent ? { brightness: percent * 2.55 } : {});
+    const at = states.findIndex(({ entity_id }) => entity_id === (command["target"] as { entity_id: string } | undefined)?.entity_id);
+    const now = command["service"] === "turn_on" ? "on" : "off";
+    if (obeys && at >= 0) states[at] = at === 0 && states[0]!.entity_id === lamp().entity_id ? lamp(now, percent ? { brightness: percent * 2.55 } : {}) : { ...states[at]!, state: now };
     return undefined;
   }) as Send;
   return { calls, send };
@@ -35,6 +38,7 @@ function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ 
 
 const never = async () => { throw new Error("não devia ser chamado"); };
 const sources = { sync: never, open: never };
+const book = { list: async () => [], save: never, remove: async () => false, run: async () => undefined };
 
 test("lê o estado de uma lâmpada", () => {
   assert.deepEqual(applianceOf(lamp("on", { brightness: 128, color_mode: "hs", rgb_color: [255, 0, 10] })), {
@@ -87,7 +91,7 @@ test("a Alexa só recebe texto, sem marcas de som", async () => {
 test("mandar na Alexa exige a autorização desta chamada", async () => {
   const { calls, send } = house([{ entity_id: "notify.echo_speak", state: "unknown", attributes: {} } as ReturnType<typeof lamp>],
     [entity("notify.echo_speak", { platform: "alexa_devices", unique_id: "X-speak" })]);
-  const alexa = createTools((run) => run(send), sources, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_alexa")!;
+  const alexa = createTools((run) => run(send), sources, book, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_alexa")!;
   consumeApproval("r", "c");
   await assert.rejects(alexa.execute("c", { command: "toca música" }), /autorização/);
   assert.deepEqual(calls, []);
@@ -142,7 +146,7 @@ test("procura um aparelho novo antes de dizer que não existe", async () => {
     return { accounts: { smartlife: "linked", alexa: "missing" } as const, fresh: ["Nova"] };
   };
   const set = createTools((run) => run((async (command: { type: string }) => command.type === "config/entity_registry/list"
-    ? states.map(({ entity_id }) => entity(entity_id)) : send(command)) as Send), { ...sources, sync }, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
+    ? states.map(({ entity_id }) => entity(entity_id)) : send(command)) as Send), { ...sources, sync }, book, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
   recordApproval("r", "n");
   await set.execute("n", { device: "nova", on: true });
   assert.deepEqual([synced, (calls[0]!["target"] as { entity_id: string }).entity_id], [1, "switch.nova"]);
@@ -158,7 +162,7 @@ test("uma tomada pergunta se a conversa leu conteúdo de fora, e uma lâmpada n�
   assert.equal(await run(true, lamp(), "g1"), undefined);
   assert.ok((await run(true, plug(), "g2"))?.requireApproval);
   assert.equal(await run(false, plug(), "g3"), undefined);
-  const set = createTools((go) => go(send), sources, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
+  const set = createTools((go) => go(send), sources, book, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
   await assert.rejects(set.execute("g2", { on: true }), /autorização/);
   assert.deepEqual(calls, []);
   await set.execute("g3", { on: true });
@@ -171,7 +175,7 @@ test("ligar uma conta avança passo a passo, e a senha nunca volta para a págin
     scan: async (code: string) => { if (code !== "certo") throw new LinkProblem("código errado"); return { flow: "f", qr: "q" }; },
     scanned: async () => undefined, cancel: async () => {}, health: async () => "linked" as const,
     login: async (login: object) => { seen.push(login); throw new Error("rebentou com segredo"); },
-    read: async () => ({ appliances: [], echoes: [], readings: [], others: ["Sensor"] }),
+    read: async () => ({ appliances: [], echoes: [], readings: [], routines: [], others: ["Sensor"] }),
   };
   const logged: string[] = [];
   const linker = new Linker(accounts, () => ["101"], (line) => logged.push(line));
@@ -205,7 +209,7 @@ test("reconhece uma ordem simples, e mais nada", () => {
 test("acende sem o modelo só para o dono, com a política a deixar e sem dúvidas sobre a lâmpada", async () => {
   const { calls, send } = house([lamp(), plug()]);
   let allowed = true;
-  const shortcut = new Shortcut((run) => run(send), () => allowed);
+  const shortcut = new Shortcut((run) => run(send), () => allowed, async () => undefined);
   const ask = async (text: string, mine = true) => { if (mine) shortcut.expect("r"); return shortcut.reply(text, "r"); };
   assert.equal(await ask("Acende a luz", false), undefined);
   for (const text of ["Liga a tomada", "Acende a luz da cozinha", "Acende a luz às dez", "Acende a luz e a tomada", "Olá"]) assert.equal(await ask(text), undefined, text);
@@ -216,7 +220,7 @@ test("acende sem o modelo só para o dono, com a política a deixar e sem dúvid
   assert.equal(await ask("Acende a luz"), "Acesa.");
   // Cada marca vale para um pedido.
   assert.equal(await shortcut.reply("Apaga a luz", "r"), undefined);
-  const two = new Shortcut((run) => run(house([lamp(), thing("light.sala", "off", { friendly_name: "Sala", supported_color_modes: ["onoff"] })]).send), () => true);
+  const two = new Shortcut((run) => run(house([lamp(), thing("light.sala", "off", { friendly_name: "Sala", supported_color_modes: ["onoff"] })]).send), () => true, async () => undefined);
   two.expect("r");
   assert.equal(await two.reply("Apaga a luz", "r"), undefined);
 });
@@ -227,4 +231,48 @@ test("diz ao modelo que ordens já foram cumpridas sem ele", () => {
   assert.deepEqual(ordersDone([
     user("Acende a luz"), reply, user("[Mon] Conversation info:\n{}\n\nApaga a luz"), { role: "user", content: "Que horas são?" },
   ]), ["Apaga a luz"]);
+});
+
+test("uma rotina corre todos os passos, por ordem, e diz o que falhou", async () => {
+  const { calls, send } = house([lamp(), plug()]);
+  const steps = await readSteps(send, [{ do: "device", device: "luz do quarto", on: false }, { do: "device", device: "tomada", on: true, lixo: 1 }]);
+  assert.deepEqual(steps, [{ do: "device", device: "Luz do quarto", on: false }, { do: "device", device: "Tomada", on: true }]);
+  assert.deepEqual(await runSteps(send, [{ do: "say", text: "olá" }, { do: "device", device: "Vendida", on: true }, ...steps]), {
+    failures: ["Não há nenhuma Alexa ligada ao ASTRO. Use astro_home_sync com link: alexa, se a pessoa quiser ligá-la",
+      "Não há nenhum aparelho com esse nome. Há: Luz do quarto, Tomada"],
+  });
+  assert.deepEqual(calls.map(({ service }) => service).sort(), ["turn_off", "turn_on"]);
+  for (const bad of [[], undefined, [{ do: "device", device: "Tomada" }], [{ do: "device", device: "Tomada", on: true, level: 5 }], [{ do: "apagar" }], [{ do: "say", text: " " }]]) {
+    await assert.rejects(readSteps(send, bad), JSON.stringify(bad));
+  }
+});
+
+test("reconhece uma rotina pelo nome, dito de várias maneiras", async () => {
+  for (const text of ["Boa noite", "ASTRO, boa noite!", "Ativa a rotina Boa noite", "Executar rotina boa noite", "rotina boa noite"]) assert.equal(routineIn(text), "boa noite", text);
+  assert.equal(routineIn("Boa noite?"), undefined);
+  const { send } = house([lamp()]);
+  const ran: string[] = [];
+  const shortcut = new Shortcut((run) => run(send), () => true, async (name, allowed) => {
+    if (name !== "boa noite" || !allowed()) return undefined;
+    ran.push(name);
+    return { name: "Boa noite", failures: ran.length > 1 ? ["Tomada não confirmou"] : [] };
+  });
+  const ask = (text: string) => { shortcut.expect("r"); return shortcut.reply(text, "r"); };
+  assert.equal(await ask("Boa noite"), "Rotina Boa noite feita.");
+  assert.equal(await ask("Boa noite"), "Rotina Boa noite feita, menos isto: Tomada não confirmou.");
+  assert.equal(await ask("Bom dia"), undefined);
+  assert.equal(await shortcut.reply("Boa noite", "outro"), undefined);
+  assert.deepEqual(ordersDone([{ role: "user", content: "Boa noite" }, { role: "user", content: "Bom dia" }], new Set(["boa noite"])), ["Boa noite"]);
+});
+
+test("correr uma rotina pergunta se a conversa leu conteúdo de fora", async () => {
+  const call = (exposed: boolean, action: string, toolCallId: string) => createGuard(async () => exposed, never)({ toolName: "astro_home_routine", params: { action, name: "Boa noite" }, toolCallId, runId: "r", sessionId: "s" });
+  assert.ok((await call(true, "run", "q1"))?.requireApproval);
+  assert.equal(await call(false, "run", "q2"), undefined);
+  // Guardar e apagar passam sempre pela política, que já pergunta.
+  assert.equal(await call(true, "save", "q3"), undefined);
+  const tool = createTools((run) => run(house([]).send), sources, { ...book, run: async (name) => ({ name, failures: [] }) }, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_routine")!;
+  await assert.rejects(tool.execute("q3", { action: "save", name: "x", steps: [] }), /autorização/);
+  await assert.rejects(tool.execute("q1", { action: "run", name: "x" }), /autorização/);
+  assert.deepEqual((await tool.execute("q2", { action: "run", name: "x" })).details, { ran: "x" });
 });

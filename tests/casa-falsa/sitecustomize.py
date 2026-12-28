@@ -116,7 +116,14 @@ def alexa():
     Echo.call_alexa_speak = sender("speak")
     Echo.call_alexa_announcement = sender("announce")
     Echo.call_alexa_text_command = sender("command")
-    for name in ("start_http2_processing", "stop_http2_processing", "sync_media_state", "sync_history_state", "sync_notifications", "sync_dnd_state"):
+    # Uma rotina feita na aplicação Alexa.
+    Echo.routines = property(lambda self: ["Hora do café"])
+
+    async def routine(self, name, *args, **kwargs):
+        note(service="amazon", kind="routine", text=name)
+
+    Echo.call_routine = routine
+    for name in ("update_routines", "start_http2_processing", "stop_http2_processing", "sync_media_state", "sync_history_state", "sync_notifications", "sync_dnd_state"):
         setattr(Echo, name, nothing)
 
 

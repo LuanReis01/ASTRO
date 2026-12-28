@@ -1,3 +1,4 @@
+import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { allowedByPolicy } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -5,14 +6,18 @@ import pg from "pg";
 import { HOME_URL, withHome } from "./connection.ts";
 import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
-import { findDevice } from "./home.ts";
+import { findDevice, findRoutine, press } from "./home.ts";
 import { AccountsClient } from "./service.ts";
-import { ordersDone, Shortcut } from "./shortcut.ts";
-import { createTools, TOOLS } from "./tools.ts";
+import { keyOf, Routines, type Routine } from "./routines.ts";
+import { ordersDone, outcomeOf, Shortcut } from "./shortcut.ts";
+import { runSteps } from "./steps.ts";
+import { createTools, TOOLS, type RoutineBook } from "./tools.ts";
 
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo. */
 const KEY = Symbol.for("astro.home.token");
 const shared = globalThis as { [KEY]?: string };
+
+const TICK_MS = 5_000;
 
 /** Lê o acesso e tira-o do ambiente, para os programas que o Gateway abre não o herdarem. */
 function takeToken(): string | undefined {
@@ -33,7 +38,7 @@ export default definePluginEntry({
     if (!token) return;
     const connectionString = process.env["ASTRO_DATABASE_URL"];
     if (!connectionString) throw new Error("astro-home: falta a variável ASTRO_DATABASE_URL");
-    const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 3_000 });
+    const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 3_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-home: ${error.message}`));
     const { isExposed } = createExposure(pool);
@@ -42,6 +47,28 @@ export default definePluginEntry({
     const accounts = new AccountsClient(process.env["ASTRO_HOME_SOCKET"] ?? "/run/astro-casa-contas.sock");
     const door = new Door(accounts);
     door.register(api);
+
+    const zone = api.config.agents?.defaults?.userTimezone;
+    if (!zone) throw new Error("astro-home: falta agents.defaults.userTimezone");
+    const routines = new Routines(pool, zone);
+    const perform = async ({ name, steps }: Routine) => {
+      const { failures } = await home((send) => runSteps(send, steps)).catch(() => ({ failures: ["a casa não respondeu"] }));
+      await routines.ran(name, failures).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
+      return { name, failures };
+    };
+    const book: RoutineBook = {
+      list: () => routines.list(), save: (routine) => routines.save(routine), remove: (name) => routines.remove(name),
+      run: async (name) => {
+        const saved = await routines.get(name);
+        if (saved) return perform(saved);
+        return home(async (send) => {
+          const routine = await findRoutine(send, name).catch(() => undefined);
+          if (!routine) return undefined;
+          await press(send, routine);
+          return { name: routine.name, failures: [] };
+        });
+      },
+    };
 
     api.registerTool({
       contextVersion: 2,
@@ -52,7 +79,7 @@ export default definePluginEntry({
             if (sessionKey === undefined) throw new Error("Só dá para ligar uma conta a partir da página do ASTRO.");
             await door.open(account, sessionKey);
           },
-        }, { runId, assertCurrent: assertInvocationCurrent })
+        }, book, { runId, assertCurrent: assertInvocationCurrent })
         : null,
     }, { names: TOOLS });
 
@@ -62,7 +89,10 @@ export default definePluginEntry({
       toolName: event.toolName, params: event.params, toolCallId: event.toolCallId, runId: event.runId ?? context.runId, sessionId: context.sessionId,
     }));
 
-    const shortcut = new Shortcut(home, (runId) => allowedByPolicy({ toolName: "astro_home_set", params: {}, runId }));
+    const shortcut = new Shortcut(home, (toolName, params, runId) => allowedByPolicy({ toolName, params, runId }), async (name, allowed) => {
+      const saved = await routines.get(name);
+      return saved && allowed() ? perform(saved) : undefined;
+    });
     // O OpenClaw não diz a este hook quem escreveu: a página do dono, que tem este acesso, marca o pedido antes de o enviar.
     api.registerGatewayMethod("astro.home.mine", async ({ params, respond }) => {
       shortcut.expect(params["runId"]);
@@ -73,11 +103,30 @@ export default definePluginEntry({
       return text === undefined ? undefined : { handled: true, reply: { text } };
     }, { eligibleTriggers: ["user"] });
     // O OpenClaw esconde do modelo as respostas que não são dele. Sem este aviso, veria uma ordem por cumprir e podia repeti-la.
-    api.on("before_prompt_build", ({ messages }) => {
-      const done = ordersDone(messages);
+    api.on("before_prompt_build", async ({ messages }) => {
+      const names = await routines.list().catch(() => []);
+      const done = ordersDone(messages, new Set(names.map(({ name }) => keyOf(name))));
       return done.length ? { prependContext: `Você já cumpriu e respondeu, antes desta mensagem: ${done.map((one) => JSON.stringify(one)).join(", ")}. Não repita.` } : undefined;
     });
 
-    api.registerService({ id: "astro-home", start() {}, stop: () => pool.end() });
+    const onTime = async () => {
+      for (const routine of await routines.due()) {
+        const { name, late } = routine;
+        // O travão e o registo contam também para o que corre sozinho.
+        const failures = late ? ["o ASTRO estava parado à hora marcada, por isso não correu"]
+          : !allowedByPolicy({ toolName: "astro_home_routine", params: { action: "run" } }) ? ["o travão de emergência está puxado, por isso não correu"]
+          : undefined;
+        if (failures) await routines.ran(name, failures);
+        const result = failures ?? (await perform(routine)).failures;
+        if (result.length === 0) continue;
+        const body = failures ? `Rotina ${name}: ${failures[0]}.` : outcomeOf(name, result);
+        await askAlert({ title: "Rotina da casa", text: body, spoken: body, sessionKey: undefined }).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
+      }
+    };
+    api.registerService({
+      id: "astro-home", apiVersion: 2,
+      start: ({ scheduler }) => { scheduler.schedule({ id: "rotinas", delayMs: 0, everyMs: TICK_MS, run: onTime }); },
+      stop: () => pool.end(),
+    });
   },
 });

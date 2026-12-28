@@ -12,6 +12,16 @@ Depois da primeira vez, também se liga ou religa uma conta na página do ASTRO:
 
 O ASTRO controla luzes, tomadas, ventoinhas, estores e ar condicionado. Não abre portas, portões nem fechaduras.
 
+## Rotinas
+
+Diz ao ASTRO, por exemplo: "Cria a rotina Boa noite: apaga a luz, desliga a tomada e diz na Alexa até amanhã." Ele mostra os passos e tu autorizas uma vez. Depois:
+
+- Diz "Boa noite" ao ASTRO, e ela corre.
+- Para correr sozinha: "Corre a rotina Boa noite todos os dias às 23h."
+- "Que rotinas tenho?" mostra as do ASTRO e as que fizeste na aplicação Alexa. O ASTRO também corre as da Alexa, mas não as cria lá.
+
+"Alexa, boa noite", dito à Alexa, só funciona com uma rotina feita na aplicação dela.
+
 ## Primeira vez
 
 ### 1. Entrar na VM
