@@ -27,34 +27,50 @@ const GREETING = fileURLToPath(new URL("../vozes/ola-astro.wav", import.meta.url
 /** Silêncio entre as duas, para se ver onde uma acaba. */
 const GAP = 0.25 * RATE;
 
-/**
- * O modelo brasileiro soa mais natural, mas repete muitas vezes as frases curtas ("Acesa, acesa."). Medido: até 21
- * letras repetia, a partir de 27 não. Abaixo disto fala o outro, que é mais baixo.
- */
+/** Abaixo destas letras, o modelo brasileiro repete muitas vezes a frase, depois de uma pausa ("Pronto. Pronto."). */
 const SHORT = 30;
-const SHORT_GAIN = 1.6;
+/** Uma frase nunca se diz mais depressa do que isto: uma pausa antes ainda é dela. */
+const SECONDS_PER_LETTER = 0.04;
+/** Abaixo deste volume é silêncio, e uma pausa com esta duração separa a frase da repetição. */
+const QUIET = 0.012;
+const PAUSE = 0.2;
 
 const POCKET_RATE = 24_000;
 const WAV_HEADER = 44;
+const FRAME = POCKET_RATE / 50;
 
-/** Aumenta o volume de um WAV de 16 bits que está a chegar. */
-export async function* louder(sound: AsyncIterable<Uint8Array>, gain: number): AsyncGenerator<Uint8Array> {
-  let header = WAV_HEADER;
-  let odd = Buffer.alloc(0);
+/** Uma frase curta, dita uma só vez: acaba na primeira pausa depois do tempo que ela leva a dizer. */
+export async function* once(sound: AsyncIterable<Uint8Array>, text: string): AsyncGenerator<Uint8Array> {
+  const least = Math.round(text.length * SECONDS_PER_LETTER * 50);
+  const pause = Math.round(PAUSE * 50);
+  let kept = Buffer.alloc(0);
+  let header = false;
+  let spoke = 0;
+  let quiet = 0;
   for await (const chunk of sound) {
-    let part = Buffer.concat([odd, chunk]);
-    if (header) {
-      const skip = Math.min(header, part.length);
-      yield part.subarray(0, skip);
-      header -= skip;
-      part = part.subarray(skip);
+    kept = Buffer.concat([kept, chunk]);
+    if (!header) {
+      if (kept.length < WAV_HEADER) continue;
+      header = true;
+      yield kept.subarray(0, WAV_HEADER);
+      kept = kept.subarray(WAV_HEADER);
     }
-    const whole = part.length & ~1;
-    odd = part.subarray(whole);
-    const out = Buffer.alloc(whole);
-    for (let i = 0; i < whole; i += 2) out.writeInt16LE(Math.max(-32_768, Math.min(32_767, Math.round(part.readInt16LE(i) * gain))), i);
-    if (whole) yield out;
+    let at = 0;
+    for (; at + FRAME * 2 <= kept.length; at += FRAME * 2) {
+      let sum = 0;
+      for (let i = at; i < at + FRAME * 2; i += 2) sum += (kept.readInt16LE(i) / 32_768) ** 2;
+      quiet = Math.sqrt(sum / FRAME) < QUIET ? quiet + 1 : 0;
+      // O tempo conta desde que começou a falar.
+      if (spoke > 0 || quiet === 0) spoke++;
+      if (quiet >= pause && spoke - quiet >= least) {
+        yield kept.subarray(0, at);
+        return;
+      }
+    }
+    if (at) yield kept.subarray(0, at);
+    kept = kept.subarray(at);
   }
+  if (kept.length) yield kept;
 }
 
 interface Speaker {
@@ -67,10 +83,11 @@ async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
   if (voice.engine === "pocket") {
     const program = join(dir, id, "pocket-tts");
     const natural = new Pocket(program, join(dir, "astro-br"), "astro-br", THREADS);
-    const short = new Pocket(program, join(dir, id), id, THREADS);
     const pocket = {
-      speak: async (text: string, signal?: AbortSignal): Promise<AsyncIterable<Uint8Array>> =>
-        text.length < SHORT ? louder(await short.speak(text, signal), SHORT_GAIN) : natural.speak(text, signal),
+      speak: async (text: string, signal?: AbortSignal): Promise<AsyncIterable<Uint8Array>> => {
+        const sound = await natural.speak(text, signal);
+        return text.length < SHORT ? once(sound, text) : sound;
+      },
     };
     const speaker: Speaker = {
       async speak(text, format) {
@@ -85,7 +102,6 @@ async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
     };
     // Uma voz que não funciona falha ao arrancar, e não na primeira resposta.
     await speaker.speak("Pronto.", "wav");
-    await speaker.speak("Pronto, já estou a postos para ajudar.", "wav");
     return speaker;
   }
   const tts = await sherpa.OfflineTts.createAsync({
