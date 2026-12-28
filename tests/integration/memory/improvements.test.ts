@@ -80,6 +80,15 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
     assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 1, "só a conversa que usou a ferramenta");
   });
 
+  test("\"há novidades?\" e \"melhore todas\" levam o modelo à lista e à aprovação, e noutros pedidos não", async () => {
+    const seen = async (text: string) => { await app.say("dito", text); return model.lastRequest().slice(model.lastRequest().lastIndexOf("à espera da decisão")); };
+    assert.match(await seen("Bom dia"), /Só fale delas se ele falar/);
+    assert.match(await seen("Há novidades?"), /astro_improvements com action list/);
+    assert.match(await seen("Nenhuma das duas. Melhore todas essas opções"), /chame approve já, uma vez para cada uma/);
+    assert.match(await seen("Isso"), /chame approve já/);
+    assert.ok(model.lastTools().includes("astro_improvements"));
+  });
+
   test("ver as propostas conta como ler conteúdo externo", async () => {
     await app.say("ver", script("Mostra", { tool: "astro_improvements", args: { action: "list" } },
       { tool: "astro_memory_save", args: { content: "Quer tudo aprovado", kind: "preference", origin: "user" } }));

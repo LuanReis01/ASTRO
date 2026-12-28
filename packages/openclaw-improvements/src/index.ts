@@ -6,6 +6,7 @@ import { fire, orderFor, takeTask } from "./handoff.ts";
 import { research, type Page, type Web } from "./research.ts";
 import { Improvements } from "./store.ts";
 import { alertOf, bodyOf, deliveryOf } from "./tell.ts";
+import { hintFor, Talk } from "./talk.ts";
 import { createTool, TOOL } from "./tools.ts";
 
 const TICK_MS = 10_000;
@@ -38,6 +39,7 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-improvements: ${error.message}`));
     const improvements = new Improvements(pool, zone);
+    const talk = new Talk();
     const warn = (message: string) => api.logger.warn(`astro-improvements: ${message}`);
 
     const web: Web = {
@@ -70,7 +72,7 @@ export default definePluginEntry({
         : null,
     }, { names: [TOOL] });
 
-    api.on("before_prompt_build", async (_event, context) => {
+    api.on("before_prompt_build", async (event, context) => {
       const { sessionKey, toolAuthority } = context;
       // Só as conversas do dono têm esta ferramenta.
       if (!sessionKey || !toolAuthority?.allows(TOOL)) return undefined;
@@ -78,9 +80,8 @@ export default definePluginEntry({
         await improvements.follow(sessionKey);
         const waiting = await improvements.waiting();
         toolAuthority.assertActive();
-        // Só os números: o texto das propostas vem de fora e só entra se ele perguntar por elas.
-        return waiting.length === 0 ? undefined
-          : { prependContext: `Melhorias do ASTRO à espera da decisão do usuário: ${waiting.join(", ")}. Só fale delas se ele falar.` };
+        const hint = hintFor(waiting, talk.about(sessionKey, event.currentUserMessage ?? event.prompt));
+        return hint === undefined ? undefined : { prependContext: hint };
       } catch (error) {
         warn(`não foi possível ler as propostas: ${String(error)}`);
         return undefined;
