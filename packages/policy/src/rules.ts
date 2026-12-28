@@ -52,6 +52,11 @@ export const RULES: Rules = {
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,
+  // Acender uma lâmpada ou falar em casa desfaz-se logo. Uma ordem livre à Alexa pode comprar ou telefonar.
+  astro_home_list: 1,
+  astro_home_light: 1,
+  astro_home_say: 1,
+  astro_home_alexa: 2,
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
   astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },

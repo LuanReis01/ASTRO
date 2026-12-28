@@ -12,6 +12,7 @@ on:
       - "packages/openclaw-screen/**"
       - "packages/openclaw-documents/**"
       - "packages/openclaw-google/**"
+      - "packages/openclaw-home/**"
       - "packages/openclaw-improvements/**"
       - "packages/openclaw-web/**"
       - "packages/openclaw-models/**"

@@ -1,0 +1,17 @@
+{
+  "name": "@astro/openclaw-home",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": ["dist", "openclaw.plugin.json"],
+  "scripts": {
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --external:openclaw --external:openclaw/* --outfile=dist/index.js && esbuild src/cli.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/cli.js"
+  },
+  "devDependencies": { "@astro/policy": "workspace:*" },
+  "peerDependencies": { "openclaw": "2026.11.35" },
+  "openclaw": {
+    "extensions": ["./dist/index.js"],
+    "compat": { "pluginApi": ">=2026.11.35", "minGatewayVersion": "2026.11.35" },
+    "build": { "openclawVersion": "2026.11.35", "pluginSdkVersion": "2026.11.35" }
+  }
+}

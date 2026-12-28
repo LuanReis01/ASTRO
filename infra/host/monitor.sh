@@ -34,6 +34,11 @@ echo "$falhas" >"$estado/falhas"
 . /opt/astro/host/voz.sh
 voz_estado >/dev/null || problemas+=("A voz não responde. O ASTRO continua a funcionar por texto.")
 
+# --- Casa ---
+# shellcheck source=casa.sh
+. /opt/astro/host/casa.sh
+if casa_ligada && ! casa_responde; then problemas+=("A casa não responde. O ASTRO não consegue mexer na luz nem na Alexa."); fi
+
 # --- Rede privada ---
 if [[ -e /etc/astro/tailscale-ligado ]]; then
   ts=$(timeout 10 tailscale status --json 2>/dev/null || echo '{}')

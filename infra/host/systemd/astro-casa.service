@@ -1,0 +1,37 @@
+[Unit]
+Description=ASTRO: Home Assistant, para as luzes e a Alexa
+Wants=network-online.target
+After=network-online.target astro-firewall.service
+ConditionPathExists=/etc/astro/casa-servico.env
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+NotifyAccess=all
+EnvironmentFile=/etc/astro/casa-servico.env
+# Sem privilégios, só de leitura, e com uma rede própria que chega à Internet mas não aos outros serviços da VM.
+ExecStart=/usr/bin/podman run --name=astro-casa --replace --rm -d --pull=never \
+  --cgroups=split --sdnotify=conmon --log-driver=journald \
+  --user=${CASA_UID}:${CASA_GID} --read-only --tmpfs=/tmp --cap-drop=all --security-opt=no-new-privileges \
+  --network=slirp4netns:allow_host_loopback=false --publish=127.0.0.1:8123:8123 \
+  --volume=/var/lib/astro-casa:/config --env=HOME=/config --env=TZ=Europe/Lisbon \
+  --entrypoint=python3 ${CASA_IMAGEM} -m homeassistant --config /config
+ExecStop=/usr/bin/podman stop --ignore --time=20 astro-casa
+Delegate=yes
+KillMode=mixed
+Restart=always
+RestartSec=5
+RestartSteps=5
+RestartMaxDelaySec=120
+TimeoutStartSec=120
+TimeoutStopSec=60
+# Parado, ocupa cerca de 300 MB. O Gateway e a voz vão à frente.
+CPUWeight=30
+MemoryHigh=900M
+MemoryMax=1200M
+TasksMax=256
+# Serviço de metadados da OCI: pode entregar credenciais da máquina.
+IPAddressDeny=169.254.0.0/16
+
+[Install]
+WantedBy=multi-user.target

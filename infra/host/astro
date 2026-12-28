@@ -15,6 +15,8 @@ MANTER_COPIAS=14
 . "$HOST/modelos.sh"
 # shellcheck source=voz.sh
 . "$HOST/voz.sh"
+# shellcheck source=casa.sh
+. "$HOST/casa.sh"
 
 erro() { echo "ERRO: $*" >&2; exit 1; }
 ok() { echo "OK: $*"; }
@@ -86,6 +88,9 @@ cmd_estado() {
 
   if [[ -s $CFG/google.env ]]; then echo "Google:        calendário e e-mail ligados"
   else echo "Google:        por ligar (sudo astro google)"; fi
+  if ! casa_ligada; then echo "Casa:          por ligar (sudo astro casa luz)"
+  elif casa_responde; then echo "Casa:          a funcionar"
+  else echo "Casa:          não responde"; fi
 
   factos=$(memoria_factos || true)
   if [[ -n $factos ]]; then echo "Memória:       $factos factos guardados"
@@ -461,6 +466,7 @@ copia_criar() (
   for f in gateway.env modelo.env google.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
+  if casa_ligada; then casa_guardar "$tmp/astro/casa" || erro "Não foi possível copiar as ligações da casa."; fi
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
   tar -C "$tmp" -c astro openclaw | age -R "$CFG/copia.pub" -o "$destino.parcial"
   chown root:adm "$destino.parcial"
@@ -530,6 +536,12 @@ copia_repor() (
     if [[ -f $f ]]; then install -m 600 -o astro -g astro "$f" "$DADOS/policy/reposto-$(basename "$antes")-$(basename "$f")"; fi
   done
 
+  # Repõe-se antes de o Gateway arrancar, para ele receber já o acesso à casa.
+  if [[ -d $tmp/astro/casa ]]; then
+    if casa_ligada; then casa_guardar "$antes/casa"; fi
+    casa_repor "$tmp/astro/casa" || echo "Aviso: a casa não ficou a funcionar. O resto foi reposto. Corre: sudo astro casa testar"
+  fi
+
   if [[ -e $TRAVAO ]]; then
     como_postgres dropdb astro_anterior
     ok "Dados repostos. O travão está puxado, por isso o ASTRO continua parado."
@@ -543,6 +555,8 @@ copia_repor() (
     mv "$antes/openclaw" "$DADOS/openclaw"
     rm -f "$CFG/modelo.env"
     cp -a "$antes/etc/." "$CFG/"
+    if [[ -d $antes/casa ]]; then casa_repor "$antes/casa" || true
+    elif [[ -d $tmp/astro/casa ]]; then casa_remover; fi
     systemctl start astro-gateway || true
     erro "O ASTRO não arrancou com a cópia. Voltou aos dados anteriores."
   fi
@@ -647,6 +661,33 @@ cmd_google() {
   esac
 }
 
+cmd_casa() {
+  case ${1:-} in
+    luz | alexa)
+      if ! casa_ligada || ! casa_responde; then casa_instalar || erro "O Home Assistant não ficou instalado. A razão está acima."; fi
+      casa_cli ligar "$1" || erro "A ligação não ficou feita. A razão está acima. Podes correr o comando outra vez."
+      # O Gateway só lê o acesso à casa quando arranca. Com o travão puxado, conta quando ele se soltar.
+      [[ -e $TRAVAO ]] || systemctl restart astro-gateway || erro "O ASTRO não arrancou. Ver: sudo astro registos"
+      if [[ $1 == luz ]]; then ok "Luz ligada. Experimenta: \"ASTRO, acende a luz.\""
+      else ok "Alexa ligada. Experimenta: \"ASTRO, diz na Alexa que o jantar está pronto.\""; fi
+      ;;
+    testar)
+      casa_ligada || erro "A casa não está ligada. Começa por: sudo astro casa luz"
+      casa_responde || erro "O Home Assistant não responde. Ver: sudo astro registos"
+      casa_cli testar || erro "Há uma ligação com problemas."
+      ;;
+    desligar)
+      casa_ligada || erro "A casa não está ligada."
+      if [[ -t 0 ]]; then confirmar desligar "O ASTRO deixa de controlar a luz e a Alexa. As aplicações no telemóvel continuam iguais."; fi
+      casa_cli desligar || echo "Aviso: não foi possível avisar o Smart Life. Podes retirar o acesso na aplicação."
+      casa_remover
+      [[ -e $TRAVAO ]] || systemctl restart astro-gateway || erro "O ASTRO não arrancou. Ver: sudo astro registos"
+      ok "Casa desligada e contas apagadas da VM."
+      ;;
+    *) erro "Uso: sudo astro casa luz|alexa|testar|desligar" ;;
+  esac
+}
+
 cmd_alertas() {
   local url
   url=$(ler_segredo "Endereço que recebe os avisos (https://...)")
@@ -678,6 +719,8 @@ Uso: sudo astro COMANDO
   ecra aprovar               Aprova o PC que está à espera
   google                     Liga o calendário e o e-mail do Google
   google testar | desligar   Confirma a ligação | retira o acesso
+  casa luz | alexa           Liga as luzes do Smart Life | a Alexa
+  casa testar | desligar     Confirma as ligações | retira tudo
   copia chave                Cria a chave que cifra as cópias de segurança
   copia criar | listar       Faz uma cópia agora | mostra as que existem
   copia testar FICHEIRO      Confirma que uma cópia se consegue abrir
@@ -694,7 +737,7 @@ comando=$1
 shift
 case $comando in
   estado) cmd_estado ;;
-  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -n 80 --no-pager ;;
+  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -n 80 --no-pager ;;
   travar) cmd_travar ;;
   soltar) cmd_soltar ;;
   modelo) cmd_modelo "$@" ;;
@@ -708,6 +751,7 @@ case $comando in
   telemovel) cmd_telemovel ;;
   ecra) cmd_ecra "$@" ;;
   google) cmd_google "$@" ;;
+  casa) cmd_casa "$@" ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;
   openclaw) oc "$@" ;;

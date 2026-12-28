@@ -1,4 +1,4 @@
-# 22. O ASTRO propõe melhorias, e o dono decide
+# 24. O ASTRO propõe melhorias, e o dono decide
 
 **Estado:** aceite (2026-12-28) para a pesquisa, as propostas e a decisão. A passagem a código está em aberto (ver o fim).
 
