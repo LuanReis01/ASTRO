@@ -14,6 +14,7 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
   let house: Awaited<ReturnType<typeof startHouse>>;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let db: TestDatabase;
+  let accounts: ReturnType<typeof house.accounts>;
   let gw: Gateway;
   let app: Paired;
   const result = () => model.lastRequest().split("\n").at(-1)!.slice(-900);
@@ -26,9 +27,10 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
     for (const line of out.trim().split("\n")) house.env[line.split("=")[0]!] = line.slice(line.indexOf("=") + 1);
     assert.equal((await house.cli(["ligar", "luz"], "teste12\n\n\n")).code, 0);
     assert.equal((await house.cli(["ligar", "alexa"], "luan@example.com\nsenha-falsa\n123456\n")).code, 0);
+    accounts = house.accounts();
     gw = await startGateway({
       plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl },
-      env: { ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]! },
+      env: { ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]!, ASTRO_HOME_SOCKET: accounts.path },
     });
     app = await pair(gw, { answer: "allow-once" });
   }, { timeout: 200_000 });
@@ -37,6 +39,7 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
     app?.close();
     await gw?.stop();
     await model?.stop();
+    accounts?.stop();
     await house?.stop();
     await db?.drop();
   });
@@ -99,5 +102,21 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
     await app.say("casa", script("Apaga a rotina", routine({ action: "delete", name: "Boa noite" })));
     assert.equal(app.approvals.length, 1);
     assert.match(result(), /"deleted":"Boa noite"/);
+  });
+
+  test("um aparelho acabado de emparelhar é encontrado sozinho, com o nome certo, e a Alexa vai procurá-lo", async () => {
+    const known = async () => (await db.pool.query<{ key: string }>("select key from memory.home_devices order by key")).rows.map(({ key }) => key);
+    assert.deepEqual(await known(), ["alexa_devices:ECHO1", "tuya:lamp1", "tuya:lamp2"]);
+    house.pair(["tomada", "Smart Plug", "cz"]);
+    await new Promise((ok) => setTimeout(ok, 25_000));
+    assert.equal((await known()).length, 3, "ainda espera pelo nome");
+    // A pessoa dá-lhe o nome no fim de o emparelhar.
+    house.pair(["tomada", "Tomada do escritório", "cz"]);
+    for (const end = Date.now() + 90_000; (await known()).length === 3 && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 500));
+    assert.ok((await known()).includes("tuya:novo-tomada"));
+    await new Promise((ok) => setTimeout(ok, 2_000));
+    assert.deepEqual(amazon(), [["command", "descobrir dispositivos"]]);
+    await app.say("casa", script("Liga a tomada do escritório", { tool: "astro_home_set", args: { device: "Tomada do escritório", on: true } }));
+    assert.match(result(), /Tomada do escritório.*"confirmed":true/);
   });
 });

@@ -37,7 +37,7 @@ function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ 
 }
 
 const never = async () => { throw new Error("não devia ser chamado"); };
-const sources = { sync: never, open: never };
+const sources = { sync: never, welcome: never, open: never };
 const book = { list: async () => [], save: never, remove: async () => false, run: async () => undefined };
 
 test("lê o estado de uma lâmpada", () => {
@@ -175,7 +175,7 @@ test("ligar uma conta avança passo a passo, e a senha nunca volta para a págin
     scan: async (code: string) => { if (code !== "certo") throw new LinkProblem("código errado"); return { flow: "f", qr: "q" }; },
     scanned: async () => undefined, cancel: async () => {}, health: async () => "linked" as const,
     login: async (login: object) => { seen.push(login); throw new Error("rebentou com segredo"); },
-    read: async () => ({ appliances: [], echoes: [], readings: [], routines: [], others: ["Sensor"] }),
+    read: async () => ({ appliances: [], echoes: [], readings: [], routines: [], others: ["Sensor"], known: [] }),
   };
   const logged: string[] = [];
   const linker = new Linker(accounts, () => ["101"], (line) => logged.push(line));

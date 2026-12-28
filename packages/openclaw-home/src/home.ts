@@ -22,6 +22,8 @@ interface Device {
   readonly id: string;
   readonly entry_type?: string | null;
   readonly disabled_by?: string | null;
+  /** A integração e a identificação do aparelho nela. */
+  readonly identifiers?: ReadonlyArray<readonly [string, string]>;
   readonly name: string | null;
   readonly name_by_user: string | null;
 }
@@ -60,6 +62,14 @@ export interface Reading { readonly name: string; readonly value: string }
 /** Uma rotina feita na aplicação Alexa. */
 export interface AlexaRoutine { readonly id: string; readonly name: string }
 
+/** Um aparelho de uma das contas, controlável ou não. */
+export interface Known {
+  /** "tuya:abc". Não muda quando se religa a conta ou se troca o nome. */
+  readonly key: string;
+  readonly name: string;
+  readonly controllable: boolean;
+}
+
 export interface House {
   readonly appliances: readonly Appliance[];
   readonly echoes: readonly Echo[];
@@ -67,6 +77,7 @@ export interface House {
   readonly routines: readonly AlexaRoutine[];
   /** Aparelhos que as contas trazem e que o ASTRO não sabe controlar. */
   readonly others: readonly string[];
+  readonly known: readonly Known[];
 }
 
 export interface Change {
@@ -185,6 +196,11 @@ export async function readHome(send: Send): Promise<House> {
     appliances: appliances.map(({ platform: _, ...one }) => one), echoes, readings, routines,
     others: devices.filter((device) => !known.has(device.id) && !device.disabled_by && device.entry_type !== "service")
       .flatMap((device) => nameOf(device) ?? []),
+    known: devices.flatMap((device) => {
+      const [account, id] = device.identifiers?.find(([domain]) => domain === "tuya" || domain === "alexa_devices") ?? [];
+      if (id === undefined || device.disabled_by || device.entry_type === "service") return [];
+      return [{ key: `${account}:${id}`, name: nameOf(device) ?? "um aparelho sem nome", controllable: known.has(device.id) }];
+    }),
   };
 }
 

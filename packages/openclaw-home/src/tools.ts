@@ -2,6 +2,7 @@ import { consumeApproval } from "@astro/policy";
 import { ACCOUNTS, LABELS, type Account } from "./accounts.ts";
 import type { Send } from "./connection.ts";
 import { command, findDevice, readHome, say, setDevice, UnknownDevice } from "./home.ts";
+import type { Welcome } from "./newcomers.ts";
 import type { Routine } from "./routines.ts";
 import type { Synced } from "./service.ts";
 import { changeOf, readSteps, type Step } from "./steps.ts";
@@ -19,6 +20,8 @@ export interface ToolSession {
 /** As contas que trazem os aparelhos. */
 export interface Sources {
   readonly sync: () => Promise<Synced>;
+  /** Dá os aparelhos novos como conhecidos e manda a Alexa procurar os do Smart Life. */
+  readonly welcome: () => Promise<Welcome | undefined>;
   /** Abre na página, nesta conversa, o quadro em que a pessoa liga a conta. */
   readonly open: (account: Account) => Promise<void>;
 }
@@ -112,7 +115,7 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
       }),
 
     tool("astro_home_sync", "Sincronizar aparelhos",
-      "Procura aparelhos novos nas contas ligadas e diz quais apareceram. Com link, abre na página o quadro em que a pessoa liga ou religa essa conta: só se ela pedir, ou aceitar.",
+      "Procura aparelhos novos nas contas ligadas, diz quais apareceram e manda a Alexa procurar também (alexa_search). Com link, abre na página o quadro em que a pessoa liga ou religa essa conta: só se ela pedir, ou aceitar.",
       object({ link: { type: "string", enum: ACCOUNTS, description: "smartlife ou alexa" } }, []),
       async (params) => {
         const account = params["link"] as Account | undefined;
@@ -123,9 +126,10 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         }
         lastSync = Date.now();
         const { accounts, fresh } = await sources.sync();
+        const welcome = await sources.welcome();
         const { appliances, echoes, others } = await home(readHome);
         return {
-          accounts, new: fresh, devices: appliances.map(({ name, kind, available }) => ({ name, kind, available })), alexas: echoes.map(({ name }) => name),
+          accounts, new: welcome?.devices.length ? welcome.devices.map(({ name }) => name) : fresh, alexa_search: welcome?.alexa ?? "failed", devices: appliances.map(({ name, kind, available }) => ({ name, kind, available })), alexas: echoes.map(({ name }) => name),
           ...(others.length ? { cannot_control: others } : {}),
         };
       }),

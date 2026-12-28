@@ -112,6 +112,9 @@ describe("a casa, com o Home Assistant e o OpenClaw reais", { timeout: 300_000 }
     assert.match(result(), /"smartlife":"linked","alexa":"linked"/);
     assert.match(result(), /"new":\["Tomada da sala[^"]*","Fechadura"\]/);
     assert.match(result(), /"cannot_control":\["Fechadura"\]/);
+    // E a Alexa procura os mesmos aparelhos, sem pedir autorização: a frase é fixa.
+    assert.match(result(), /"alexa_search":"searching"/);
+    assert.deepEqual(house.asked().filter((one) => one["service"] === "amazon"), [{ service: "amazon", device: "ECHO1", kind: "command", text: "descobrir dispositivos" }]);
     assert.equal(app.approvals.length, 0);
   });
 

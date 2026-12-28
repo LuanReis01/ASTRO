@@ -7,11 +7,14 @@ import json
 import os
 import pathlib
 import threading
+import time
 
 FILE = pathlib.Path(os.environ.get("ASTRO_CASA_PEDIDOS", "/config/pedidos.jsonl"))
 
 
 NEW = FILE.with_name("aparelhos-novos.json")
+# Como NEW, mas o Smart Life avisa logo, como faz a sério.
+PAIRED = FILE.with_name("aparelhos-emparelhados.json")
 
 
 def note(**what):
@@ -58,15 +61,34 @@ def tuya():
         return True, {"t": 0, "uid": "u", "expire_time": 7200, "access_token": "a", "refresh_token": "r",
                       "terminal_id": "t", "endpoint": "https://smartlife.invalid", "username": "luan"}
 
+    def extra():
+        # Como se a pessoa os tivesse acabado de juntar no Smart Life.
+        found = [(name, name, category) for name, category in json.loads(NEW.read_text())] if NEW.exists() else []
+        found += json.loads(PAIRED.read_text()) if PAIRED.exists() else []
+        kinds = {"dj": points, "cz": {"switch_1": points["switch_led"]}}
+        return {f"novo-{id}": device(f"novo-{id}", name, True, category, kinds.get(category, {})) for id, name, category in found}
+
     def update(self):
         self.device_map.clear()
-        found = [device("lamp1", "Luz do quarto", True), device("lamp2", "Luz desligada da tomada", False)]
-        # Como se a pessoa os tivesse acabado de juntar no Smart Life.
-        if NEW.exists():
-            found += [device(f"novo-{name}", name, True, category, {"dj": points, "cz": {"switch_1": points["switch_led"]}}.get(category, {}))
-                      for name, category in json.loads(NEW.read_text())]
-        for one in found:
+        for one in [device("lamp1", "Luz do quarto", True), device("lamp2", "Luz desligada da tomada", False), *extra().values()]:
             self.device_map[one.id] = one
+
+    class Quiet:
+        def __getattr__(self, name):
+            return lambda *args, **kwargs: None
+
+    def listen(self):
+        """O aviso de um aparelho acabado de emparelhar, pelo caminho verdadeiro da biblioteca."""
+        self.mq = Quiet()
+
+        def look():
+            while self.device_listeners:
+                for id, _, _ in json.loads(PAIRED.read_text()) if PAIRED.exists() else []:
+                    if f"novo-{id}" not in self.device_map:
+                        self._on_device_other(f"novo-{id}", "bindUser", {})
+                time.sleep(1)
+
+        threading.Thread(target=look, daemon=True).start()
 
     def send(self, device_id, commands):
         note(service="smartlife", device=device_id, commands=commands)
@@ -75,7 +97,8 @@ def tuya():
 
     LoginControl.qr_code, LoginControl.login_result = qr_code, login_result
     Manager.update_device_cache, Manager.send_commands = update, send
-    Manager.refresh_mq = lambda self: None
+    Manager.refresh_mq = listen
+    Manager._update_device_list_info_cache = lambda self, ids: self.device_map.update({id: one for id, one in extra().items() if id in ids})
     Manager.unload = lambda self: note(service="smartlife", revoked=True)
 
 
