@@ -26,8 +26,8 @@ const WORDS: Readonly<Record<string, { readonly broken: string; readonly fixed: 
   "casa": { broken: "a casa não responde, por isso não consigo mexer nos aparelhos nem na Alexa", fixed: "a casa voltou a responder" },
   "rede": { broken: "a rede privada, o Tailscale, está desligada", fixed: "a rede privada voltou" },
   "rede-chave": { broken: "a chave do Tailscale na VM expira em menos de 14 dias", fixed: "a chave do Tailscale está em dia", fix: "Desative a expiração da chave no site do Tailscale." },
-  "disco": { broken: "o disco está quase cheio", fixed: "o disco voltou a ter espaço" },
-  "ram": { broken: "a RAM está quase esgotada", fixed: "a RAM voltou ao normal" },
+  "disco": { broken: "o disco do servidor está quase cheio", fixed: "o disco do servidor voltou a ter espaço" },
+  "ram": { broken: "a RAM do servidor está quase esgotada", fixed: "a RAM do servidor voltou ao normal" },
   "copia-chave": { broken: "as cópias de segurança ainda não estão ativadas", fixed: "as cópias de segurança estão ativadas", fix: "Na VM: sudo astro copia chave" },
   "copia-velha": { broken: "faz mais de 36 horas que não há uma cópia de segurança", fixed: "as cópias de segurança voltaram", fix: "Na VM: sudo astro copia criar" },
   "google": { broken: "o Google deixou de aceitar a conta, por isso estou sem calendário e sem e-mail", fixed: "o Google voltou a aceitar a conta", fix: "Na VM: sudo astro google" },
@@ -75,7 +75,7 @@ export function report(checked: Checked | undefined, signs: Signs, now = Date.no
   if (checked && !bad.has("monitor")) {
     const fine = [["memoria", "a memória"], ["voz", "a voz"], ...(checked.home ? [["casa", "a casa"]] : [])].filter(([name]) => !bad.has(name!)).map(([, text]) => text!);
     if (fine.length) lines.push(`${capital(listed(fine))} ${fine.length === 1 ? "responde" : "respondem"} normalmente.`);
-    lines.push(`Disco em ${checked.disk}% e RAM em ${checked.memory}%.`);
+    lines.push(`No servidor, disco em ${checked.disk}% e RAM em ${checked.memory}%.`);
     if (checked.backup !== null && !bad.has("copia-velha")) lines.push(`Última cópia de segurança ${lasting(now - checked.backup * 1000)}.`);
   }
   const resting = [...new Set((signs.resting?.() ?? []).map(brand))];

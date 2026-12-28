@@ -3,7 +3,7 @@
   "name": "ASTRO Agenda",
   "description": "Lembretes, tarefas agendadas e resumo da manhã",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel"] },
+  "contracts": { "tools": ["astro_agenda_create", "astro_agenda_list", "astro_agenda_cancel", "astro_undo"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }

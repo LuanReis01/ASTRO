@@ -64,6 +64,13 @@ export class Watches {
       `select ${FIELDS} from memory.watches where ended <> 'removed' and ended_at > now() - make_interval(days => $1) order by ended_at desc limit 10`, [days])).rows;
   }
 
+  /** Volta a vigiar uma que a pessoa mandou parar, e consulta-a já a seguir. */
+  async restore(id: string): Promise<boolean> {
+    return (await this.#pool.query(
+      `update memory.watches set next_at = now(), ended = null, ended_at = null, told_at = null
+       where id::text = $1 and ended = 'removed' and (select count(*) from memory.watches where next_at is not null) < ${MAX_ACTIVE}`, [id])).rowCount === 1;
+  }
+
   async remove(id: string): Promise<boolean> {
     return (await this.#pool.query(
       `update memory.watches set next_at = null, ended = 'removed', ended_at = now(), told_at = now()

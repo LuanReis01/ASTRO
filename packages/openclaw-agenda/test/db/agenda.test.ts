@@ -37,6 +37,19 @@ describe("agenda", () => {
     assert.equal(await nextAt((await agenda.create(entry({ at: "2027-07-01T18:00" }), NOW)).id), "2027-07-01T17:00");
   });
 
+  test("o que se cancelou volta à mesma hora, se ainda não passou", async () => {
+    const once = await agenda.create(entry(), NOW);
+    const daily = await agenda.create(entry({ content: "Remédio", at: "08:00", repeat: "weekly", days: [1, 2, 3, 4, 5, 6, 7] }), NOW);
+    for (const { id } of [once, daily]) await agenda.cancel(id);
+    const later = at("2026-12-29T10:00");
+    assert.deepEqual([await agenda.restore(once.id, NOW), await nextAt(once.id)], [true, "2026-12-26T18:00"]);
+    assert.deepEqual([await agenda.restore(daily.id, later), await nextAt(daily.id)], [true, "2026-12-30T08:00"]);
+    assert.equal(await agenda.restore(once.id, NOW), false, "já está marcado");
+    await agenda.cancel(once.id);
+    assert.equal(await agenda.restore(once.id, later), false);
+    assert.equal(await nextAt(once.id), undefined);
+  });
+
   test("só a hora é a próxima vez que forem essas horas", async () => {
     assert.equal(await nextAt((await agenda.create(entry({ at: "18:00" }), NOW)).id), "2026-12-26T18:00");
     assert.equal(await nextAt((await agenda.create(entry({ at: "08:00" }), NOW)).id), "2026-12-27T08:00");

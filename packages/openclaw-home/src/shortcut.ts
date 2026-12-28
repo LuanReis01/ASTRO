@@ -1,7 +1,7 @@
 import type { Send } from "./connection.ts";
 import { plain, readHome, setDevice } from "./home.ts";
 import { keyOf } from "./routines.ts";
-import type { Home, RoutineBook } from "./tools.ts";
+import { keepDevice, type Home, type RoutineBook } from "./tools.ts";
 
 export interface Order { readonly on: boolean; readonly target: string }
 
@@ -57,7 +57,7 @@ async function lightFor(send: Send, target: string) {
 }
 
 /** Corre a rotina guardada com este nome, se houver e se `allowed` deixar. */
-export type RunSaved = (name: string, allowed: () => boolean) => ReturnType<RoutineBook["run"]>;
+export type RunSaved = (name: string, allowed: () => boolean, runId: string) => ReturnType<RoutineBook["run"]>;
 
 export const outcomeOf = (name: string, failures: readonly string[]) =>
   (failures.length ? `Rotina ${name} feita, menos isto: ${failures.join("; ")}.` : `Rotina ${name} feita.`);
@@ -103,7 +103,7 @@ export class Shortcut {
     this.#mine.delete(runId);
     if (now - at > MINE_MS) return undefined;
     const routine = routineIn(message);
-    const ran = routine && await this.#routines(routine, () => this.#allowed("astro_home_routine", { action: "run" }, runId)).catch(() => undefined);
+    const ran = routine && await this.#routines(routine, () => this.#allowed("astro_home_routine", { action: "run" }, runId), runId).catch(() => undefined);
     if (ran) return outcomeOf(ran.name, ran.failures);
     const order = orderIn(message);
     const again = againIn(message);
@@ -116,6 +116,7 @@ export class Shortcut {
       if (!light || !this.#allowed("astro_home_set", {}, runId)) return undefined;
       const { confirmed } = await setDevice(send, light, { on });
       this.touched(light.id);
+      keepDevice(this.#home, light, runId);
       if (!confirmed) return "Mandei o pedido, mas a lâmpada ainda não confirmou.";
       return on ? "Acesa." : "Apagada.";
     }).catch(() => undefined);

@@ -65,6 +65,13 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
     assert.equal(app.approvals.length, 0);
   });
 
+  test("“desfaz isso” repõe a lâmpada da rotina e diz que a Alexa não volta atrás", async () => {
+    await app.say("casa", script("Desfaz isso", { tool: "astro_undo", args: { what: "home" } }));
+    assert.match(result(), /"undone":\["mudar Luz do quarto"\].*"cannot_undo":\["o que a rotina[^\]]*Alexa/);
+    assert.ok(lamp() > 0);
+    assert.deepEqual(amazon(), []);
+  });
+
   test("uma ordem que não passa pelo modelo também conta para notar hábitos", async () => {
     await app.request("astro.home.mine", { runId: app.nextId("casa") });
     const before = model.requestsWith("").length;

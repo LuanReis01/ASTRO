@@ -1,5 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { allowedByPolicy } from "@astro/policy";
+import { allowedByPolicy, keepUndo } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -13,7 +13,7 @@ import { Newcomers, newsOf } from "./newcomers.ts";
 import { keyOf, Routines, type Routine } from "./routines.ts";
 import { ordersDone, outcomeOf, Shortcut } from "./shortcut.ts";
 import { runSteps } from "./steps.ts";
-import { createTools, TOOLS, type RoutineBook } from "./tools.ts";
+import { createTools, keepDevice, TOOLS, type RoutineBook } from "./tools.ts";
 
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo. */
 const KEY = Symbol.for("astro.home.token");
@@ -59,20 +59,25 @@ export default definePluginEntry({
     if (!zone) throw new Error("astro-home: falta agents.defaults.userTimezone");
     const routines = new Routines(pool, zone);
     const habits = new Habits(pool, zone);
-    const perform = async ({ name, steps }: Routine) => {
-      const { failures } = await home((send) => runSteps(send, steps)).catch(() => ({ failures: ["a casa não respondeu"] }));
+    /** Com `runId`, foi a pessoa que a pediu, e pode mandar desfazer. À hora marcada, "isso" não é a rotina. */
+    const perform = async ({ name, steps }: Routine, runId?: string) => {
+      if (runId !== undefined && steps.some((step) => step.do !== "device")) {
+        keepUndo({ kind: "home", runId, what: `o que a rotina "${name}" pediu à Alexa`, why: "só com outra ordem à Alexa." });
+      }
+      const { failures } = await home((send) => runSteps(send, steps, runId === undefined ? undefined : (before) => keepDevice(home, before, runId))).catch(() => ({ failures: ["a casa não respondeu"] }));
       await routines.ran(name, failures).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
       return { name, failures };
     };
     const book: RoutineBook = {
       list: () => routines.list(), save: (routine) => routines.save(routine), remove: (name) => routines.remove(name),
-      run: async (name) => {
+      run: async (name, runId) => {
         const saved = await routines.get(name);
-        if (saved) return perform(saved);
+        if (saved) return perform(saved, runId);
         return home(async (send) => {
           const routine = await findRoutine(send, name).catch(() => undefined);
           if (!routine) return undefined;
           await press(send, routine);
+          if (runId !== undefined) keepUndo({ kind: "home", runId, what: `correr a rotina "${routine.name}" da Alexa`, why: "só com outra ordem à Alexa." });
           return { name: routine.name, failures: [] };
         });
       },
@@ -98,9 +103,9 @@ export default definePluginEntry({
       toolName: event.toolName, params: event.params, toolCallId: event.toolCallId, runId: event.runId ?? context.runId, sessionId: context.sessionId,
     }));
 
-    const shortcut = new Shortcut(home, (toolName, params, runId) => allowedByPolicy({ toolName, params, runId }), async (name, allowed) => {
+    const shortcut = new Shortcut(home, (toolName, params, runId) => allowedByPolicy({ toolName, params, runId }), async (name, allowed, runId) => {
       const saved = await routines.get(name);
-      return saved && allowed() ? perform(saved) : undefined;
+      return saved && allowed() ? perform(saved, runId) : undefined;
     });
     // O OpenClaw não diz a este hook quem escreveu: a página do dono, que tem este acesso, marca o pedido antes de o enviar.
     api.registerGatewayMethod("astro.home.mine", async ({ params, respond }) => {

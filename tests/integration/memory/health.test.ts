@@ -47,7 +47,7 @@ describe("OpenClaw real a dizer como está", { timeout: 120_000 }, () => {
     await eventually("estado", /A verificação da VM parou/);
     check({});
     await app.say("estado", "Está tudo funcionando?");
-    await eventually("estado", /Todos os sistemas funcionando\. A memória e a voz respondem normalmente\. Disco em 41% e RAM em 62%\./);
+    await eventually("estado", /Todos os sistemas funcionando\. A memória e a voz respondem normalmente\. No servidor, disco em 41% e RAM em 62%\./);
     assert.equal(model.requestCount(), before);
 
     check({ problems: { voz: minutesAgo(12) } });

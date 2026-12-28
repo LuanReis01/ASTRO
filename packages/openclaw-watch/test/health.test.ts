@@ -12,9 +12,9 @@ const checked = (over: Partial<Checked> = {}): Checked => ({ at: ago(1), home: t
 
 describe("o relatório", () => {
   test("com tudo bem", () => assert.equal(report(checked(), { resting: () => [], pc: () => true }, NOW),
-    "Todos os sistemas funcionando. A memória, a voz e a casa respondem normalmente. Disco em 41% e RAM em 62%. Última cópia de segurança há 9 horas. O PC está ligado."));
+    "Todos os sistemas funcionando. A memória, a voz e a casa respondem normalmente. No servidor, disco em 41% e RAM em 62%. Última cópia de segurança há 9 horas. O PC está ligado."));
   test("sem casa, sem PC e sem cópias, não fala do que não existe", () => assert.equal(report(checked({ home: false, backup: null }), {}, NOW),
-    "Todos os sistemas funcionando. A memória e a voz respondem normalmente. Disco em 41% e RAM em 62%."));
+    "Todos os sistemas funcionando. A memória e a voz respondem normalmente. No servidor, disco em 41% e RAM em 62%."));
   test("diz o que avariou e há quanto tempo, sem o dar também como bom", () => {
     const text = report(checked({ problems: { voz: ago(12), memoria: ago(180) } }), { googleRefusedSince: () => NOW - 3 * 24 * 60 * MIN }, NOW);
     assert.match(text, /^Há 3 problemas\. O Google .*\(há 3 dias\)\. A memória não responde.*\(há 3 horas\)\. A voz não responde.*\(há 12 minutos\)\. A casa responde normalmente\./);
@@ -27,7 +27,7 @@ describe("o relatório", () => {
     for (const old of [undefined, checked({ at: ago(11) })]) {
       const text = report(old, {}, NOW);
       assert.match(text, /^Há um problema\. A verificação da VM parou/);
-      assert.doesNotMatch(text, /normalmente|Disco/);
+      assert.doesNotMatch(text, /normalmente|disco/);
     }
   });
   test("ignora os problemas do Gateway, que já passaram se o ASTRO responde", () =>

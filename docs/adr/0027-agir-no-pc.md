@@ -12,7 +12,7 @@ O ASTRO deve trabalhar com ficheiros, aplicações e tarefas do PC do dono, e ac
 
 | Nível | Ações |
 | --- | --- |
-| 1 | Estado, listar e procurar ficheiros, ler texto, abrir, fechar uma aplicação, volume (geral ou de uma aplicação) e música, mudar uma janela, bloquear |
+| 1 | Estado, [saúde do PC](0036-saude-do-pc.md), listar e procurar ficheiros, ler texto, abrir, fechar uma aplicação, volume (geral ou de uma aplicação) e música, mudar uma janela, bloquear |
 | 2, com autorização | Criar um ficheiro de texto, mover ou mudar o nome, correr uma tarefa, suspender, reiniciar, desligar |
 | 3, reforçada | Mandar para a Reciclagem |
 

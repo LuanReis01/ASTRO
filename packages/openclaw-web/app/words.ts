@@ -17,6 +17,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_procedure_forget: "Esquecer este procedimento, de vez?",
   astro_agenda_create: "Marcar isto na agenda?",
   astro_agenda_cancel: "Cancelar isto na agenda?",
+  astro_undo: "Desfazer isto?",
   astro_agent_plan: "Planejar isto na sua lista de tarefas?",
   astro_tasks: "Mudar a sua lista de tarefas?",
   astro_screen_look: "Olhar para a tela do PC?",

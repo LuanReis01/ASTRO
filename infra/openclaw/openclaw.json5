@@ -72,6 +72,7 @@
       "astro_agenda_create",
       "astro_agenda_list",
       "astro_agenda_cancel",
+      "astro_undo",
       "astro_screen_look",
       "astro_document_read",
       // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
