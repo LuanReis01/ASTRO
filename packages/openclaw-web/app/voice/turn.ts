@@ -86,13 +86,17 @@ export class Turn {
     return { kind: "woke", named: false, sure: true };
   }
 
-  /** A gravação de um "named" tinha mesmo o nome. Não faz nada se entretanto ela acabou ou já era certa. */
-  confirm(audio: Float32Array): TurnEvent | undefined {
+  /**
+   * A gravação de um "named" tinha mesmo o nome. Não faz nada se entretanto ela acabou ou já era certa.
+   * `asked`: já tinha também um pedido, como em "ASTRO, para", e basta esperar que a pessoa se cale.
+   */
+  confirm(audio: Float32Array, asked = false): TurnEvent | undefined {
     const talk = this.#recording;
     if (!talk || talk.sure || talk.asking !== audio) return undefined;
     talk.sure = true;
     // Acabou agora de saber que está a ser ouvido: o tempo para fazer o pedido conta a partir daqui.
     talk.length = TAIL;
+    if (asked) talk.spoke = Math.max(talk.spoke, SPOKE);
     return { kind: "woke", named: true, sure: true };
   }
 

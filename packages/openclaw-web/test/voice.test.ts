@@ -130,6 +130,14 @@ describe("a vez de falar", () => {
     assert.deepEqual(run(turn, 60, 0, 0), [], "o tempo para o pedido recomeça");
     assert.ok(turn.listening);
   });
+  test("se o pedido já vinha com o nome, acaba logo que a pessoa se cala", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 0.4, 1, "speaking");
+    const asked = run(turn, 9, 0, 0, "speaking").find(({ kind }) => kind === "named");
+    assert.ok(asked?.kind === "named");
+    turn.confirm(asked.audio, true);
+    assert.equal(run(turn, 12, 0, 0).at(-1)?.kind, "said");
+  });
   test("com quase certeza, ou se a pessoa seguiu logo com o pedido, não pede confirmação", () => {
     for (const [wake, spoken] of [[0.9, 0], [0.4, 10]] as const) {
       const turn = new Turn(0.3, 0.6);
