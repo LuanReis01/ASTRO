@@ -39,3 +39,9 @@ export { HOUR };
 export const shop = (price: string, stock: string) => `<html><head><title>Fone</title>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"BreadcrumbList"},{"@type":["Product"],"name":"Fone","offers":{"@type":"Offer","price":"${price}","priceCurrency":"EUR","availability":"https://schema.org/${stock}"}}]}</script>
 </head><body><h1>Fone</h1><p>${"Um fone muito bom. ".repeat(10)}</p></body></html>`;
+
+/** Um feed no formato do Google Notícias. */
+export const rss = (...items: Array<{ title: string; source?: string; link?: string; at?: Date }>) => `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Tema</title><link>https://news.google.com/</link>
+${items.map(({ title, source = "Jornal", link = "https://news.google.com/rss/articles/abc?oc=5", at = new Date() }) =>
+  `<item><title>${title} - ${source}</title><link>${link}</link><guid isPermaLink="false">abc</guid><pubDate>${at.toUTCString()}</pubDate><description>&lt;a href="x"&gt;y&lt;/a&gt;</description><source url="https://jornal.example">${source}</source></item>`).join("\n")}
+</channel></rss>`;

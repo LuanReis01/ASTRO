@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { IPHONE } from "../web/browser.ts";
+import { IPHONE, openTalk } from "../web/browser.ts";
 import { startHouse } from "./house.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
@@ -46,7 +46,7 @@ describe("ligar as contas da casa na página, sem terminal", { timeout: 300_000 
     await page.goto(`http://127.0.0.1:${gw.port}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
   }, { timeout: 200_000 });
   after(async () => {
     await browser?.close();

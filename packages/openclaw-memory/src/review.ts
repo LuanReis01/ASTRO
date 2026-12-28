@@ -1,4 +1,4 @@
-import type { Fact, Kind, Memory } from "@astro/memory";
+import { mentionsSecret, type Fact, type Kind, type Memory } from "@astro/memory";
 import type { Pool } from "pg";
 
 /** A conversa acabou quando ninguém diz nada durante este tempo. */
@@ -16,7 +16,6 @@ const MOST_TRIES = 3;
 const RETRY_MINUTES = 60;
 /** Sem modelo nenhum durante este tempo, as mensagens apagam-se por rever. */
 const KEEP_DAYS = 7;
-const SECRET = /\b(senhas?|palavras?-?\s?passe|passwords?|pin|cvv|iban|tokens?|c[oó]digos?|cart(?:ão|ao|ões|oes) de cr[eé]dito)(?![\p{L}])/iu;
 const KINDS: readonly string[] = ["fact", "preference", "project"] satisfies Kind[];
 
 const INSTRUCTIONS = [
@@ -52,7 +51,7 @@ export function readFacts(answer: string, messages: readonly string[]): Candidat
     if (typeof content !== "string" || content.trim() === "" || content.length > 500 || typeof quote !== "string") return [];
     const proof = flat(quote);
     if (proof.length < 6 || !said.some((message) => message.includes(proof))) return [];
-    if (SECRET.test(content) || SECRET.test(quote)) return [];
+    if (mentionsSecret(content) || mentionsSecret(quote)) return [];
     return [{ content, kind: typeof kind === "string" && KINDS.includes(kind) ? kind as Kind : "fact" }];
   }).slice(0, MOST_FACTS);
 }

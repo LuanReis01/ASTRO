@@ -30,6 +30,8 @@ modelos_config() {
         | .plugins.entries["astro-models"] = {enabled: true, config: {complex: $complexo}, hooks: {allowConversationAccess: true}}
         # Uma pesquisa por semana, que pede bom juízo: avaliar se uma novidade serve ao ASTRO.
         | .plugins.entries["astro-improvements"] = {config: {model: $complexo}, llm: {allowModelOverride: true, allowedModels: [$complexo]}}
+        # Uma triagem do e-mail por dia. É texto de estranhos: um modelo pequeno resiste pior a instruções escondidas.
+        | .plugins.entries["astro-google"] = {config: {model: $dia}, llm: {allowModelOverride: true, allowedModels: [$dia]}}
         | .plugins.entries.anthropic = {enabled: true, config: {managedNativeTools: {default: []}}}
       else . end
     | if ligado("chatgpt") then
