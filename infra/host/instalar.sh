@@ -114,6 +114,20 @@ instalar_node() {
   rm -rf "$tmp"
 }
 
+# Antes de mudar seja o que for. Repetir a mesma versão serve para a reparar, e aí a cópia podia falhar.
+copiar_antes_de_atualizar() {
+  local atual
+  atual=$(cat /opt/astro/VERSAO 2>/dev/null) || return 0
+  [[ -d $DADOS/openclaw/agents && $atual != "$(<"$PACOTE/VERSAO")" ]] || return 0
+  passo "Cópia de segurança antes de atualizar"
+  if [[ ${ASTRO_SEM_COPIA:-} == 1 ]]; then
+    echo "Ignorada a pedido."
+    return
+  fi
+  [[ -s $CFG/copia.pub ]] || erro "Há uma versão instalada e as cópias não estão ativas. Corre primeiro: sudo astro copia chave"
+  /usr/local/bin/astro copia criar || erro "Não foi possível fazer a cópia. Nada foi alterado. Se a versão instalada estiver avariada, corre outra vez com: sudo ASTRO_SEM_COPIA=1 ./astro/infra/host/instalar.sh"
+}
+
 claude_binario() { echo "node_modules/@anthropic-ai/claude-code-linux-$NODE_ARCH/claude"; }
 
 instalar_openclaw() {
@@ -142,12 +156,6 @@ instalar_openclaw() {
   echo "$marca" >"$novo/.marca"
 
   if [[ -d /opt/astro/runtime ]]; then
-    if [[ -s $CFG/copia.pub ]]; then
-      echo "Cópia de segurança antes de atualizar."
-      /usr/local/bin/astro copia criar
-    elif [[ -d $DADOS/openclaw/agents ]]; then
-      erro "Há uma versão instalada e as cópias não estão ativas. Corre primeiro: sudo astro copia chave"
-    fi
     systemctl stop astro-gateway
     rm -rf /opt/astro/runtime.anterior
     mv /opt/astro/runtime /opt/astro/runtime.anterior
@@ -268,6 +276,7 @@ arrancar() {
 }
 
 verificar_maquina
+copiar_antes_de_atualizar
 instalar_sistema
 endurecer_sistema
 criar_utilizador_e_pastas
