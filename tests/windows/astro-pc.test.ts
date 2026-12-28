@@ -100,6 +100,13 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
       open = (await act("status"))["open_apps"];
     }
     assert.deepEqual(open, ["Calculadora"]);
+    // A Calculadora é da Store: minimizada, reconhece-se de outra maneira.
+    for (const place of ["minimize", "restore", "left", "right", "maximize", "minimize", "front"]) {
+      const target = "Calculadora";
+      assert.deepEqual(await act("window", { target, place }), { window: target, place, confirmed: true });
+    }
+    await assert.rejects(act("window", { target: "Calculadora", place: "monitor", monitor: 16 }), /só tem/);
+    await assert.rejects(act("app_volume", { target: "Calculadora", volume: 40 }), /não está usando o som/);
     assert.equal((await act("close", { target: "Calculadora" }))["closed"], true);
   });
   test("muda o volume, e volta a pô-lo como estava", async (t) => {

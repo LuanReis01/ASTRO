@@ -21,6 +21,8 @@ export const ACTIONS: Readonly<Record<string, Spec>> = {
   open: { needs: ["target"] },
   close: { needs: ["target"] },
   sound: { needs: [], takes: ["volume", "media"] },
+  window: { needs: ["place"], takes: ["target", "monitor"] },
+  app_volume: { needs: ["target", "volume"] },
   lock: { needs: [] },
   write: { needs: ["path", "content"], approved: true },
   move: { needs: ["path", "to"], approved: true },
@@ -44,11 +46,12 @@ export function check(params: Readonly<Record<string, unknown>>): { action: stri
   const { action, ...rest } = params;
   if (typeof action !== "string" || !Object.hasOwn(ACTIONS, action)) throw new Error("Essa ação não existe.");
   const spec = ACTIONS[action]!;
-  const missing = spec.needs.filter((name) => typeof rest[name] !== "string" || rest[name] === "");
+  const missing = spec.needs.filter((name) => rest[name] === undefined || rest[name] === "");
   if (missing.length) throw new Error(`Falta ${missing.join(" e ")} para ${action}.`);
   const extra = Object.keys(rest).filter((name) => !spec.needs.includes(name) && !spec.takes?.includes(name));
   if (extra.length) throw new Error(`${action} não usa ${extra.join(" nem ")}.`);
   if (action === "sound" && rest["volume"] === undefined && rest["media"] === undefined) throw new Error("Diga volume ou media.");
+  if (rest["monitor"] !== undefined && rest["place"] !== "monitor") throw new Error("O número do monitor só vai com place: monitor.");
   return { action, spec, rest };
 }
 
@@ -58,7 +61,8 @@ export function createTool(hub: Hub, session: Session) {
     label: "Agir no PC",
     description: "Faz coisas no PC da pessoa, só quando ela pede. status: se está ligado, e as pastas, aplicações, sites e tarefas autorizadas. "
       + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
-      + "sound: volume e música. lock: bloqueia. write: cria um ficheiro de texto novo. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
+      + "sound: volume geral e música. app_volume: volume de uma só aplicação. "
+      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
       + "Não clica, não escreve nas aplicações e não corre comandos.",
     parameters: {
       type: "object", additionalProperties: false, required: ["action"],
@@ -70,6 +74,8 @@ export function createTool(hub: Hub, session: Session) {
         target: text("Aplicação, site ou tarefa, pelo nome de status; em open, também o caminho de um ficheiro ou pasta", { maxLength: 400 }),
         content: text("Em write: o texto completo", { maxLength: 100_000 }),
         volume: { type: "integer", minimum: 0, maximum: 100 },
+        place: { type: "string", enum: ["minimize", "maximize", "restore", "left", "right", "front", "monitor"] },
+        monitor: { type: "integer", minimum: 1, maximum: 16, description: "Com place: monitor. 1 é o principal; sem número, o seguinte" },
         media: { type: "string", enum: ["play_pause", "next", "previous"] },
       },
     },

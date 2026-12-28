@@ -142,6 +142,8 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await ask(yes, { action: "open", target: "Documentos/programa.exe" }), /Não posso abrir/);
     assert.match(await ask(yes, { action: "open", target: "Linha de comandos" }), /não está na lista/);
     assert.doesNotMatch(await ask(yes, { action: "list", search: "segredo" }), /segredo\.txt/);
+    assert.match(await ask(yes, { action: "window", target: "Linha de comandos", place: "left" }), /não está na lista/);
+    assert.match(await ask(yes, { action: "app_volume", target: "Linha de comandos", volume: 10 }), /não está na lista/);
   });
 
   test("criar e mover pedem autorização, mostram o pedido e nunca substituem", async () => {

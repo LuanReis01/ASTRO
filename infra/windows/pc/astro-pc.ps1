@@ -117,6 +117,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 namespace Astro {
   public class Janela { public IntPtr Hwnd; public string Titulo; public string Processo; public string AppId; }
   public static class Janelas {
@@ -134,6 +135,28 @@ namespace Astro {
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetApplicationUserModelId(IntPtr p, ref uint n, StringBuilder s);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int n);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsZoomed(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Caixa r);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int l, int a, uint f);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint f);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+    delegate bool CadaMonitor(IntPtr m, IntPtr dc, IntPtr r, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr dc, IntPtr r, CadaMonitor c, IntPtr l);
+    [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref InfoMonitor i);
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")] static extern int DwmCaixa(IntPtr h, int a, out Caixa v, int n);
+    [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid id, out IPropriedades p);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref Valor v);
+    [StructLayout(LayoutKind.Sequential)] public struct Caixa { public int E, C, D, B; }
+    [StructLayout(LayoutKind.Sequential)] struct InfoMonitor { public int n; public Caixa tudo; public Caixa util; public uint f; }
+    [StructLayout(LayoutKind.Sequential)] struct Chave { public Guid id; public uint n; }
+    [StructLayout(LayoutKind.Sequential)] struct Valor { public ushort tipo; public ushort a, b, c; public IntPtr p; public IntPtr q; }
+    [Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IPropriedades { int GetCount(out uint n); int GetAt(uint i, out Chave c); int GetValue(ref Chave c, out Valor v); }
+    class Monitor { public IntPtr H; public Caixa Util; public bool Principal; }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct Operacao { public IntPtr hwnd; public uint func; public string de; public string para; public ushort flags; public bool parou; public IntPtr nomes; public string titulo; }
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref Operacao o);
@@ -143,6 +166,91 @@ namespace Astro {
       if (p == IntPtr.Zero) return null;
       try { uint n = 512; var s = new StringBuilder(512); return GetApplicationUserModelId(p, ref n, s) == 0 ? s.ToString() : null; }
       finally { CloseHandle(p); }
+    }
+    /// Minimizada, uma aplicação da Store sai da moldura, e só a própria janela ainda diz de quem é.
+    static string AppDaJanela(IntPtr h) {
+      IPropriedades p; Guid id = typeof(IPropriedades).GUID;
+      if (SHGetPropertyStoreForWindow(h, ref id, out p) != 0) return null;
+      var chave = new Chave { id = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), n = 5 };
+      Valor v;
+      if (p.GetValue(ref chave, out v) != 0) return null;
+      try { return v.tipo == 31 ? Marshal.PtrToStringUni(v.p) : null; } finally { PropVariantClear(ref v); }
+    }
+    static List<Monitor> Monitores() {
+      var todos = new List<Monitor>();
+      EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (m, dc, r, l) => {
+        var i = new InfoMonitor(); i.n = Marshal.SizeOf(typeof(InfoMonitor));
+        if (GetMonitorInfo(m, ref i)) todos.Add(new Monitor { H = m, Util = i.util, Principal = (i.f & 1) != 0 });
+        return true;
+      }, IntPtr.Zero);
+      // O principal é o 1. Os outros contam-se da esquerda para a direita.
+      todos.Sort((a, b) => a.Principal != b.Principal ? (a.Principal ? -1 : 1) : a.Util.E != b.Util.E ? a.Util.E.CompareTo(b.Util.E) : a.Util.C.CompareTo(b.Util.C));
+      return todos;
+    }
+    static int MonitorDe(List<Monitor> todos, IntPtr h) { IntPtr m = MonitorFromWindow(h, 2); return Math.Max(0, todos.FindIndex(x => x.H == m)); }
+    static Caixa Visivel(IntPtr h) { Caixa c; if (DwmCaixa(h, 9, out c, 16) != 0) GetWindowRect(h, out c); return c; }
+    static bool Ate(Func<bool> pronto) {
+      for (int i = 0; i < 20; i++) { if (pronto()) return true; Thread.Sleep(100); }
+      return false;
+    }
+    static bool Perto(Caixa a, Caixa b) { return Math.Abs(a.E - b.E) <= 8 && Math.Abs(a.C - b.C) <= 8 && Math.Abs(a.D - b.D) <= 8 && Math.Abs(a.B - b.B) <= 8; }
+    /// O Windows junta a cada janela uma margem invisível. Desconta-se, para que metade seja mesmo metade.
+    static bool Por(IntPtr h, Caixa onde) {
+      // À segunda vez, a janela já se adaptou à escala do monitor novo.
+      for (int i = 0; i < 2; i++) {
+        Caixa fora, dentro = Visivel(h); GetWindowRect(h, out fora);
+        int x = onde.E - (dentro.E - fora.E), y = onde.C - (dentro.C - fora.C);
+        SetWindowPos(h, IntPtr.Zero, x, y, onde.D + (fora.D - dentro.D) - x, onde.B + (fora.B - dentro.B) - y, 0x0014);
+        Thread.Sleep(150);
+      }
+      return Ate(() => Perto(Visivel(h), onde));
+    }
+    static bool Normal(IntPtr h) {
+      if (!IsIconic(h) && !IsZoomed(h)) return true;
+      ShowWindowAsync(h, 9);
+      if (!Ate(() => !IsIconic(h))) return false;
+      if (IsZoomed(h)) ShowWindowAsync(h, 9);
+      return Ate(() => !IsZoomed(h));
+    }
+    public static bool Minimizada(IntPtr h) { return IsIconic(h); }
+    public static IntPtr DaFrente() { return GetForegroundWindow(); }
+    public static int QuantosMonitores() { return Monitores().Count; }
+    /// Muda a janela e confirma no Windows que mudou. `monitor` conta a partir de 1; 0 é o seguinte.
+    public static bool Mexer(IntPtr h, string como, int monitor) {
+      // Em pontos verdadeiros, mesmo com monitores de escalas diferentes.
+      IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4));
+      try {
+        if (como == "minimize") { ShowWindowAsync(h, 6); return Ate(() => IsIconic(h)); }
+        if (como == "maximize") { ShowWindowAsync(h, 3); return Ate(() => IsZoomed(h)); }
+        if (como == "restore") return Normal(h);
+        if (como == "front") {
+          if (IsIconic(h)) { ShowWindowAsync(h, 9); Ate(() => !IsIconic(h)); }
+          // O Windows só deixa passar à frente quem acabou de receber uma tecla.
+          keybd_event(0x12, 0, 0, UIntPtr.Zero); keybd_event(0x12, 0, 2, UIntPtr.Zero);
+          SetForegroundWindow(h);
+          return Ate(() => GetForegroundWindow() == h);
+        }
+        var todos = Monitores();
+        bool cheia = IsZoomed(h);
+        if (!Normal(h)) return false;
+        int agora = MonitorDe(todos, h);
+        if (como == "left" || como == "right") {
+          var u = todos[agora].Util; int meio = u.E + (u.D - u.E) / 2;
+          if (como == "left") u.D = meio; else u.E = meio;
+          return Por(h, u);
+        }
+        if (como != "monitor") throw new ArgumentException(como);
+        int novo = monitor == 0 ? (agora + 1) % todos.Count : monitor - 1;
+        if (novo != agora) {
+          var u = todos[novo].Util; var v = Visivel(h);
+          int l = Math.Min(v.D - v.E, u.D - u.E), a = Math.Min(v.B - v.C, u.B - u.C);
+          var onde = new Caixa { E = u.E + (u.D - u.E - l) / 2, C = u.C + (u.B - u.C - a) / 2 };
+          onde.D = onde.E + l; onde.B = onde.C + a;
+          Por(h, onde);
+        }
+        if (cheia) { ShowWindowAsync(h, 3); Ate(() => IsZoomed(h)); }
+        return Ate(() => MonitorDe(todos, h) == novo);
+      } finally { SetThreadDpiAwarenessContext(antes); }
     }
     public static List<Janela> Listar() {
       var todas = new List<Janela>();
@@ -160,11 +268,17 @@ namespace Astro {
             EnumChildWindows(h, (c, m) => { uint q; GetWindowThreadProcessId(c, out q); if (q != pid) { dono = q; return false; } return true; }, IntPtr.Zero);
             pid = dono; nome = Process.GetProcessById((int)pid).ProcessName;
           }
-          todas.Add(new Janela { Hwnd = h, Titulo = t.ToString(), Processo = nome, AppId = AppDe(pid) });
+          string app = nome == "ApplicationFrameHost" ? AppDaJanela(h) : AppDe(pid);
+          todas.Add(new Janela { Hwnd = h, Titulo = t.ToString(), Processo = nome, AppId = app });
         } catch (ArgumentException) { }
         return true;
       }, IntPtr.Zero);
       return todas;
+    }
+    public static bool Pertence(uint pid, string processo, string app) {
+      try { if (!String.IsNullOrEmpty(processo) && String.Equals(Process.GetProcessById((int)pid).ProcessName, processo, StringComparison.OrdinalIgnoreCase)) return true; }
+      catch (ArgumentException) { return false; }
+      return !String.IsNullOrEmpty(app) && app == AppDe(pid);
     }
     /// Pede à janela que feche, como o X: a aplicação ainda pode perguntar se é para guardar.
     public static void Fechar(IntPtr h) { PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero); }
@@ -189,6 +303,17 @@ namespace Astro {
   interface ISaida { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }
   [Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface ISaidas { int a(); int GetDefaultAudioEndpoint(int fluxo, int papel, out ISaida s); }
+  [Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISessoes { int a(); int b(); int GetSessionEnumerator([MarshalAs(UnmanagedType.IUnknown)] out object e); }
+  [Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IListaSessoes { int GetCount(out int n); int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object s); }
+  [Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface ISessao { int a(); int b(); int c(); int d(); int e(); int f(); int g(); int h(); int i(); int j(); int k(); [PreserveSig] int GetProcessId(out uint pid); }
+  [Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IVolumeSessao {
+    int SetMasterVolume(float v, ref Guid g); int GetMasterVolume(out float v);
+    int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, ref Guid g);
+  }
   [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Saidas { }
   public static class Som {
     static IVolume Abrir() {
@@ -196,6 +321,28 @@ namespace Astro {
       Marshal.ThrowExceptionForHR(((ISaidas)new Saidas()).GetDefaultAudioEndpoint(0, 1, out s));
       Marshal.ThrowExceptionForHR(s.Activate(ref id, 23, IntPtr.Zero, out o));
       return (IVolume)o;
+    }
+    /// O som de uma só aplicação, em todas as sessões que ela tenha. Devolve o que ficou, ou -1 se não tiver nenhuma.
+    public static int DaApp(string processo, string app, int novo) {
+      ISaida s; object o; Guid id = typeof(ISessoes).GUID, g = Guid.Empty; int n, ficou = -1;
+      Marshal.ThrowExceptionForHR(((ISaidas)new Saidas()).GetDefaultAudioEndpoint(0, 1, out s));
+      Marshal.ThrowExceptionForHR(s.Activate(ref id, 23, IntPtr.Zero, out o));
+      Marshal.ThrowExceptionForHR(((ISessoes)o).GetSessionEnumerator(out o));
+      var todas = (IListaSessoes)o;
+      Marshal.ThrowExceptionForHR(todas.GetCount(out n));
+      for (int i = 0; i < n; i++) {
+        uint pid; float v;
+        if (todas.GetSession(i, out o) != 0 || ((ISessao)o).GetProcessId(out pid) != 0 || pid == 0) continue;
+        if (!Janelas.Pertence(pid, processo, app)) continue;
+        var som = (IVolumeSessao)o;
+        if (novo >= 0) {
+          Marshal.ThrowExceptionForHR(som.SetMasterVolume(novo / 100f, ref g));
+          Marshal.ThrowExceptionForHR(som.SetMute(novo == 0, ref g));
+        }
+        Marshal.ThrowExceptionForHR(som.GetMasterVolume(out v));
+        ficou = (int)Math.Round(v * 100);
+      }
+      return ficou;
     }
     public static int Ler() { float v; Marshal.ThrowExceptionForHR(Abrir().GetMasterVolumeLevelScalar(out v)); return (int)Math.Round(v * 100); }
     public static void Mudar(int v) {
@@ -319,10 +466,58 @@ function Invoke-Abrir($P) {
   [ordered]@{ asked_to_open = $onde.Mostrado }
 }
 
+function Get-AppReconhecida([string]$Nome) {
+  $app = Find-Nome (Read-Autorizado).aplicacoes $Nome
+  if (-not $app) { throw "$Nome não está na lista autorizada. Para autorizar uma aplicação: menu Iniciar, ASTRO - Autorizar aplicações." }
+  if (-not (Get-Campo $app 'processo') -and $app.id -notmatch '!') { throw "Sei abrir $($app.nome), mas não reconheço a janela dele." }
+  $app
+}
+
+function Invoke-Janela($P) {
+  $como = $P.place; $monitor = Get-Campo $P 'monitor'; $alvo = Get-Campo $P 'target'
+  if ('minimize', 'maximize', 'restore', 'left', 'right', 'front', 'monitor' -cnotcontains $como) { throw 'Não conheço essa mudança de janela.' }
+  if ($null -ne $monitor -and ($monitor -isnot [int] -and $monitor -isnot [long] -or $monitor -lt 1 -or $monitor -gt 16)) { throw 'Os monitores contam-se a partir de 1.' }
+  $app = if ($alvo) { Get-AppReconhecida $alvo }
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Initialize-Janelas
+  if ($como -ceq 'monitor') {
+    $quantos = [Astro.Janelas]::QuantosMonitores()
+    if ($quantos -lt 2) { throw 'Este PC só tem um monitor ligado.' }
+    if ($monitor -gt $quantos) { throw "Este PC só tem $quantos monitores ligados." }
+  }
+  if ($app) {
+    $janelas = @(Get-JanelasDe $app)
+    if (-not $janelas.Count) { throw "$($app.nome) não está aberto." }
+    # Minimizar é para a aplicação toda. O resto, só para a janela que está mais à frente.
+    if ($como -cne 'minimize') {
+      $visiveis = @($janelas | Where-Object { -not [Astro.Janelas]::Minimizada($_.Hwnd) })
+      $janelas = @(@($visiveis) + @($janelas) | Select-Object -First 1)
+    }
+    $nome = $app.nome
+  } else {
+    # "Esta janela" é a que está à frente, sem contar com a página do ASTRO.
+    $janelas = @([Astro.Janelas]::Listar() | Where-Object { $_.Titulo -notmatch '^ASTRO\b' -and $_.Titulo -ne 'Program Manager' -and -not [Astro.Janelas]::Minimizada($_.Hwnd) } | Select-Object -First 1)
+    if (-not $janelas.Count) { throw 'Não há nenhuma janela aberta.' }
+    $nome = $janelas[0].Processo
+  }
+  $falharam = @($janelas | Where-Object { -not [Astro.Janelas]::Mexer($_.Hwnd, $como, [int]$monitor) }).Count
+  if ($falharam) { throw "Mandei, mas a janela de $nome não ficou como pedido. Pode não deixar mudar o tamanho, ou estar aberta como administrador." }
+  [ordered]@{ window = $nome; place = $como; confirmed = $true }
+}
+
+function Invoke-SomDe($P) {
+  $app = Get-AppReconhecida $P.target
+  $volume = $P.volume
+  if ($volume -isnot [int] -and $volume -isnot [long] -or $volume -lt 0 -or $volume -gt 100) { throw 'O volume vai de 0 a 100.' }
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Initialize-Janelas
+  $ficou = [Astro.Som]::DaApp((Get-Campo $app 'processo'), $app.id, [int]$volume)
+  if ($ficou -lt 0) { throw "$($app.nome) não está usando o som agora, por isso não há volume para mudar." }
+  [ordered]@{ app = $app.nome; volume = $ficou }
+}
+
 function Invoke-Fechar($P) {
-  $app = Find-Nome (Read-Autorizado).aplicacoes $P.target
-  if (-not $app) { throw "$($P.target) não está na lista autorizada." }
-  if (-not (Get-Campo $app 'processo') -and $app.id -notmatch '!') { throw "Sei abrir $($app.nome), mas não reconheço a janela dele para o fechar." }
+  $app = Get-AppReconhecida $P.target
   $janelas = @(Get-JanelasDe $app)
   if (-not $janelas.Count) { throw "$($app.nome) não está aberto." }
   $janelas | ForEach-Object { [Astro.Janelas]::Fechar($_.Hwnd) }
@@ -431,6 +626,8 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'open' { Invoke-Abrir $P; break }
     'close' { Invoke-Fechar $P; break }
     'sound' { Invoke-Som $P; break }
+    'window' { Invoke-Janela $P; break }
+    'app_volume' { Invoke-SomDe $P; break }
     'lock' { Initialize-Janelas; if (-not [Astro.Janelas]::LockWorkStation()) { throw 'O Windows não bloqueou a tela.' }; [ordered]@{ locked = $true }; break }
     'write' { Invoke-Escrever $P; break }
     'move' { Invoke-Mover $P; break }
