@@ -22,7 +22,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
   - as ferramentas pouco usadas, em conjuntos (`src/tools.ts`). Um conjunto vai se as palavras da pessoa o sugerem ou se foi usado há pouco. Senão, o modelo vê o nome dele e abre-o com `astro_tools_open`, na mesma resposta;
   - o contexto que acompanhou as mensagens antigas (memória, horas, agenda), porque o da atual o substitui.
 
-  Um pedido simples passou de cerca de 35 000 para 13 500 caracteres. Nada disto é uma proteção: a política e as autorizações decidem cada ferramenta como antes, e as regras de segurança do ASTRO vão sempre. O Claude recebe tudo.
+  Um pedido simples passou de cerca de 35 000 para 14 500 caracteres. Nada disto é uma proteção: a política e as autorizações decidem cada ferramenta como antes, e as regras de segurança do ASTRO vão sempre. O Claude recebe tudo.
 - **Responder depressa.** O Qwen continua a pensar um pouco: sem isso, na VM, respondeu cerca de 1 a 3 segundos mais cedo, mas errou uma conta de dias ("daqui a dez dias"). O que se tirou foram ferramentas que não fazem falta, porque o modelo lê a descrição de todas em cada pedido, e a de estado da sessão levava-o a uma segunda volta só para dizer as horas. A de perguntas (`ask_user`) era um terço desse texto e deixava a conversa presa, porque a página não a mostra: o ASTRO pergunta na própria resposta.
 
 ## Limitações
