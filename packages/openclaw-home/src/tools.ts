@@ -12,6 +12,8 @@ export interface ToolSession {
   readonly runId?: string | undefined;
   /** Lança se a chamada já não for válida. */
   readonly assertCurrent: () => void;
+  /** Mexeu neste aparelho. */
+  readonly touched?: (id: string) => void;
 }
 
 /** As contas que trazem os aparelhos. */
@@ -93,7 +95,9 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         const change = () => home(async (send) => {
           const device = await findDevice(send, wanted);
           if (device.kind !== "light" && !approved) throw new Error(`Falta a autorização da pessoa para mexer em ${device.name}. Repita o pedido.`);
-          return setDevice(send, device, changeOf(params));
+          const done = await setDevice(send, device, changeOf(params));
+          session.touched?.(device.id);
+          return done;
         });
         try {
           return await change();

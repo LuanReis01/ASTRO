@@ -84,10 +84,23 @@ const SHORT = 25;
 /** Letras do princípio que chegam para ver se é ainda o mesmo passo da resposta. */
 const SAME = 8;
 
+/** O que vem em `text` depois de `said`, sem olhar aos espaços, que mudam ao juntar passos. */
+function after(text: string, said: string): string | undefined {
+  let at = 0;
+  for (const letter of said.replace(/\s+/g, "")) {
+    while (/\s/.test(text[at] ?? "")) at++;
+    if (!text.startsWith(letter, at)) return undefined;
+    at += letter.length;
+  }
+  return text.slice(at);
+}
+
 /** Parte uma resposta que ainda está a chegar em frases inteiras, para a voz começar cedo. */
 export class Sentences {
   #at = 0;
   #seen = "";
+  /** O que já se disse em cada passo da resposta que acabou. */
+  readonly #steps: string[] = [];
 
   /** O texto todo até agora. Devolve só as frases novas que já acabaram. */
   push(text: string): string[] {
@@ -99,12 +112,31 @@ export class Sentences {
     return [...before, ...this.#take(false)];
   }
 
+  /** A resposta parou de chegar, por exemplo para pesquisar: se o que falta dizer é uma frase inteira, é para dizer já. */
+  pause(): string[] {
+    return /\p{L}{2}[.!?…]["”»)*_]*\s*$/u.test(this.#seen.slice(this.#at)) ? this.#take(true) : [];
+  }
+
   /** O resto, quando a resposta acaba. */
   end(): string[] {
     const rest = this.#take(true);
+    if (this.#at) this.#steps.push(this.#seen);
     this.#at = 0;
     this.#seen = "";
     return rest;
+  }
+
+  /** A resposta acabou, com este texto. Pode trazer só o último passo ou todos juntos: diz-se o que ainda não se disse. */
+  finish(text: string): string[] {
+    const steps = [...this.#steps, this.#seen.slice(0, this.#at)];
+    for (let first = 0; first < steps.length; first++) {
+      const rest = after(text, steps.slice(first).join(""));
+      if (rest === undefined) continue;
+      this.#seen = rest;
+      this.#at = 0;
+      return [...this.push(rest), ...this.end()];
+    }
+    return [...this.push(text), ...this.end()];
   }
 
   #take(all: boolean): string[] {
