@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { accountsConfig, startFakeClaude } from "./claude-code.ts";
 import { answer, script, startFakeModel } from "./fake-model.ts";
@@ -113,6 +113,25 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     await app.say("dia", "Usa o gratuito");
     assert.match(free.lastRequest(), /Usa o gratuito/);
     claude.exhaust(undefined);
+  });
+
+  test("o Claude conhece a conversa mesmo quando o OpenClaw lhe abre uma sessão nova", async () => {
+    await app.say("longa", answer("Gosto de tâmaras", { text: `Anotado. ${"palavra ".repeat(2500)}` }));
+    const restart = async (change?: (config: string) => string) => { app.close(); await gw.restart(change); app = await pair(gw); };
+    const knows = async (request: string) => {
+      await app.say("longa", request);
+      assert.match(claude.requests.at(-1)!.body, /Gosto de tâmaras/, request);
+    };
+    await knows("Cria uma planilha com a primeira lista");
+    // Uma atualização que mude as ferramentas.
+    await restart((config) => config.replace('"agents_list",', ""));
+    await knows("Cria uma planilha com a segunda lista");
+    assert.match(gw.log(), /cli session reset: .*reason=prompt-tools/);
+    // Uma mudança de VM: as sessões do Claude não vão nas cópias de segurança.
+    await restart();
+    rmSync(join(dirname(gw.dataDir), ".claude/projects"), { recursive: true });
+    await knows("Cria uma planilha com a terceira lista");
+    assert.match(gw.log(), /cli session reset: .*reason=missing-transcript/);
   });
 
   test("com os gratuitos esgotados, responde o Haiku", async () => {

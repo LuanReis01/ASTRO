@@ -35,18 +35,22 @@ export interface Order {
   readonly signal?: AbortSignal | undefined;
 }
 
+interface Log {
+  info(message: string): void;
+  warn(message: string): void;
+}
 type Subagent = OpenClawPluginApi["runtime"]["subagent"];
 
 /** Entrega trabalhos aos agentes. Cada um corre numa conversa nova, que se apaga no fim. */
 export class Runs {
   readonly #active = new Map<string, Run>();
   readonly #subagent: Subagent;
-  readonly #warn: (message: string) => void;
+  readonly #log: Log;
   #outside: (<T>(work: () => T) => T) | undefined;
 
-  constructor(subagent: Subagent, warn: (message: string) => void) {
+  constructor(subagent: Subagent, log: Log) {
     this.#subagent = subagent;
-    this.#warn = warn;
+    this.#log = log;
   }
 
   /**
@@ -68,6 +72,8 @@ export class Runs {
     const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents };
     this.#active.set(sessionKey, run);
     const stop = AbortSignal.any([AbortSignal.timeout(WORK_MS[agent] ?? DEFAULT_MS), ...(signal ? [signal] : [])]);
+    const start = Date.now();
+    let end = "falhou";
     try {
       const { runId } = await this.#subagent.run({
         sessionKey, message: task, extraSystemPrompt: brief, deliver: false, idempotencyKey: sessionKey,
@@ -77,11 +83,15 @@ export class Runs {
       const { messages } = await this.#subagent.getSessionMessages({ sessionKey, limit: 20 });
       const report = answerOf(messages);
       if (!report) throw new Error("O agente terminou sem responder.");
+      end = "terminou";
       return { report: report.slice(0, LONGEST_REPORT), run };
     } finally {
       this.#active.delete(sessionKey);
+      // A conversa apaga-se: isto é o que fica para saber que o agente trabalhou, sem o que se pediu.
+      const used = [...run.calls].map(([tool, count]) => `${count} ${tool}`).join(", ") || "sem ferramentas";
+      this.#log.info(`${agent} ${end} em ${Math.round((Date.now() - start) / 1000)} s: ${used}${agent === "pesquisa" ? `, ${run.seen.opened.size} páginas lidas` : ""}`);
       // Apagar a conversa também para o agente, se ainda estiver a trabalhar.
-      await this.#subagent.deleteSession({ sessionKey }).catch((error: unknown) => this.#warn(`conversa de um agente por apagar: ${String(error)}`));
+      await this.#subagent.deleteSession({ sessionKey }).catch((error: unknown) => this.#log.warn(`conversa de um agente por apagar: ${String(error)}`));
     }
   }
 }

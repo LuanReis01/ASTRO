@@ -11,6 +11,14 @@ import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
 import { createAgentTools, createTasksTool } from "./tools.ts";
 
+const siteOf = (url: unknown) => URL.canParse(String(url)) ? new URL(String(url)).hostname : "um endereço inválido";
+/** O motivo vem embrulhado no aviso que o OpenClaw põe em tudo o que é de fora. */
+function reasonOf(error: string, result: unknown): string {
+  if (error.startsWith("ASTRO:")) return "endereço recusado";
+  const [, status, late] = /---\\n(?:Web fetch failed \((\d{3})\)|(request timed out))/.exec(JSON.stringify(result) ?? "") ?? [];
+  return status ?? (late ? "demorou demais" : "erro");
+}
+
 export default definePluginEntry({
   id: "astro-agents",
   name: "ASTRO Agents",
@@ -25,7 +33,7 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => warn(error.message));
     const tasks = new Tasks(pool);
-    const runs = new Runs(api.runtime.subagent, warn);
+    const runs = new Runs(api.runtime.subagent, { info: (message) => api.logger.info(`astro-agents: ${message}`), warn });
     const given = new Given();
     const guard = createGuard(createExposure(pool).isExposed, (sessionKey) => runs.of(sessionKey));
 
@@ -69,7 +77,12 @@ export default definePluginEntry({
     // Os endereços que o agente encontrou passam a poder abrir-se. Se isto falhar, abre menos, nunca mais.
     api.on("after_tool_call", (event, context) => {
       const run = runs.of(context.sessionKey);
-      if (run?.agent !== "pesquisa" || event.error !== undefined) return;
+      if (run?.agent !== "pesquisa") return;
+      if (event.error !== undefined) {
+        // Só o site: o registo não guarda o que se pesquisou, e o erro traz texto da própria página.
+        if (event.toolName === "web_fetch") warn(`pesquisa: ${siteOf(event.params["url"])} não abriu: ${reasonOf(event.error, (event.result as { details?: unknown } | undefined)?.details)}`);
+        return;
+      }
       run.seen.read(JSON.stringify(event.result ?? ""));
       if (event.toolName === "web_fetch") run.seen.opened.add(String(event.params["url"]));
     });

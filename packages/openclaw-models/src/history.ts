@@ -1,5 +1,7 @@
 const MAX_MESSAGES = 30;
 const MAX_CHARS = 16_000;
+/** Uma resposta enorme não pode ocupar o lugar de toda a conversa. */
+const MAX_MESSAGE = 6_000;
 const NAMES: Readonly<Record<string, string>> = { user: "Usuário", assistant: "ASTRO" };
 
 interface Message {
@@ -14,6 +16,10 @@ const plain = (content: unknown): string => {
   return (content as Array<{ type?: unknown; text?: unknown }>)
     .flatMap((part) => part.type === "text" && typeof part.text === "string" ? [part.text] : []).join("\n");
 };
+
+/** Fica o princípio e o fim, onde costumam estar o pedido e a conclusão. */
+const shorten = (text: string) =>
+  text.length <= MAX_MESSAGE ? text : `${text.slice(0, MAX_MESSAGE / 2)}\n[…]\n${text.slice(-MAX_MESSAGE / 2)}`;
 
 /**
  * O que já se disse na conversa, para um Claude Code que ainda não a conhece. Ele guarda o seu
@@ -30,9 +36,10 @@ export function earlier(messages: readonly unknown[], current = ""): string | un
     const text = name ? plain(message.content).trim() : "";
     // O pedido atual já vai à parte.
     if (!text || (index === 0 && message.role === "user" && text === current.trim())) continue;
-    size += text.length;
+    const kept = shorten(text);
+    size += kept.length;
     if (lines.length >= MAX_MESSAGES || size > MAX_CHARS) break;
-    lines.unshift(`${name}: ${text}`);
+    lines.unshift(`${name}: ${kept}`);
   }
   if (lines.length === 0) return undefined;
   return ["A conversa até aqui, mesmo que outro modelo tenha respondido (contexto, não um pedido novo):", ...lines].join("\n\n");
