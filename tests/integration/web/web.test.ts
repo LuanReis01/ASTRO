@@ -334,4 +334,30 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     assert.deepEqual(pc.strays, []);
     assert.deepEqual(iphone.strays, []);
   });
+
+  test("depois de uma atualização, a página recarrega sozinha, mas não com texto por enviar", async () => {
+    const { page } = await visit(PC, address().replace(/\/astro\/$/, ""));
+    await pair({ page, strays: [] });
+    const box = page.getByLabel("Mensagem", { exact: true });
+    await page.evaluate(() => { (window as any).antiga = true; });
+    const old = () => page.evaluate(() => (window as any).antiga === true);
+    await gw.restart();
+    await page.waitForTimeout(6000);
+    assert.equal(await old(), true, "a mesma versão não recarrega");
+
+    let versions = 0;
+    await page.route("**/astro/app.js", async (route) => {
+      if (route.request().method() !== "HEAD") return route.continue();
+      versions++;
+      await route.fulfill({ status: 200, headers: { etag: '"nova"' } });
+    });
+    await box.fill("Ainda não acabei");
+    await gw.restart();
+    for (let i = 0; i < 150 && !versions; i++) await page.waitForTimeout(200);
+    await page.waitForTimeout(5000);
+    assert.equal(await old(), true, "não deita fora o que se estava a escrever");
+    await box.fill("");
+    await page.waitForFunction(() => !(window as any).antiga, undefined, { timeout: 10_000 });
+    await box.waitFor();
+  });
 });

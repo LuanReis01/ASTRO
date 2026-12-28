@@ -60,7 +60,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     for (const at of [122, 130]) PLAIN.forEach((s, i) => { sound[at * RATE + i]! += s; });
     const file = join(dir, "pc.wav");
     writeFileSync(file, wav(sound));
-    voice.expect(mail("Jantar"), "Astro, pode enviar.", "Astro, pode enviar.", mail("Almoço"), "Astro, cancela.", mail("Lanche"), "E amanhã vai chover?", "Pode enviar.");
+    voice.expect(mail("Jantar"), "Astro, pode", "Astro, pode enviar.", "Astro, pode enviar.", mail("Almoço"), "Astro, cancela.", mail("Lanche"), "E amanhã vai chover?", "Pode enviar.");
 
     const screen = hearing(file);
     browser = await screen.launch();
@@ -73,7 +73,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     await until("pedir os avisos", () => voice.spoken.length >= 5);
     // Ainda está a ler quando se ouve a segunda fala.
     voice.speakFor(4);
-    await until("ouvir por cima da leitura", () => voice.heard.length === 2);
+    await until("ouvir por cima da leitura", () => voice.heard.length === 3);
     assert.ok(voice.spoken.some((line) => line.includes("ana arroba example ponto com")));
     assert.equal(await asks().count(), 0);
     await asks().waitFor({ timeout: 40_000 });
@@ -89,7 +89,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
   test("depois de se calar, “Astro, pode enviar” envia-o uma vez", async () => {
     voice.speakFor(1);
     await until("enviar", () => google.sent().length === 1);
-    assert.equal(voice.heard.length, 3);
+    assert.equal(voice.heard.length, 4);
     await card().waitFor({ state: "detached" });
     assert.match(google.sent()[0]!.text, /To: ana@example\.com/i);
   });
@@ -97,7 +97,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
   test("“Astro, cancela” recusa o seguinte", async () => {
     await card().waitFor({ timeout: 40_000 });
     await asks().waitFor({ timeout: 40_000 });
-    await until("ouvir a recusa", () => voice.heard.length === 5);
+    await until("ouvir a recusa", () => voice.heard.length === 6);
     await card().waitFor({ state: "detached" });
     await page.waitForTimeout(1500);
     assert.equal(google.sent().length, 1);
@@ -106,12 +106,12 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
   test("sem o nome, uma conversa ao lado não decide nada, e “pode enviar” envia", async () => {
     await card().waitFor({ timeout: 40_000 });
     await asks().waitFor({ timeout: 40_000 });
-    await until("ouvir a conversa ao lado", () => voice.heard.length === 7);
+    await until("ouvir a conversa ao lado", () => voice.heard.length === 8);
     await page.waitForTimeout(1500);
     assert.equal(await card().count(), 1);
     assert.equal(google.sent().length, 1);
     await until("enviar", () => google.sent().length === 2);
-    assert.equal(voice.heard.length, 8);
+    assert.equal(voice.heard.length, 9);
     await card().waitFor({ state: "detached" });
   });
 });

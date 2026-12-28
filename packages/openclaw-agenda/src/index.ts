@@ -5,6 +5,7 @@ import pg from "pg";
 import { Agenda } from "./agenda.ts";
 import { Alerts, createSend } from "./alerts.ts";
 import { offerAlert } from "./bridge.ts";
+import { clockNote, clockReply } from "./clock.ts";
 import { contextFor, contextForTask } from "./context.ts";
 import { createDelivery } from "./deliver.ts";
 import { createGuard } from "./guard.ts";
@@ -56,6 +57,15 @@ export default definePluginEntry({
         sessionKey: context.sessionKey,
         senderIsOwner: context.requester?.senderIsOwner,
       });
+    });
+
+    api.on("before_agent_reply", ({ cleanedBody }) => {
+      const text = clockReply(cleanedBody, zone);
+      return text === undefined ? undefined : { handled: true, reply: { text } };
+    }, { eligibleTriggers: ["user"] });
+    api.on("before_prompt_build", ({ messages }) => {
+      const prependContext = clockNote(messages);
+      return prependContext === undefined ? undefined : { prependContext };
     });
 
     api.on("before_prompt_build", async (_event, context) => {
