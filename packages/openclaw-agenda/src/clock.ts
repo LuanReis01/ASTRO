@@ -1,5 +1,5 @@
 /** Dizer as horas e o dia sem chamar o modelo, que demora segundos a responder o que o relógio já sabe. */
-const START = "(?:(?:ei |oi )?astro )?(?:por favor )?(?:me (?:diz|diga|fala) |(?:voce )?(?:sabe|pode (?:me )?dizer) )?";
+const START = "(?:e )?(?:(?:ei |oi )?astro )?(?:e )?(?:por favor )?(?:me (?:diz|diga|fala) |(?:voce )?(?:sabe|pode (?:me )?dizer) )?";
 const END = "(?: (?:agora|astro|por favor|ai))*";
 const TIME = new RegExp(`^${START}(?:que horas? (?:sao|e|tem)|quantas horas(?: sao)?|as horas|que horas)${END}$`);
 const DAY = new RegExp(`^${START}(?:que dia (?:e|da semana e)(?: hoje)?|hoje e que dia|qual (?:e )?a data(?: de hoje)?|que dia e hoje)${END}$`);

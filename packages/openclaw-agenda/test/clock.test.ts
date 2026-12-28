@@ -10,6 +10,7 @@ describe("horas sem o modelo", () => {
     test(message, () => assert.equal(reply(message), "São 11h20."));
   }
   test("Que dia é hoje?", () => assert.equal(reply("Que dia é hoje?"), "Hoje é segunda-feira, 28 de dezembro."));
+  test("a meio de uma conversa", () => assert.equal(reply("E que dia é hoje?"), "Hoje é segunda-feira, 28 de dezembro."));
   test("segue o fuso e o singular", () => {
     assert.equal(at("2026-07-01T00:05:00Z")("Que horas são?"), "É 1h05.");
     assert.equal(at("2026-12-28T15:00:00Z")("Que horas são?"), "São 15h.");
