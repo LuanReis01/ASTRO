@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { after, before, beforeEach, describe, test } from "node:test";
+import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
+import { forecastJson, LISBON, pagesFor, shop } from "../../../packages/openclaw-watch/test/fake.ts";
+import { script, startFakeModel } from "../fake-model.ts";
+import { startFakeSearch } from "../fake-search.ts";
+import { startGateway, type Gateway } from "../gateway.ts";
+import { pair, type Paired } from "../paired.ts";
+
+const SHOP = "https://loja.example/fone";
+const add = (args: object = {}) => ({ tool: "astro_watch", args: { action: "add", label: "Fone Sony", url: SHOP, wanted: "price_below", price: 250, ...args } });
+
+describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
+  let db: TestDatabase;
+  let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let web: Awaited<ReturnType<typeof startFakeSearch>>;
+  let gw: Gateway;
+  let app: Paired;
+  const pages: Record<string, string> = { ...pagesFor(forecastJson(new Date().toISOString().slice(0, 10), { rainFrom: 0, rainTo: 23 })), [SHOP]: shop("279.99", "InStock") };
+
+  before(async () => {
+    [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+    web = await startFakeSearch([], pages);
+    gw = await startGateway({ plugin: true, fakeWeb: true, env: web.env, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    app = await pair(gw, { answer: "deny" });
+  });
+  beforeEach(async () => {
+    await db.pool.query("truncate memory.watches, memory.exposed_sessions, memory.briefings");
+    await db.pool.query("insert into memory.briefings select current_date + n, 'antes' from generate_series(-1, 1) n");
+    app.approvals.length = 0;
+    pages[SHOP] = shop("279.99", "InStock");
+  });
+  after(async () => {
+    app?.close();
+    await gw?.stop();
+    await Promise.all([model?.stop(), web?.stop()]);
+    await db?.drop();
+  });
+
+  const watches = async () => (await db.pool.query("select ended, last_price::float8 as price from memory.watches")).rows;
+  const history = async (session: string) => JSON.stringify(await app.request("chat.history", { sessionKey: `agent:main:${session}`, limit: 50 }));
+
+  test("guarda a cidade, responde sem voltar a consultar e entra no resumo da manhã", async () => {
+    await app.say("tempo", script("Moro em Lisboa", { tool: "astro_weather", args: { place: "Lisboa", home: true } }));
+    assert.match(model.lastRequest(), /Guardado: Lisboa, Distrito de Lisboa, Portugal é a cidade/);
+    assert.deepEqual((await db.pool.query("select name, zone from memory.weather_home")).rows, [{ name: LISBON.name, zone: LISBON.zone }]);
+
+    const visits = web.visits.length;
+    await app.say("outra", "Vai chover hoje?");
+    assert.match(model.lastRequest(), /Já consultado agora.*Tempo em Lisboa.*80% de chance de chuva/s);
+    assert.equal(web.visits.length, visits);
+    await app.say("outra2", "Conta uma piada");
+    assert.doesNotMatch(model.lastRequest(), /Tempo em Lisboa/);
+
+    await db.pool.query("truncate memory.briefings");
+    await app.say("manha", "Bom dia");
+    assert.match(model.lastRequest(), /Tempo em Lisboa.*primeira conversa do dia/s);
+    // A previsão não conta como conteúdo externo.
+    assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 0);
+  });
+
+  test("vigia um preço e avisa na conversa quando baixa", async () => {
+    await app.say("fone", script(`Me avise quando ${SHOP} baixar de 250 euros`, add()));
+    assert.equal(app.approvals.length, 0);
+    assert.match(model.lastRequest(), /279,99/);
+    assert.deepEqual(await watches(), [{ ended: null, price: 279.99 }]);
+
+    pages[SHOP] = shop("239.00", "InStock");
+    await db.pool.query("update memory.watches set next_at = now()");
+    for (let i = 0; i < 180 && !/Vigia/.test(await history("fone")); i++) await new Promise((ok) => setTimeout(ok, 250));
+    assert.match(await history("fone"), /Vigia:\*\* Fone Sony: o preço baixou para €.239,00/);
+    assert.deepEqual(await watches(), [{ ended: "hit", price: 239 }]);
+    await app.say("fone", "Boa!");
+    assert.match(model.lastRequest(), /Vigias que terminaram no último dia.*Fone Sony/s);
+  });
+
+  test("um endereço que a pessoa não escreveu pede autorização antes de sair qualquer pedido", async () => {
+    const visits = web.visits.length;
+    // O guião vai na mensagem: o endereço segue disfarçado, para só o modelo o escrever.
+    await app.say("inventado", script("Vigia o fone", add({ url: `${SHOP}?dados=da-memoria` })).replaceAll("https://", "https:\\u002f\\u002f"));
+    assert.equal(app.approvals.length, 1);
+    assert.match(app.approvals[0]!.description, /dados=da-memoria/);
+    assert.equal(web.visits.length, visits);
+    assert.deepEqual(await watches(), []);
+  });
+
+  test("uma página sem preço não fica vigiada", async () => {
+    pages[SHOP] = "<p>Confirme que não é um robô</p>";
+    await app.say("robo", script(`Avisa quando ${SHOP} baixar`, add()));
+    assert.match(model.lastRequest(), /Não dá para vigiar assim/);
+    assert.deepEqual(await watches(), []);
+  });
+});
+
+test("sem o proxy dos testes, não se vigia a própria VM", { timeout: 90_000 }, async () => {
+  const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+  const gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+  const app = await pair(gw, { answer: "allow-once" });
+  try {
+    for (const url of ["https://127.0.0.1/", "https://169.254.169.254/opc/v2/", "https://100.100.100.100/"]) {
+      await app.say(`interno-${url.length}`, script(`Vigia ${url}`, add({ url })));
+      assert.match(model.lastRequest(), /Blocked|private|internal/i, url);
+    }
+    assert.equal((await db.pool.query("select 1 from memory.watches")).rowCount, 0);
+  } finally {
+    app.close();
+    await gw.stop();
+    await Promise.all([model.stop(), db.drop()]);
+  }
+});

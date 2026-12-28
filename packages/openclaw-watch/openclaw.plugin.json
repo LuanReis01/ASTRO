@@ -1,0 +1,13 @@
+{
+  "id": "astro-watch",
+  "name": "ASTRO Vigia",
+  "description": "Previsão do tempo com avisos, e páginas vigiadas até algo acontecer",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_weather", "astro_watch"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "trustedProxy": { "type": "boolean", "description": "Sair pelo proxy do ambiente. Só para os testes." } }
+  }
+}

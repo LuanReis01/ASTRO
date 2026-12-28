@@ -8,7 +8,7 @@ versao=$(git rev-parse --short=12 HEAD)
 [[ -z $(git status --porcelain) ]] || versao="$versao-alterado"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,openclaw-agenda,openclaw-screen,openclaw-documents,openclaw-google,openclaw-agents,openclaw-home,openclaw-improvements,openclaw-web,openclaw-models,voice} "$tmp/astro/infra/openclaw" dist
+mkdir -p "$tmp/astro/packages"/{openclaw-plugin,openclaw-memory,openclaw-agenda,openclaw-screen,openclaw-documents,openclaw-google,openclaw-agents,openclaw-home,openclaw-improvements,openclaw-watch,openclaw-web,openclaw-models,voice} "$tmp/astro/infra/openclaw" dist
 cp -r infra/host "$tmp/astro/infra/"
 cp infra/openclaw/openclaw.json5 "$tmp/astro/infra/openclaw/"
 cp -r packages/openclaw-plugin/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-plugin/"
@@ -18,6 +18,7 @@ cp -r packages/openclaw-documents/{package.json,openclaw.plugin.json,dist} "$tmp
 cp -r packages/openclaw-google/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-google/"
 cp -r packages/openclaw-home/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-home/"
 cp -r packages/openclaw-improvements/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-improvements/"
+cp -r packages/openclaw-watch/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-watch/"
 cp -r packages/openclaw-agents/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-agents/"
 cp -r packages/openclaw-web/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-web/"
 cp -r packages/openclaw-models/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-models/"

@@ -87,6 +87,8 @@
       "astro_home_alexa",
       "astro_home_routine",
       "astro_improvements",
+      "astro_weather",
+      "astro_watch",
       "sessions_list",
       "sessions_history",
       "sessions_search",
@@ -149,7 +151,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-watch", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -161,6 +163,7 @@
         "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
         "/opt/astro/packages/openclaw-improvements",
+        "/opt/astro/packages/openclaw-watch",
         "/opt/astro/packages/openclaw-agents",
         "/opt/astro/packages/openclaw-web",
         "/opt/astro/packages/openclaw-models",
@@ -186,6 +189,8 @@
       "astro-home": { enabled: true, hooks: { allowConversationAccess: true } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar as novidades.
       "astro-improvements": { enabled: true, hooks: { allowConversationAccess: true } },
+      // Leva a previsão a quem fala do tempo e só vigia sem perguntar um endereço que a pessoa escreveu, por isso tem de a ler.
+      "astro-watch": { enabled: true, hooks: { allowConversationAccess: true } },
       // Só abre os endereços que a pessoa escreveu ou que apareceram na pesquisa, por isso tem de a ler.
       "astro-agents": { enabled: true, hooks: { allowConversationAccess: true } },
       // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.

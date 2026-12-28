@@ -89,6 +89,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-google", join(ROOT, "packages/openclaw-google"))
     .replace("/opt/astro/packages/openclaw-home", join(ROOT, "packages/openclaw-home"))
     .replace("/opt/astro/packages/openclaw-improvements", join(ROOT, "packages/openclaw-improvements"))
+    .replace("/opt/astro/packages/openclaw-watch", join(ROOT, "packages/openclaw-watch"))
     .replace("/opt/astro/packages/openclaw-agents", join(ROOT, "packages/openclaw-agents"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
@@ -102,7 +103,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   // Por omissão, nenhum teste fala com o npm verdadeiro.
   config = config.replace('"astro-improvements": { enabled: true', `"astro-improvements": { enabled: true, config: { registry: ${JSON.stringify(options.registry ?? "http://127.0.0.1:1")} }`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [\n", `allow: [\n"${tool}",`);
-  if (options.fakeWeb) config = config.replace("fetch: { enabled: true,", "fetch: { enabled: true, useTrustedEnvProxy: true,");
+  if (options.fakeWeb) config = config.replace("fetch: { enabled: true,", "fetch: { enabled: true, useTrustedEnvProxy: true,")
+    .replace('"astro-watch": { enabled: true', '"astro-watch": { enabled: true, config: { trustedProxy: true }');
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");

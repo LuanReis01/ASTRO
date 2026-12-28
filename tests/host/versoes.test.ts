@@ -12,7 +12,7 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   assert.match(tested, /^\d+\.\d+\.\d+$/);
   assert.equal(json("infra/host/runtime/package.json").dependencies.openclaw, tested);
   assert.equal(json("infra/host/runtime/package-lock.json").packages["node_modules/openclaw"].version, tested);
-  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-agenda", "openclaw-screen", "openclaw-documents", "openclaw-google", "openclaw-agents", "openclaw-home", "openclaw-improvements", "openclaw-models", "openclaw-web"]) {
+  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-agenda", "openclaw-screen", "openclaw-documents", "openclaw-google", "openclaw-agents", "openclaw-home", "openclaw-improvements", "openclaw-watch", "openclaw-models", "openclaw-web"]) {
     assert.equal(json(`packages/${name}/package.json`).peerDependencies.openclaw, tested);
   }
 });
@@ -37,6 +37,7 @@ test("a VM instala os módulos nativos da memória e da voz nas versões testada
     ...json("packages/openclaw-agenda/package.json").dependencies,
     ...json("packages/openclaw-google/package.json").dependencies,
     ...json("packages/openclaw-improvements/package.json").dependencies,
+    ...json("packages/openclaw-watch/package.json").dependencies,
     ...json("packages/voice/package.json").dependencies,
   });
 });
