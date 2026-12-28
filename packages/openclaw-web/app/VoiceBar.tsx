@@ -13,14 +13,16 @@ const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
   elsewhere: "Outra janela já está ouvindo",
 };
 
+const ASKS = "Diga “ASTRO, pode enviar” ou “ASTRO, cancela”";
+
 /** O eclipse e o estado da conversa falada. */
 export function VoiceBar({ voice }: { voice: Voice }) {
-  const { mode, problem } = useSyncExternalStore(voice.watch, voice.get);
+  const { mode, problem, asks } = useSyncExternalStore(voice.watch, voice.get);
   if (mode === "off") return problem ? <p className="ear problem" role="alert">{problem}</p> : null;
   return (
     <div className={`ear ${mode}`}>
       <Orb voice={voice} mode={mode} />
-      <p role="status">{problem ?? SAYS[mode]}</p>
+      <p role="status">{problem ?? (asks && mode !== "hearing" ? ASKS : SAYS[mode])}</p>
     </div>
   );
 }

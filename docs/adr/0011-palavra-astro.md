@@ -17,7 +17,7 @@ O utilizador quer falar com o ASTRO sem carregar em botões: diz "ASTRO", como �
 - **A transcrição começa ao fim de 0,3 segundos de silêncio,** enquanto se espera pelos 0,8 que dão o pedido por acabado. Se a pessoa continuar a falar, deita-se fora.
 - **O som vai por HTTP,** porque o WebSocket do OpenClaw só entrega respostas inteiras. A página pede-o pela ligação autenticada e recebe um endereço ao acaso, que serve uma vez.
 - **O modelo sabe que o pedido foi falado**, e que a transcrição pode ter erros.
-- **Autorizações só no ecrã.** Por voz, qualquer pessoa na sala podia aprovar. O ASTRO avisa que precisa delas.
+- **Autorizações no ecrã,** porque qualquer pessoa na sala pode falar. O ASTRO avisa que precisa delas. A exceção é enviar um e-mail ([decisão 26](0026-autorizar-por-voz.md)).
 - **No PC, uma janela que abre com o Windows** ([guia](../../infra/windows/ouvir-sempre.md)). No iPhone, a página aberta, ou um atalho que a abre com `?ouvir`.
 
 ## Medições

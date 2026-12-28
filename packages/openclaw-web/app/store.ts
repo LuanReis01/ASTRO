@@ -38,6 +38,10 @@ export interface Approval {
   readonly description: string;
   readonly toolName: string | null;
   readonly answering: boolean;
+  /** A conversa que o pediu. */
+  readonly chat: string | undefined;
+  /** O envio a que se estava a responder. */
+  readonly run: string | undefined;
 }
 
 /** Como o plugin da casa descreve a ligação de uma conta (packages/openclaw-home/src/link.ts). */
@@ -80,7 +84,7 @@ export interface Reply {
   readonly text?: string;
   readonly done?: boolean;
   readonly problem?: string;
-  readonly needsApproval?: boolean;
+  readonly needsApproval?: Approval;
 }
 
 interface HistoryPage {
@@ -103,7 +107,7 @@ interface ChatEvent {
 interface ApprovalRecord {
   readonly id: string;
   readonly expiresAtMs: number;
-  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null };
+  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null; readonly sessionKey?: string | null; readonly runId?: string | null };
 }
 
 interface SessionRow {
@@ -139,7 +143,7 @@ const toChat = (row: SessionRow): Chat => ({
 });
 
 const toApproval = ({ id, request }: ApprovalRecord): Approval => ({
-  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false,
+  id, title: request.title, description: request.description, toolName: request.toolName ?? null, answering: false, chat: request.sessionKey ?? undefined, run: request.runId ?? undefined,
 });
 
 /** Junta vários avisos seguidos numa só leitura. */
@@ -393,8 +397,8 @@ export class Store {
       case "sessions.changed": return this.#listSoon();
       case "plugin.approval.requested": {
         const approval = this.#watchApproval(payload as ApprovalRecord);
-        this.#tell({ needsApproval: true });
-        return this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
+        this.#set({ approvals: [...this.#state.approvals.filter(({ id }) => id !== approval.id), approval] });
+        return this.#tell({ needsApproval: approval });
       }
       case "plugin.approval.resolved": return this.#dropApproval((payload as { id: string }).id);
     }
@@ -556,8 +560,8 @@ export class Store {
     return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
   }
 
-  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou. */
-  note(over: "engano" | "interrompeu"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
+  note(over: "engano" | "interrompeu" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
@@ -611,17 +615,19 @@ export class Store {
     }
   }
 
-  async answer(id: string, decision: "allow-once" | "deny"): Promise<void> {
+  async answer(id: string, decision: "allow-once" | "deny"): Promise<boolean> {
     const mark = (answering: boolean) =>
       this.#set({ approvals: this.#state.approvals.map((a) => (a.id === id ? { ...a, answering } : a)) });
     mark(true);
     try {
       await this.#connection.request("plugin.approval.resolve", { id, decision });
       this.#dropApproval(id);
+      return true;
     } catch (error) {
       console.error(error);
       mark(false);
       this.#set({ problem: "Não consegui enviar a sua decisão. O pedido pode já ter expirado." });
+      return false;
     }
   }
 
