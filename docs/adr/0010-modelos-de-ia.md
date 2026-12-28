@@ -16,13 +16,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **O plano Pro entra pelo Claude Code**, o programa oficial da Anthropic, que o OpenClaw sabe usar. O Pro não dá chave de API.
 - **O Claude Code não tem ferramentas próprias.** Só vê as do Gateway, que passam pela política, pela memória e pelas autorizações. Os testes pedem-lhe a consola, ficheiros e a Internet e confirmam que nada acontece.
 - **A conversa passa de um modelo para o outro.** O OpenClaw não entrega ao Claude o que se disse antes com outro fornecedor, por isso o plugin junta as últimas mensagens, cortando as muito compridas. Acontece sempre que o Claude abre uma sessão nova, e nessa altura o registo diz `cli session history refused across auth boundary`: é normal, a conversa não se perde.
-- **Poupar o limite gratuito.** O Qwen pensa pouco e escreve até 4096 tokens por resposta, e os títulos das conversas deixam de ser escritos por um modelo.
-- **Ao modelo da Cloudflare vai só o que a mensagem precisa (2026-12-28).** Medido com a conta real: cerca de 10 000 tokens por pedido, uns 20 pedidos por dia. Metade eram instruções gerais do OpenClaw (programar, canais, a documentação dele) e quase tudo o resto era a lista de ferramentas. A tabela de preços da Cloudflare não dá desconto à parte repetida no Qwen, por isso o que conta é o tamanho. O `astro-models` tira do pedido:
-  - as partes das instruções do OpenClaw que não dizem respeito ao ASTRO, pelo título. Uma parte com título desconhecido fica;
-  - as ferramentas pouco usadas, em conjuntos (`src/tools.ts`). Um conjunto vai se as palavras da pessoa o sugerem ou se foi usado há pouco. Senão, o modelo vê o nome dele e abre-o com `astro_tools_open`, na mesma resposta;
-  - o contexto que acompanhou as mensagens antigas (memória, horas, agenda), porque o da atual o substitui.
-
-  Um pedido simples passou de cerca de 35 000 para 14 500 caracteres. Nada disto é uma proteção: a política e as autorizações decidem cada ferramenta como antes, e as regras de segurança do ASTRO vão sempre. O Claude recebe tudo.
+- **Poupar o limite gratuito.** O Qwen pensa pouco e escreve até 4096 tokens por resposta, os pedidos vão para a mesma máquina da Cloudflare, onde a parte repetida sai mais barata, e os títulos das conversas deixam de ser escritos por um modelo.
 - **Responder depressa.** O Qwen continua a pensar um pouco: sem isso, na VM, respondeu cerca de 1 a 3 segundos mais cedo, mas errou uma conta de dias ("daqui a dez dias"). O que se tirou foram ferramentas que não fazem falta, porque o modelo lê a descrição de todas em cada pedido, e a de estado da sessão levava-o a uma segunda volta só para dizer as horas. A de perguntas (`ask_user`) era um terço desse texto e deixava a conversa presa, porque a página não a mostra: o ASTRO pergunta na própria resposta.
 
 ## Limitações
@@ -30,7 +24,6 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **As regras falham às vezes.** Em 20 pedidos difíceis nunca vistos, acertaram 15; os outros 5 foram para o gratuito. Em 20 simples, acertaram todos.
 - **As conversas gratuitas vão para a OpenAI ou para a Cloudflare.** Ao mudar para o Claude, as últimas mensagens vão também para a Anthropic, e vice-versa.
 - **A OpenAI não garante o ChatGPT gratuito fora da aplicação dela.** Se recusar a conta, o comando di-lo e a sequência começa na Cloudflare.
-- **O limite da Cloudflare é pequeno**, na ordem das dezenas de respostas por dia.
-- **Um conjunto fechado depende de o modelo o abrir.** Se as palavras não o sugerem e o modelo não o abre, responde sem ele. Abrir custa mais uma volta.
+- **O limite da Cloudflare é pequeno**, na ordem das dezenas de respostas por dia. Falta medir com a conta real.
 - **A sessão do Claude não vai nas cópias de segurança.** Numa VM nova é preciso entrar outra vez.
 - **Os testes usam serviços falsos** com o OpenClaw e o Claude Code reais. As contas só se confirmam na VM.

@@ -3,8 +3,6 @@
   "name": "ASTRO Models",
   "description": "Escolhe o modelo de cada pedido: gratuito no dia a dia, plano Pro quando exige raciocínio",
   "categories": ["other"],
-  "providers": ["workers-ai"],
-  "contracts": { "tools": ["astro_tools_open"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",

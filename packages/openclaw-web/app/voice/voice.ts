@@ -55,6 +55,8 @@ export class Voice {
   #request = 0;
   #transcribing = false;
   #called = false;
+  /** O som das colunas volta pelo microfone, apesar do navegador: a partir daí, só o nome interrompe o ASTRO. */
+  #echoes = false;
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
   #patience: ReturnType<typeof setTimeout> | undefined;
@@ -253,7 +255,7 @@ export class Voice {
 
   #hear({ audio, heard }: Step): void {
     this.#listeningTo = loudness(audio);
-    const event = this.#turn.hear(audio, heard, this.#microphone?.cancelsEcho === true && this.#mouth?.audible === true);
+    const event = this.#turn.hear(audio, heard, !this.#echoes && this.#microphone?.cancelsEcho === true && this.#mouth?.audible === true);
     if (event) this.#take(event);
   }
 
@@ -270,7 +272,9 @@ export class Voice {
     if (event.kind === "resumed") return void (this.#early = undefined);
     if (event.kind === "said") return void this.#understand(event);
     if (event.sure) {
-      this.#mouth?.pause();
+      // Sem o nome, pode ser o eco do próprio ASTRO. Pará-lo já cortava-lhe a resposta a meio de uma palavra.
+      if (event.named) this.#mouth?.pause();
+      else this.#mouth?.lower();
       this.#set({ problem: undefined });
       if (event.named) this.#chime();
     }
@@ -302,7 +306,9 @@ export class Voice {
     if (request !== this.#request) return;
     this.#transcribing = false;
 
-    const wanted = named ? afterName(heard, this.#personal?.names) : isEcho(heard, this.#mouth?.saying ?? "") ? undefined : heard;
+    const echo = !named && isEcho(heard, this.#mouth?.saying ?? "");
+    if (echo) this.#echoes = true;
+    const wanted = named ? afterName(heard, this.#personal?.names) : echo ? undefined : heard;
     if (!wanted) {
       // Não era para o ASTRO: continua o que estava a dizer.
       this.#mouth?.resume();

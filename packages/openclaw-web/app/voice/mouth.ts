@@ -58,10 +58,14 @@ const AHEAD = 2;
 /** Som que se junta antes de começar, para uma falha pequena da rede não o cortar. */
 const CUSHION = 0.3;
 
+/** Volume enquanto não se sabe se a voz que se ouve por cima é de uma pessoa ou é o próprio eco. */
+const LOW = 0.2;
+const FADE = 0.03;
+
 /** Diz frases por ordem. Pode ser posta em pausa a meio de uma palavra e continuar daí. */
 export class Mouth {
   readonly #context: AudioContext;
-  readonly #output: AudioNode;
+  readonly #output: GainNode;
   readonly #synth: Synth;
   readonly #onChange: () => void;
   #lines: Line[] = [];
@@ -79,7 +83,8 @@ export class Mouth {
 
   constructor(context: AudioContext, output: AudioNode, synth: Synth, onChange: () => void) {
     this.#context = context;
-    this.#output = output;
+    this.#output = context.createGain();
+    this.#output.connect(output);
     this.#synth = synth;
     this.#onChange = onChange;
   }
@@ -109,7 +114,11 @@ export class Mouth {
     this.#onChange();
   }
 
+  /** Continua a falar, mas baixo, até `resume` ou `quiet`. */
+  lower(): void { this.#volume(LOW); }
+
   resume(): void {
+    this.#volume(1);
     if (!this.#paused) return;
     this.#paused = false;
     this.#feed();
@@ -126,8 +135,11 @@ export class Mouth {
     this.#paused = false;
     this.#saying = "";
     this.#silence();
+    this.#volume(1);
     this.#onChange();
   }
+
+  #volume(value: number): void { this.#output.gain.setTargetAtTime(value, this.#context.currentTime, FADE); }
 
   #silence(): void {
     this.#speaking = false;

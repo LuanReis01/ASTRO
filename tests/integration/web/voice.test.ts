@@ -22,7 +22,7 @@ function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, li
   return wav(out);
 }
 
-describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }, () => {
+describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   const browsers: Browser[] = [];
   const errors: string[] = [];
@@ -157,6 +157,38 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 180_000 }
     await page.reload();
     await page.getByLabel("Mensagem", { exact: true }).waitFor();
     assert.equal(await page.locator(".ear").count(), 0);
+  });
+
+  test("o eco dele próprio não lhe corta a resposta, e a partir daí só o nome o interrompe", async () => {
+    const file = join(dir, "eco.wav");
+    writeFileSync(file, scene(45, [10, QUESTION], [20, OVER], [28, OVER]));
+    voice.expect("Astro, que horas são?", "quase três da tar", "Isto já não se transcreve.");
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const echoing = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(echoing, serve.origin);
+    await echoing.addInitScript(() => {
+      const stop = AudioBufferSourceNode.prototype.stop;
+      (window as any).cuts = 0;
+      AudioBufferSourceNode.prototype.stop = function (...args) { (window as any).cuts++; stop.apply(this, args); };
+    });
+    await echoing.goto(`${serve.origin}/astro/`);
+    await pair(echoing);
+    await echoing.getByRole("button", { name: "Nova conversa" }).last().click();
+    const [heard, spoken] = [voice.heard.length, voice.spoken.length];
+    await listen(echoing);
+    await until("pedir os avisos", () => voice.spoken.length >= spoken + 4);
+    voice.speakFor(20);
+    await mode(echoing, "speaking");
+    await until("ouvir o eco", () => voice.heard.length === heard + 2);
+    await echoing.waitForTimeout(9_000);
+    assert.equal(voice.heard.length, heard + 2, "o segundo eco já nem se transcreve");
+    assert.equal(await echoing.evaluate(() => (window as any).cuts), 0, "a resposta parou a meio");
+    assert.equal(await echoing.locator(".said").count(), 1);
+    assert.equal(await echoing.locator(".ear.speaking").count(), 1);
+    await browser.close();
   });
 
   test(`a escuta também corre no ${IPHONE.name}`, async () => {

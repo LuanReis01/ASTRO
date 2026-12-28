@@ -32,6 +32,10 @@ export function readText(message: unknown): string {
     .join("\n\n");
 }
 
+/** O Gateway junta às respostas avisos seus, em inglês, com o mesmo formato. Podem chegar antes da resposta verdadeira. */
+export const isNotice = (message: unknown): boolean =>
+  isRow(message) && Array.isArray(message["content"]) && message["content"].some((block) => isRow(block) && block["openclawStatusNotice"] === true);
+
 const countAttachments = (content: unknown): number =>
   Array.isArray(content)
     ? content.filter((b) => isRow(b) && b["type"] !== "text" && !HIDDEN_BLOCKS.has(String(b["type"]))).length

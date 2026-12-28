@@ -33,7 +33,7 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_home_list", "astro_home_light", "astro_home_say", "astro_home_alexa",
   // O agente de tarefas só vê o pedido e a lista. O de pesquisa lê páginas, por isso não está aqui.
   "astro_tasks", "astro_agent_plan",
-  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user", "astro_tools_open",
+  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
 ]);
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });

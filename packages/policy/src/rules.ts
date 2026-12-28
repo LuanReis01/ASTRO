@@ -21,8 +21,6 @@ export const RULES: Rules = {
   sessions_list: 1,
   sessions_history: 1,
   sessions_search: 1,
-  // Só mostra ao modelo ferramentas que esta lista já classifica uma a uma.
-  astro_tools_open: 1,
   get_goal: 1,
   create_goal: 1,
   update_goal: 1,
