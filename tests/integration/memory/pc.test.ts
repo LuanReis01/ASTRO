@@ -91,7 +91,7 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
 
   test("sem um PC registado, o modelo não vê a ferramenta", async () => {
     await (await connect(yes)).say("antes", "Olá");
-    assert.ok(!model.lastBody().includes("astro_pc"));
+    assert.ok(!model.lastTools().includes("astro_pc"));
   });
 
   test("só se regista um PC da conta Tailscale do dono", async () => {
@@ -105,6 +105,7 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
 
   test("com o PC desligado, diz que está desligado e não guarda o pedido", async () => {
     assert.match(await ask(yes, { action: "status" }), /on\\*":false/);
+    assert.ok(model.lastTools().includes("astro_pc"));
     assert.match(await ask(yes, { action: "write", path: "Documentos/x.txt", content: "x" }), /desligado/);
     let output = "";
     agent = spawn(PWSH, ["-NoProfile", "-File", join(base, "astro-pc.ps1"), "-Base", base], { env });
