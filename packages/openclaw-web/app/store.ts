@@ -4,7 +4,7 @@ import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
 import { liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
-import { FAILURE, FAILURES } from "./words.ts";
+import { continues, FAILURE, FAILURES, isCut } from "./words.ts";
 
 export type Link =
   | { readonly kind: "starting" | "online" | "offline" }
@@ -86,7 +86,7 @@ interface ChatEvent {
 interface ApprovalRecord {
   readonly id: string;
   readonly expiresAtMs: number;
-  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null };
+  readonly request: { readonly title: string; readonly description: string; readonly toolName?: string | null; readonly toolCallId?: string | null };
 }
 
 interface SessionRow {
@@ -472,7 +472,20 @@ export class Store {
   /** Um pedido que passou do prazo já não se pode aprovar. */
   #watchApproval(record: ApprovalRecord): Approval {
     setTimeout(() => this.#dropApproval(record.id), Math.max(0, record.expiresAtMs - Date.now()));
+    void this.#completeApproval(record);
     return toApproval(record);
+  }
+
+  /** Um pedido comprido chega cortado. Sem o resto, fica o aviso de que falta texto. */
+  async #completeApproval({ id, request }: ApprovalRecord): Promise<void> {
+    if (!request.toolCallId || !isCut(request.description)) return;
+    try {
+      const { text } = await this.#connection.request<{ text: string | null }>("astro.approval.full", { toolCallId: request.toolCallId });
+      if (text === null || !continues(request.description, text)) return;
+      this.#set({ approvals: this.#state.approvals.map((a) => (a.id === id ? { ...a, description: text } : a)) });
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   async answer(id: string, decision: "allow-once" | "deny"): Promise<void> {
