@@ -44,6 +44,8 @@ interface Line {
   sound: Sound | undefined;
   /** Um som guardado para usar mais vezes não se deita fora. */
   readonly kept: boolean;
+  /** Começou a ouvir-se. */
+  onHeard: (() => void) | undefined;
 }
 interface Playing {
   readonly source: AudioBufferSourceNode;
@@ -95,8 +97,8 @@ export class Mouth {
 
   prepare(text: string): Sound { return new Sound(this.#context, this.#synth, text); }
 
-  say(text: string, ready?: Sound): void {
-    this.#lines.push({ text, sound: ready, kept: ready !== undefined });
+  say(text: string, ready?: Sound, onHeard?: () => void): void {
+    this.#lines.push({ text, sound: ready, kept: ready !== undefined, onHeard });
     this.#feed();
     this.#onChange();
   }
@@ -164,6 +166,8 @@ export class Mouth {
       if (ready > 0) {
         this.#speaking = true;
         this.#at = this.#context.currentTime + 0.02;
+        line.onHeard?.();
+        line.onHeard = undefined;
         this.#onChange();
       }
     }

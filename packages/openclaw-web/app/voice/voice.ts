@@ -87,7 +87,7 @@ export class Voice {
   #personal: Personal | undefined;
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
-  #asked: { readonly id: string; readonly sentences: Sentences; answered: boolean } | undefined;
+  #asked: { readonly id: string; readonly sentences: Sentences; answered: boolean; readonly silent: number; readonly sent: number } | undefined;
   #offer: Offer | undefined;
   #offerEnds: ReturnType<typeof setTimeout> | undefined;
   /** O que se está a ouvir começou com o ASTRO calado e à espera da resposta. */
@@ -389,6 +389,7 @@ export class Voice {
   }
 
   async #understand({ audio, named }: Extract<TurnEvent, { kind: "said" }>): Promise<void> {
+    const silent = performance.now();
     const request = ++this.#request;
     const answering = this.#answering === true;
     this.#answering = undefined;
@@ -443,7 +444,7 @@ export class Voice {
     this.#talking = true;
     if (isHush(wanted)) return this.#settle();
 
-    this.#asked = { id, sentences: new Sentences(), answered: false };
+    this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
     this.#chat = this.#store.get().current;
     this.#patience = setTimeout(() => this.#sayReady(WAIT[Math.floor(Math.random() * WAIT.length)]!), PATIENCE_MS);
     this.#settle();
@@ -570,10 +571,16 @@ export class Voice {
     if (done) sentences.push(...asked.sentences.end());
     if (problem) sentences.push(problem);
     if (sentences.length || done) clearTimeout(this.#patience);
+    let first: (() => void) | undefined;
+    if (sentences.length && !asked.answered) {
+      const since = (at: number) => Math.round(at - asked.silent);
+      const times = { sent: since(asked.sent), text: since(performance.now()) };
+      first = () => this.#store.times({ ...times, sound: since(performance.now()) });
+    }
     if (sentences.length) asked.answered = true;
     // Achou que não era com ele, e respondeu só com reticências: a conversa acabou.
     else if (done && !asked.answered) this.#endConversation();
-    for (const sentence of sentences) this.#mouth?.say(sentence);
+    for (const [i, sentence] of sentences.entries()) this.#mouth?.say(sentence, undefined, i ? undefined : first);
     if (done) this.#asked = undefined;
     this.#settle();
   }

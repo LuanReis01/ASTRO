@@ -129,8 +129,8 @@ const pack = (weights: Float32Array) => btoa(String.fromCharCode(...new Uint8Arr
 const unpack = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)).buffer);
 
 const PAGE = 60;
-const PERSONAL_TRIES = 8;
-const PERSONAL_RETRY_MS = 5_000;
+const EARLY_TRIES = 8;
+const EARLY_RETRY_MS = 5_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -335,9 +335,10 @@ export class Store {
     });
   }
 
-  async #readDocuments(key: string): Promise<void> {
+  async #readDocuments(key: string, tries = EARLY_TRIES): Promise<void> {
     // Sem isto, a conversa lê-se na mesma, sem os nomes dos ficheiros.
     const found = await this.#connection.request<{ documents: Doc[] }>("astro.documents.list", { sessionKey: key }).catch(() => undefined);
+    if (!found && tries > 1 && this.#state.current === key) setTimeout(() => void this.#readDocuments(key, tries - 1), EARLY_RETRY_MS);
     if (found && this.#state.current === key && JSON.stringify(found.documents) !== JSON.stringify(this.#state.documents)) this.#set({ documents: found.documents });
   }
 
@@ -563,6 +564,9 @@ export class Store {
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
   note(over: "engano" | "interrompeu" | "ignorou" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
+  /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
+  times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }
+
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
@@ -572,12 +576,12 @@ export class Store {
     return response.body;
   }
 
-  async readPersonal(tries = PERSONAL_TRIES): Promise<void> {
+  async readPersonal(tries = EARLY_TRIES): Promise<void> {
     // Sem isto, o ASTRO ouve na mesma, com o modelo geral.
     const saved = await this.#connection.request<SavedPersonal>("astro.voice.personal.get", {}).catch(() => undefined);
     if (saved) return this.#usePersonal(saved);
     // Quando o Gateway arranca, aceita ligações uns segundos antes de ter todos os métodos.
-    if (tries > 1) setTimeout(() => void this.readPersonal(tries - 1), PERSONAL_RETRY_MS);
+    if (tries > 1) setTimeout(() => void this.readPersonal(tries - 1), EARLY_RETRY_MS);
   }
 
   #usePersonal({ personal }: SavedPersonal): void {
