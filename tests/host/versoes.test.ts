@@ -12,7 +12,7 @@ test("a VM instala a versão do OpenClaw com que os testes correm", () => {
   assert.match(tested, /^\d+\.\d+\.\d+$/);
   assert.equal(json("infra/host/runtime/package.json").dependencies.openclaw, tested);
   assert.equal(json("infra/host/runtime/package-lock.json").packages["node_modules/openclaw"].version, tested);
-  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-agenda", "openclaw-screen", "openclaw-documents", "openclaw-google", "openclaw-models", "openclaw-web"]) {
+  for (const name of ["openclaw-plugin", "openclaw-memory", "openclaw-agenda", "openclaw-screen", "openclaw-documents", "openclaw-google", "openclaw-home", "openclaw-models", "openclaw-web"]) {
     assert.equal(json(`packages/${name}/package.json`).peerDependencies.openclaw, tested);
   }
 });

@@ -19,6 +19,9 @@
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
 | O ASTRO diz que o Google recusou a ligação | `sudo astro google testar` diz porquê. Mudar a palavra-passe do Google retira o acesso: correr `sudo astro google` outra vez |
 | Tirar ao ASTRO o acesso ao Google | `sudo astro google desligar` |
+| Ligar a luz e a Alexa | Seguir [este guia](../../infra/casa/ligar.md), uma vez |
+| A luz ou a Alexa deixaram de responder ao ASTRO | `sudo astro casa testar` diz qual falha e o que correr |
+| Tirar ao ASTRO a luz e a Alexa | `sudo astro casa desligar` |
 | Perdi um dispositivo | Primeiro, retirá-lo em https://login.tailscale.com/admin/machines (**... > Remove**), senão volta a entrar sozinho. Depois, `sudo astro dispositivos` e `sudo astro openclaw devices remove ID` |
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |
@@ -99,4 +102,4 @@ Voltam a memória, as conversas, os dispositivos, o token, as contas de IA e o r
 
 Correr o instalador novo por cima do antigo. Antes de trocar o OpenClaw, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia.
 
-Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-agenda/package.json`, `packages/openclaw-screen/package.json`, `packages/openclaw-documents/package.json`, `packages/openclaw-google/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`, que inclui o plugin da pesquisa na Internet. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.
+Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-agenda/package.json`, `packages/openclaw-screen/package.json`, `packages/openclaw-documents/package.json`, `packages/openclaw-google/package.json`, `packages/openclaw-home/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`, que inclui o plugin da pesquisa na Internet. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.

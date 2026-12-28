@@ -81,6 +81,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-documents", join(ROOT, "packages/openclaw-documents"))
     .replace("/var/lib/astro/documentos", join(home, "documentos"))
     .replace("/opt/astro/packages/openclaw-google", join(ROOT, "packages/openclaw-google"))
+    .replace("/opt/astro/packages/openclaw-home", join(ROOT, "packages/openclaw-home"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/runtime/node_modules", join(home, "node_modules"))

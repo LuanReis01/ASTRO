@@ -239,7 +239,8 @@ kill "$ia_falsa"
 
 documentos() {
   [[ $(stat -c '%a %U' /var/lib/astro/documentos) == "700 astro" ]] || return 1
-  ! journalctl -u astro-gateway | grep -i "astro-documents" | grep -iE "error|fail"
+  # Num arranque lento, o OpenClaw escreve os tempos de cada plugin, com "FailedCount=0.0" quando correu bem.
+  ! journalctl -u astro-gateway | grep -i "astro-documents" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail"
 }
 teste "documentos: a pasta é só do ASTRO e o plugin arranca" documentos
 abrir_pdf() {
@@ -279,6 +280,46 @@ google_ligar() {
 }
 teste "google: liga a conta, com as credenciais protegidas" google_ligar
 
+# --- Casa ---
+# O Home Assistant é o real e descarrega cerca de 700 MB, por isso é a pedido. O Smart Life e a Amazon são falsos.
+casa_falsa=$aqui/casa-falsa
+[[ -d $casa_falsa ]] || casa_falsa=$aqui/../casa-falsa
+casa_pedidos=/var/lib/astro-casa/pedidos.jsonl
+casa_por_ligar() {
+  astro estado | grep -F "sudo astro casa luz" && ! command -v podman && falha_com "não está ligada" astro casa testar
+}
+teste "casa: sem a ligar, não instala nada" casa_por_ligar
+casa_ligar() {
+  # A imagem lê daqui os serviços falsos, sem mudar nada do que se instala na VM.
+  mkdir -p /etc/containers/containers.conf.d /srv/casa-falsa
+  cp "$casa_falsa/sitecustomize.py" /srv/casa-falsa/ && chmod -R a+rX /srv/casa-falsa
+  printf '[containers]\nenv = ["PYTHONPATH=/falso", "PYTHONDONTWRITEBYTECODE=1"]\nvolumes = ["/srv/casa-falsa:/falso:ro"]\n' >/etc/containers/containers.conf.d/teste.conf
+  printf 'teste12\n\n\n' | astro casa luz || return 1
+  printf 'luan@example.com\nsenha-falsa\n123456\n' | astro casa alexa || return 1
+  [[ $(stat -c '%a %U' /etc/astro/casa.env /etc/astro/casa-admin.env | sort -u) == "600 root" ]] || return 1
+  astro estado | grep -E "Casa: +a funcionar" && astro casa testar && pronto
+}
+casa_acender() {
+  : >"$casa_pedidos"
+  invocar astro_home_light '{"light":"Luz do quarto","on":true}' | grep -F 'confirmed\":true' && grep -F switch_led "$casa_pedidos"
+}
+casa_fechada() {
+  local pid
+  ss -Htln | awk '{print $4}' | grep ':8123$' | grep -vE '^127\.0\.0\.1:' && return 1
+  pid=$(podman inspect -f '{{.State.Pid}}' astro-casa) || return 1
+  [[ $(ps -o user:20= -p "$pid") == astro-casa* ]] || { ps -fp "$pid"; return 1; }
+  # Dentro do contentor, nem o Gateway nem o PostgreSQL existem.
+  ! podman exec astro-casa python3 -c 'import socket; socket.create_connection(("10.0.2.2", 18789), 3)' 2>/dev/null
+}
+casa_queda() { kill -9 "$(podman inspect -f '{{.State.Pid}}' astro-casa)"; sleep 2; esperar 90 astro casa testar && casa_acender; }
+if [[ ${TESTE_CASA:-} == 1 ]]; then
+  teste "casa: instala-se ao ligar a luz, e liga a Alexa" casa_ligar
+  teste "casa: o ASTRO acende a luz" casa_acender
+  teste "casa: corre sem privilégios e só se chega a ela de dentro da VM" casa_fechada
+  teste "casa: recupera sozinha depois de uma queda" casa_queda
+  echo "Memória da casa: $(systemctl show -p MemoryCurrent --value astro-casa | awk '{printf "%.0f MB", $1/1048576}')"
+fi
+
 # --- Cópias ---
 teste "cópia: recusa sem chave" falha_com "Falta a chave" astro copia criar
 age-keygen -o "$trabalho/copia.key" 2>/dev/null
@@ -306,7 +347,8 @@ identidade_antiga=$(identidade)
 repor_em_limpo() {
   systemctl stop astro-gateway astro-monitor.timer
   (cd / && runuser -u postgres -- dropdb --force astro) || return 1
-  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /etc/astro
+  systemctl stop astro-casa 2>/dev/null
+  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /etc/astro /var/lib/astro-casa
   instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
   [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
   ! recordar || { echo "a memória não ficou limpa"; return 1; }
@@ -319,6 +361,10 @@ repor_em_limpo() {
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
+if [[ ${TESTE_CASA:-} == 1 ]]; then
+  casa_reposta() { astro casa testar && casa_acender; }
+  teste "casa: a cópia repõe as ligações" casa_reposta
+fi
 
 google_desligar() { astro google desligar && [[ ! -e /etc/astro/google.env ]] && astro estado | grep -F "sudo astro google" && pronto; }
 teste "google: desligar retira o acesso e apaga as credenciais" google_desligar
@@ -328,6 +374,14 @@ unset ASTRO_GOOGLE_FALSO
 # --- Repetir a instalação ---
 repetir() { local t; t=$(token); instalar >"$trabalho/instalar3.log" 2>&1 || { tail -30 "$trabalho/instalar3.log"; return 1; }; [[ $(token) == "$t" ]] && pronto && recordar; }
 teste "instalar outra vez não perde nada" repetir
+casa_desligar() {
+  astro casa desligar && [[ ! -e /etc/astro/casa.env && ! -e /var/lib/astro-casa ]] && ! systemctl is-active --quiet astro-casa &&
+    [[ -z $(podman images -q) ]] && astro estado | grep -F "sudo astro casa luz" && pronto
+}
+if [[ ${TESTE_CASA:-} == 1 ]]; then
+  teste "casa: instalar outra vez mantém as ligações" casa_reposta
+  teste "casa: desligar apaga as contas e a imagem" casa_desligar
+fi
 
 # --- Mudar de máquina, também entre processadores diferentes ---
 factos_sao() { astro estado | grep -E "Memória: +$1 factos"; }

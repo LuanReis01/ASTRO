@@ -13,6 +13,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw |
 | `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0016-procedimentos.md)) |
 | `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)) |
+| `packages/openclaw-home` | Luzes do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)) |
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), e avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |
 | `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) |
@@ -47,6 +48,8 @@ scripts/empacotar.sh    # cria dist/astro-instalador.tar.gz, para copiar para a 
 Os testes da voz com um Gateway real correm com `pnpm test:integration:voice` e precisam dos modelos: ver [packages/voice](packages/voice/README.md).
 
 Os testes da memória, incluindo `pnpm test:integration:memory`, precisam de PostgreSQL: ver [packages/memory](packages/memory/README.md).
+
+Os testes da casa, `pnpm test:integration:home`, precisam de Docker e descarregam o Home Assistant. `TESTE_CASA=1 pnpm test:host` junta-a ao teste da instalação. Não correm no GitHub, para poupar minutos: corre os dois ao mudar a versão dele ou `infra/host/casa.sh`.
 
 ## Níveis de autorização
 
