@@ -62,6 +62,9 @@ importers:
       '@astro/memory':
         specifier: workspace:*
         version: link:../memory
+      '@astro/openclaw-agents':
+        specifier: workspace:*
+        version: link:../openclaw-agents
       '@astro/openclaw-google':
         specifier: workspace:*
         version: link:../openclaw-google
@@ -77,6 +80,28 @@ importers:
       web-push:
         specifier: 3.6.7
         version: 3.6.7
+
+  packages/openclaw-agents:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@astro/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@astro/openclaw-documents':
+        specifier: workspace:*
+        version: link:../openclaw-documents
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
 
   packages/openclaw-documents:
     dependencies:
@@ -100,6 +125,38 @@ importers:
       '@astro/memory':
         specifier: workspace:*
         version: link:../memory
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+
+  packages/openclaw-home:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+    devDependencies:
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
+
+  packages/openclaw-improvements:
+    dependencies:
+      openclaw:
+        specifier: 2026.11.35
+        version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+    devDependencies:
+      '@astro/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@astro/openclaw-agenda':
+        specifier: workspace:*
+        version: link:../openclaw-agenda
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy
@@ -138,6 +195,9 @@ importers:
       '@astro/openclaw-documents':
         specifier: workspace:*
         version: link:../openclaw-documents
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
 
   packages/openclaw-plugin:
     dependencies:

@@ -1,3 +1,4 @@
+import { agentOf } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
 
@@ -15,7 +16,7 @@ export default definePluginEntry({
     api.registerTrustedToolPolicy({
       id: "astro-levels",
       description: "Classifica cada chamada por nível e recusa o que não conhece",
-      evaluate: (event) => gate.evaluate(event),
+      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey) }),
     });
     // A página do ASTRO mostra por inteiro o que a pessoa vai aprovar, como o texto de um e-mail.
     api.registerGatewayMethod("astro.approval.full", async ({ params, respond }) => {

@@ -1,4 +1,5 @@
 import { bringsDocuments } from "@astro/openclaw-documents/bridge";
+import { agentOf } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { earlier } from "./history.ts";
 import { createOpener } from "./opener.ts";
@@ -19,7 +20,11 @@ export default definePluginEntry({
     if (typeof complex !== "string") throw new Error("astro-models: falta o modelo complexo");
     const router = createRouter(complex);
     const said = new Said();
-    api.on("before_model_resolve", (event, context) => router.route(context.sessionKey ?? "", event.prompt, bringsDocuments(context.runId)));
+    api.on("before_model_resolve", (event, context) => {
+      const { sessionKey } = context;
+      // Um trabalho entregue a um agente é sempre dos difíceis, seja qual for o texto.
+      return agentOf(sessionKey) === undefined ? router.route(sessionKey ?? "", event.prompt, bringsDocuments(context.runId)) : router.complex;
+    });
     // Nesta fase o OpenClaw já decidiu se o Claude Code retoma a conversa. Os outros modelos
     // recebem sempre o histórico completo e não dizem nada aqui.
     api.on("before_prompt_build", (event) => {

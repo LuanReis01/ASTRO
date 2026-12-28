@@ -22,6 +22,14 @@ interface Body {
 }
 
 const MARK = "PASSOS:";
+const rehearsed = new Map<string, { steps: ReadonlyArray<{ tool: string; args: object }>; report: string; waitMs: number }>();
+
+/** Combina o que faz e o que responde um agente a quem se entrega este pedido (ver rehearse, em fake-model.ts). */
+export function rehearseClaude(task: string, report: string, steps: ReadonlyArray<{ tool: string; args: object }> = [], waitMs = 0): string {
+  rehearsed.set(task, { steps, report, waitMs });
+  return task;
+}
+
 const texts = (content: string | Block[]) =>
   typeof content === "string" ? [content] : content.map((b) => b.text ?? "");
 
@@ -43,7 +51,8 @@ export async function startFakeClaude() {
         return;
       }
       const asked = body.messages.findLastIndex((m) => m.role === "user" && texts(m.content).some((t) => t.includes(MARK)));
-      const steps = asked < 0 ? [] : JSON.parse(texts(body.messages[asked]!.content).join("\n").split(MARK)[1]!) as Array<{ tool: string; args: object }>;
+      const handed = asked < 0 ? [...rehearsed].find(([task]) => body.messages.some((m) => m.role === "user" && texts(m.content).some((t) => t.includes(task))))?.[1] : undefined;
+      const steps = handed ? handed.steps : asked < 0 ? [] : JSON.parse(texts(body.messages[asked]!.content).join("\n").split(MARK)[1]!) as Array<{ tool: string; args: object }>;
       const done = body.messages.slice(asked + 1).flatMap((m) => typeof m.content === "string" ? [] : m.content)
         .filter((b) => b.type === "tool_result").length;
       const step = steps[done];
@@ -52,7 +61,7 @@ export async function startFakeClaude() {
         : { type: "text", text: "" };
       const delta = step
         ? { type: "input_json_delta", partial_json: JSON.stringify(step.args) }
-        : { type: "text_delta", text: "feito pelo Claude" };
+        : { type: "text_delta", text: handed?.report ?? "feito pelo Claude" };
       const events = [
         { type: "message_start", message: { id: `msg_${requests.length}`, type: "message", role: "assistant", model: body.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } },
         { type: "content_block_start", index: 0, content_block: block },
@@ -62,7 +71,8 @@ export async function startFakeClaude() {
         { type: "message_stop" },
       ];
       res.writeHead(200, { "content-type": "text/event-stream" });
-      res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
+      const send = () => res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
+      setTimeout(send, handed?.waitMs ?? 0);
     });
   });
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));

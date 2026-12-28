@@ -1,0 +1,13 @@
+{
+  "id": "astro-improvements",
+  "name": "ASTRO Improvements",
+  "description": "Procura novidades, propõe melhorias ao ASTRO e guarda o que o dono decidiu",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_improvements"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": { "model": { "type": "string" }, "registry": { "type": "string" } }
+  }
+}

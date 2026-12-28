@@ -22,6 +22,8 @@ erro() { echo "ERRO: $*" >&2; exit 1; }
 . "$ORIGEM/modelos.sh"
 # shellcheck source=voz.sh
 . "$ORIGEM/voz.sh"
+# shellcheck source=casa.sh
+. "$ORIGEM/casa.sh"
 
 verificar_maquina() {
   passo "Verificar a máquina"
@@ -33,7 +35,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-agents/dist/index.js && -f $PACOTE/agents/pesquisa/AGENTS.md && -f $PACOTE/agents/documentos/AGENTS.md && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/index.js && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -161,12 +163,15 @@ instalar_astro() {
   mv /opt/astro/host.novo /opt/astro/host
   rm -rf /opt/astro/packages /opt/astro/agents
   cp -r "$PACOTE/packages" "$PACOTE/agents" /opt/astro/
-  # O OpenClaw exige esta pasta para chamar o Claude Code. Fica vazia: ver CLAUDE_CODE_TMPDIR em ambiente.env.
-  mkdir -p /opt/astro/agents/astro/.openclaw/tmp
-  # A memória, a agenda, o Google e a voz usam módulos nativos, instalados com o OpenClaw.
+  # O OpenClaw exige esta pasta em cada agente para chamar o Claude Code. Fica vazia: ver CLAUDE_CODE_TMPDIR em ambiente.env.
+  local agente
+  for agente in /opt/astro/agents/*/; do mkdir -p "$agente.openclaw/tmp"; done
+  # A memória, a agenda, o Google, os agentes e a voz usam módulos nativos, instalados com o OpenClaw.
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-memory/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-agenda/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-agents/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-google/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-improvements/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
   install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
   chown -R root:root /opt/astro
@@ -238,6 +243,12 @@ instalar_voz() {
   done
 }
 
+atualizar_casa() {
+  casa_ligada || return 0
+  passo "Casa: Home Assistant"
+  casa_instalar || echo "Aviso: a casa não ficou a funcionar. O resto do ASTRO funciona sem ela."
+}
+
 arrancar() {
   passo "Arrancar"
   systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-backup.timer astro-monitor.timer
@@ -266,6 +277,7 @@ instalar_openclaw
 instalar_astro
 instalar_memoria
 instalar_voz
+atualizar_casa
 arrancar
 
 passo "Instalação concluída"

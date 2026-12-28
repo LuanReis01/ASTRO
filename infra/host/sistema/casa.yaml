@@ -1,0 +1,11 @@
+# Home Assistant do ASTRO: só o necessário para ligar contas e mandar nos aparelhos.
+# Sem histórico, sem página e sem procurar aparelhos na rede, que na VM não existem.
+homeassistant:
+  name: Casa
+  country: PT
+  language: pt-BR
+  time_zone: Europe/Lisbon
+  unit_system: metric
+  currency: EUR
+http:
+config:

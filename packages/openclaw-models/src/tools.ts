@@ -44,6 +44,44 @@ export const GROUPS: readonly Group[] = [
     sections: [],
   },
   {
+    name: "tarefas",
+    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; planejar um projeto com muitos passos",
+    tools: ["astro_tasks", "astro_agent_plan"],
+    words: words(
+      "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
+      "termin", "acabei", "conclu", "desisti", "ja (?:fiz|paguei|comprei|liguei|enviei|tratei|resolvi)", "(?:tenho|falta|preciso)(?: de| que)? (?:para |pra )?(?:fazer|tratar|resolver)",
+      "a fazer", "por fazer",
+    ),
+    sections: ["Lista de tarefas"],
+  },
+  {
+    name: "agentes",
+    about: "entregar a um agente uma pesquisa a fundo (comparar, decidir uma compra, ler um link) ou a análise de documentos longos",
+    tools: ["astro_agent_research", "astro_agent_document", "astro_agent_plan"],
+    words: words(
+      "agente", "pesquis", "investig", "compar", "melhor(?:es)?(?![a-z])", "compr", "recomend", "a fundo", "aprofund", "detalh", "analis", "link", "https?:", "www", "site", "pagina", "artigo",
+      "documento", "pdf", "planej", "plane(?:ia|ar|ie)", "projeto", "relatorio", "estud",
+    ),
+    sections: ["Agentes"],
+  },
+  {
+    name: "casa",
+    about: "ver e mudar as luzes de casa, falar pela Alexa e dar-lhe ordens (música, volume, outros aparelhos)",
+    tools: ["astro_home_list", "astro_home_light", "astro_home_say", "astro_home_alexa"],
+    words: words(
+      "luz(?:es)?(?![a-z])", "lampada", "candeeiro", "abajur", "ilumin", "acend", "acenda", "apag", "deslig", "lig(?:a|ue|ar|uem|a-)", "brilho", "escur", "clar[ao]", "alexa", "casa(?![a-z])", "sala", "quarto(?![a-z])", "cozinha",
+      "music", "toc(?:a|ar|que)", "volume", "aparelho", "tomada", "ventilador", "ar condicionado", "aquec", "televis", "tv(?![a-z])", "anunci",
+    ),
+    sections: ["Casa"],
+  },
+  {
+    name: "melhorias",
+    about: "ver, procurar, aprovar ou recusar melhorias do próprio ASTRO",
+    tools: ["astro_improvements"],
+    words: words("melhoria", "melhor(?:ar|ou|e)(?![a-z])", "novidade", "atualiz", "propost", "aprov", "recus", "rejeit", "evolu", "jarvis", "sugest"),
+    sections: ["Melhorias do ASTRO"],
+  },
+  {
     name: "tela",
     about: "ver a tela do PC quando a pessoa pede",
     tools: ["astro_screen_look"],

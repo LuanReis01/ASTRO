@@ -17,9 +17,12 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_procedure_forget: "Esquecer este procedimento, de vez?",
   astro_agenda_create: "Marcar isto na agenda?",
   astro_agenda_cancel: "Cancelar isto na agenda?",
+  astro_agent_plan: "Planejar isto na sua lista de tarefas?",
+  astro_tasks: "Mudar a sua lista de tarefas?",
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
+  astro_improvements: "Aprovar esta melhoria do ASTRO?",
 };
 
 const DAY = 86_400_000;
@@ -40,8 +43,10 @@ export const continues = (description: string, full: string): boolean => full.st
 const NAMES: Readonly<Record<string, string>> = {
   content: "conteúdo", origin: "origem", kind: "tipo", name: "nome", use_when: "quando usar", steps: "passos",
   date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
+  task: "pedido", tasks: "tarefas",
   to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
+  action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((one) => typeof one === "string");

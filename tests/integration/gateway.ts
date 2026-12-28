@@ -43,8 +43,12 @@ export interface GatewayOptions {
   readonly publicOrigin?: string;
   /** Sem isto, a memória fica sem base de dados e não há modelo. */
   readonly voiceSocket?: string;
+  /** Substitui o npm, onde o ASTRO vê se há versões novas. */
+  readonly registry?: string;
   /** Variáveis a mais para o processo. */
   readonly env?: Record<string, string>;
+  /** Abre páginas através do proxy de fake-search.ts. */
+  readonly fakeWeb?: boolean;
   /** Configuração feita por infra/host/modelos.sh, com o Claude Code real a falar com um servidor falso. */
   readonly accounts?: { readonly config: object; readonly env: Record<string, string> };
   readonly memory?: { readonly databaseUrl: string; readonly modelBaseUrl: string; readonly modelDir?: string };
@@ -81,16 +85,22 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-documents", join(ROOT, "packages/openclaw-documents"))
     .replace("/var/lib/astro/documentos", join(home, "documentos"))
     .replace("/opt/astro/packages/openclaw-google", join(ROOT, "packages/openclaw-google"))
+    .replace("/opt/astro/packages/openclaw-home", join(ROOT, "packages/openclaw-home"))
+    .replace("/opt/astro/packages/openclaw-improvements", join(ROOT, "packages/openclaw-improvements"))
+    .replace("/opt/astro/packages/openclaw-agents", join(ROOT, "packages/openclaw-agents"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))
     .replace("/opt/astro/packages/openclaw-models", join(ROOT, "packages/openclaw-models"))
     .replace("/opt/astro/runtime/node_modules", join(home, "node_modules"))
-    .replace("/opt/astro/agents/astro", join(ROOT, "agents/astro"))
+    .replaceAll("/opt/astro/agents", join(ROOT, "agents"))
     .replace('config: { modelDir: "/opt/astro/modelos" }', `config: ${JSON.stringify({ modelDir: options.memory?.modelDir })}`)
     .replace("/var/lib/astro/policy", dataDir)
     .replace('"astro-policy": { enabled: true', `"astro-policy": { enabled: ${options.plugin}`);
   config = config.replaceAll("/opt/astro/node/bin/node", process.execPath)
     .replaceAll("/opt/astro/packages/voice", join(ROOT, "packages/voice"));
-  for (const tool of options.extraAllow ?? []) config = config.replace("allow: [", `allow: ["${tool}",`);
+  // Por omissão, nenhum teste fala com o npm verdadeiro.
+  config = config.replace('"astro-improvements": { enabled: true', `"astro-improvements": { enabled: true, config: { registry: ${JSON.stringify(options.registry ?? "http://127.0.0.1:1")} }`);
+  for (const tool of options.extraAllow ?? []) config = config.replace("allow: [\n", `allow: [\n"${tool}",`);
+  if (options.fakeWeb) config = config.replace("fetch: { enabled: true,", "fetch: { enabled: true, useTrustedEnvProxy: true,");
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);
   const configPath = join(home, "openclaw.json");
@@ -136,7 +146,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
           "content-type": "application/json",
           "x-openclaw-session-key": `agent:main:${session}`,
         },
-        body: JSON.stringify({ model: "openclaw", messages: [{ role: "user", content: message }] }),
+        body: JSON.stringify({ model: "openclaw/main", messages: [{ role: "user", content: message }] }),
         signal: AbortSignal.timeout(60_000),
       });
       return { status: res.status, body: await res.text() };

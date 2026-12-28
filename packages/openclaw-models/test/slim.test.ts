@@ -93,6 +93,12 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.deepEqual(run([user("Olá")], offered).names, offered.map((t) => t.name));
   });
 
+  test("não oferece um conjunto que não está ligado", () => {
+    const { tools: sent, system } = run([user("Olá")], tools.filter((t) => !t.name.startsWith("astro_calendar") && !t.name.startsWith("astro_mail")));
+    assert.doesNotMatch(sent!.find((t) => t.name === OPEN)!.description!, /- google/);
+    assert.doesNotMatch(system, /Diga quem escreveu/);
+  });
+
   test("uma ferramenta que nenhum conjunto conhece vai sempre", () => {
     assert.ok(run([user("Olá")], [...tools, { name: "astro_nova", description: "x" }]).names.includes("astro_nova"));
   });
@@ -135,7 +141,11 @@ describe("conjuntos que cada pedido abre logo", () => {
     ["Estou livre na sexta à tarde?", "google"], ["Manda uma mensagem à Rita", "google"], ["Quando é a consulta do dentista?", "google"],
     ["Escreve um email ao João", "google"], ["Cancela o jantar de sábado", "agenda"], ["Que lembretes eu tenho?", "agenda"],
     ["Apaga o aviso das seis", "agenda"], ["Olha para a minha tela", "tela"], ["Olha para o ecrã", "tela"], ["Consegues ver este erro?", "tela"],
-    ["O que diz o PDF?", "documentos"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
+    ["O que diz o PDF?", "documentos"],
+    ["Acende a luz da sala", "casa"], ["Apague as luzes do quarto", "casa"], ["Desliga tudo, vou dormir", "casa"], ["Põe a tocar os Xutos", "casa"],
+    ["Adiciona pão à lista", "tarefas"], ["Já paguei a renda", "tarefas"], ["O que falta fazer na mudança?", "tarefas"], ["Me ajuda a planejar a viagem", "tarefas"],
+    ["Pesquisa o melhor aspirador até 200 euros", "agentes"], ["Lê https://example.com e resume", "agentes"], ["Compara estes dois contratos", "agentes"],
+    ["Aprovo a segunda melhoria", "melhorias"], ["Tens novidades sobre ti?", "melhorias"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
     ["O que é que falamos ontem?", "conversas"], ["O que eu te disse sobre o carro?", "conversas"],
   ];
   for (const [text, group] of cases) test(`${text} → ${group}`, () => assert.ok(wanted([text]).has(group)));

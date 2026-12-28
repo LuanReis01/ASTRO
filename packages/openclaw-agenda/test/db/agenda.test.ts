@@ -224,4 +224,15 @@ describe("agenda", () => {
     const broken = await contextForTask(agenda, LISBON, NOW, async () => { throw new Error("em baixo"); });
     assert.match(broken.text, /não respondeu/);
   });
+
+  test("as tarefas do dia entram só na primeira conversa, e sem elas o resumo continua", async () => {
+    const none = async () => undefined;
+    const due = async (date: string) => ({ tasks: [{ title: "Pagar a luz", due: date }], more: 0 });
+    const first = await contextFor(agenda, LISBON, { sessionKey: "a", runId: "1" }, NOW, none, due);
+    assert.match(first.text, /Tarefas para hoje.*Pagar a luz.*2026-12-26.*primeira conversa do dia/s);
+    assert.equal(first.external, false);
+    assert.doesNotMatch((await contextFor(agenda, LISBON, { sessionKey: "a", runId: "2" }, NOW, none, due)).text, /Pagar/);
+    assert.match((await contextForTask(agenda, LISBON, NOW, none, due)).text, /Pagar a luz/);
+    assert.match((await contextForTask(agenda, LISBON, NOW, none, async () => { throw new Error("em baixo"); })).text, /Agenda de hoje.*lista de tarefas não respondeu/s);
+  });
 });

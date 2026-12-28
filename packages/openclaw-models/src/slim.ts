@@ -84,11 +84,12 @@ export function slim<T extends Request>(request: T, said: Said): T {
   const names = new Set(tools.map((tool) => tool.name));
   const open = openGroups(request.messages, said);
   // Sem a ferramenta que os abre, esconder um conjunto seria perdê-lo.
-  const closed: Group[] = names.has(OPEN)
-    ? GROUPS.filter((group) => !open.has(group.name) && group.tools.some((name) => names.has(name))) : [];
+  const away: Group[] = names.has(OPEN) ? GROUPS.filter((group) => !open.has(group.name)) : [];
+  // Sem a conta Google ou a casa ligadas, essas ferramentas nem existem: não há o que oferecer.
+  const closed = away.filter((group) => group.tools.some((name) => names.has(name)));
   const hidden = new Set(closed.flatMap((group) => group.tools));
   if (closed.length === 0) hidden.add(OPEN);
-  const titles = new Set([...UNUSED, ...closed.flatMap((group) => group.sections)]);
+  const titles = new Set([...UNUSED, ...away.flatMap((group) => group.sections)]);
   const current = request.messages.findLastIndex(carrier);
   const latest = request.messages.findLastIndex((message) => message.role === "user" && !carrier(message));
 

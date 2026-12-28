@@ -5,6 +5,8 @@ import { dirname } from "node:path";
 export interface AuditEntry {
   readonly tool: string;
   readonly action?: string | undefined;
+  /** O agente especializado que chamou a ferramenta. */
+  readonly agent?: string | undefined;
   readonly level: 1 | 2 | 3 | null;
   readonly outcome: string;
   readonly reason?: string | undefined;
