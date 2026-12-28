@@ -52,7 +52,7 @@ const piper = (id: string, from: string, model: string, modelSum: string, tokens
 
 const PIPER_TOKENS = "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd";
 
-/** Pocket TTS, da Kyutai: o programa oficial (MIT) e o modelo português sem clonagem de voz (CC BY 4.0). */
+/** Pocket TTS, da Kyutai: o programa oficial (MIT). */
 const POCKET_SUMS: Readonly<Record<string, readonly [target: string, sha256: string]>> = {
   arm64: ["aarch64", "2b9a727bffd86ea6d73370d675cbd91a7db118f11b7f5a60343c2d5da12b187a"],
   x64: ["x86_64", "9abff0aa138a804e44052952d8c3bdaae247fb267ca8f4b83fe178897d1a0559"],
@@ -64,12 +64,11 @@ function pocketProgram(dir: string): ModelFile[] {
   const url = `https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-${target}-unknown-linux-gnu.tar.gz`;
   return [{ name: `${dir}/pocket-tts.tar.gz`, url, sha256, unpack: true }];
 }
-const POCKET_MODEL = "kyutai/pocket-tts-without-voice-cloning/resolve";
 
 /** Vozes em português do Brasil. A dii tem licença só para uso não comercial. */
 export const VOICES = {
-  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa. Dita por dois modelos:
-  // o brasileiro (CC BY-NC 4.0, só uso pessoal) e, nas frases curtas, o da Kyutai. Ver docs/adr/0008-voz-na-vm.md.
+  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa. Dita por um
+  // modelo brasileiro (CC BY-NC 4.0, só uso pessoal). Ver docs/adr/0008-voz-na-vm.md.
   astro: {
     engine: "pocket" as const,
     files: [
@@ -78,12 +77,6 @@ export const VOICES = {
         "tokenizer.json": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
       }),
       ...pocketProgram("astro"),
-      ...files("astro", `${POCKET_MODEL}/1e08e6a23401048648a9fdcfde2f89348215c2a7/languages/portuguese`, {
-        "model.safetensors": "28e20f32515ba8bd0eaec69671f11f8921414fcdc375aa072fa09f46cc1057c5",
-      }),
-      ...files("astro", `${POCKET_MODEL}/4e1e0a3e611c51c0b4ed8174fc10f32a54644303/languages/portuguese`, {
-        "tokenizer.json": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
-      }),
     ],
   },
   cadu: piper("cadu", "csukuangfj/vits-piper-pt_BR-cadu-medium/resolve/eb2a3d3b4184b5aa21dd5bfd9216225e6946284f",

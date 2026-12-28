@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { InputError, RATE, split } from "../src/audio.ts";
-import { louder, type Engine } from "../src/engine.ts";
+import { once as sayOnce, type Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
 import { ask, open } from "../src/client.ts";
 import { createVoiceServer } from "../src/server.ts";
@@ -30,17 +30,32 @@ test("áudio longo é cortado nas pausas, sem perder amostras", () => {
   assert.ok(parts.every((part) => part.length <= 30 * RATE));
 });
 
-test("o volume sobe sem estragar o som, chegue ele como chegar", async () => {
-  const sound = Buffer.alloc(44 + 8, 1);
-  [100, -100, 30_000, -30_000].forEach((value, i) => sound.writeInt16LE(value, 44 + i * 2));
-  for (const size of [1, 3, 45, 100]) {
-    const parts = async function* () { for (let at = 0; at < sound.length; at += size) yield sound.subarray(at, at + size); };
-    const out: Uint8Array[] = [];
-    for await (const part of louder(parts(), 1.5)) out.push(part);
-    const whole = Buffer.concat(out);
-    assert.deepEqual(whole.subarray(0, 44), sound.subarray(0, 44));
-    assert.deepEqual([0, 1, 2, 3].map((i) => whole.readInt16LE(44 + i * 2)), [150, -150, 32_767, -32_768], `aos ${size}`);
+/** Um WAV com voz e silêncio alternados, em segundos. */
+function spoken(...seconds: number[]): Buffer {
+  const pcm = seconds.flatMap((length, part) => Array.from({ length: length * 24_000 }, (_, i) => (part % 2 ? 0 : 8000 * Math.sin(i / 8))));
+  const wav = Buffer.alloc(44 + pcm.length * 2);
+  pcm.forEach((value, i) => wav.writeInt16LE(Math.round(value), 44 + i * 2));
+  return wav;
+}
+async function lengthOnce(sound: Buffer, text: string, size: number): Promise<number> {
+  const parts = async function* () { for (let at = 0; at < sound.length; at += size) yield sound.subarray(at, at + size); };
+  const out: Uint8Array[] = [];
+  for await (const part of sayOnce(parts(), text)) out.push(part);
+  const whole = Buffer.concat(out);
+  assert.deepEqual(whole, sound.subarray(0, whole.length));
+  return (whole.length - 44) / 48_000;
+}
+
+test("uma frase curta que o modelo repete ouve-se só uma vez, chegue o som como chegar", async () => {
+  for (const size of [1001, 4096, 200_000]) {
+    const length = await lengthOnce(spoken(0.7, 0.4, 0.7), "Pronto.", size);
+    assert.ok(length > 0.8 && length < 1, `${length} s, aos ${size}`);
   }
+});
+
+test("uma pausa no meio da frase não a corta, e sem repetição ouve-se toda", async () => {
+  assert.equal(await lengthOnce(spoken(0.2, 0.3, 0.8), "Oi! Tudo bem com você?", 4096), 1.3);
+  assert.equal(await lengthOnce(spoken(0.9), "Pronto.", 4096), 0.9);
 });
 
 test("uma voz desconhecida é recusada", () => {

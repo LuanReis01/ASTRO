@@ -562,7 +562,7 @@ export class Store {
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
-  note(over: "engano" | "interrompeu" | "ignorou" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  note(over: "engano" | "interrompeu" | "ignorou" | "sem-nome" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
   times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }

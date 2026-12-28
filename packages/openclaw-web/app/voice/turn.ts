@@ -24,13 +24,16 @@ export type Scene = "speaking" | "open" | undefined;
 
 /** O nome demora menos do que isto a dizer. */
 const NAME = steps(0.9);
+/** Por cima da fala do ASTRO pode nunca haver silêncio: pergunta-se logo se foi o nome, e não se grava mais do que isto à espera. */
+const QUICK = steps(0.4);
+const DOUBT = steps(4);
 
 export type TurnEvent =
   /** Disse a palavra, ou começou a falar numa conversa aberta. `sure`: não é preciso esperar pela transcrição. */
   | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
   /** Pode ter acabado de falar: é o que disse até aqui. */
   | { readonly kind: "lull"; readonly named: boolean; readonly audio: Float32Array }
-  /** Pode ter dito só o nome, e está à espera de resposta. Só quando não é certo que o disse. */
+  /** Pode ter dito o nome, e está à espera de resposta. Só quando não é certo que o disse. */
   | { readonly kind: "named"; readonly audio: Float32Array }
   /** Continuou a falar depois de um "lull". */
   | { readonly kind: "resumed" }
@@ -117,7 +120,7 @@ export class Turn {
       const sure = !named || scene !== "speaking" && score >= this.#sure;
       this.#recording = { named, sure, length: 0, spoke: named ? 0 : this.#over, silence: 0 };
       this.#over = 0;
-      this.#kept = this.#kept.slice(named ? this.#start() : -OVER - TAIL);
+      this.#kept = this.#kept.slice(!named ? -OVER - TAIL : scene === "speaking" ? -NAME : this.#start());
       return { kind: "woke", named, sure };
     }
 
@@ -137,12 +140,13 @@ export class Turn {
       talk.sure = true;
       return { kind: "woke", named: true, sure: true };
     }
-    if (talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === LULL) {
+    const doubt = scene === "speaking" && talk.named && !talk.sure;
+    if (talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === LULL || doubt && !talk.asking && talk.length >= QUICK) {
       talk.asking = this.#audio();
       return { kind: "named", audio: talk.asking };
     }
     const finished = talk.spoke >= SPOKE && talk.silence >= SILENCE;
-    if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {
+    if (!finished && talk.length < (doubt ? DOUBT : LONGEST) && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {
       if (lulled && talk.silence === 0) return { kind: "resumed" };
       return talk.spoke >= SPOKE && talk.silence === LULL ? { kind: "lull", named: talk.named, audio: this.#audio() } : undefined;
     }

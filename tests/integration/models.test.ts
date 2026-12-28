@@ -58,7 +58,7 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
   });
 
   test("a meio, um pedido simples volta ao gratuito e o trabalho continua no Pro", async () => {
-    await app.say("dia", answer("Que horas são?", { text: "São treze e vinte" }));
+    await app.say("dia", answer("Que horas é a consulta?", { text: "São treze e vinte" }));
     assert.equal(claude.requests.length, 1);
     assert.match(free.lastRequest(), /feito pelo Claude/);
     await app.say("dia", "Agora muda a coluna B");
