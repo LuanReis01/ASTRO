@@ -4,7 +4,17 @@ Depois disto podes dizer "acende a luz", "põe a luz a 30%" ou "diz na Alexa que
 
 É gratuito e não precisa de equipamento novo. A luz e a Alexa ligam-se em separado, por qualquer ordem.
 
-## 1. Entrar na VM
+## Aparelhos novos
+
+Não precisas do PowerShell nem deste guia. Junta o aparelho ao Smart Life, como sempre, e diz ao ASTRO: "Sincroniza os aparelhos". Ele diz o que encontrou e já o controla. Se disseres logo "liga a tomada da sala", ele procura-a sozinho.
+
+Depois da primeira vez, também se liga ou religa uma conta na página do ASTRO: "Liga a Alexa" ou "Liga outra vez o Smart Life". Aparece um quadro na conversa com o que falta fazer. Para o Smart Life, abre a página no computador, porque é o telemóvel que lê o código.
+
+O ASTRO controla luzes, tomadas, ventoinhas, estores e ar condicionado. Não abre portas, portões nem fechaduras.
+
+## Primeira vez
+
+### 1. Entrar na VM
 
 **No PC**, abre o PowerShell e cola:
 
@@ -12,7 +22,7 @@ Depois disto podes dizer "acende a luz", "põe a luz a 30%" ou "diz na Alexa que
 ssh -i "$HOME\.ssh\astro_oci" ubuntu@astro
 ```
 
-## 2. Ligar a luz
+### 2. Ligar a luz
 
 1. **Na VM**, cola:
 
@@ -25,7 +35,7 @@ ssh -i "$HOME\.ssh\astro_oci" ubuntu@astro
 3. Aparece um código QR no PowerShell. Se não couber, aumenta a janela. **No telemóvel**, no ecrã principal do Smart Life, carrega em **+**, depois em **Ler** (Scan), aponta para o código e confirma.
 4. **Na VM**, carrega em Enter. No fim aparece o nome da tua luz e `OK: Luz ligada`.
 
-## 3. Ligar a Alexa
+### 3. Ligar a Alexa
 
 A Amazon só deixa entrar com códigos de uma aplicação de autenticação. Os que chegam por SMS não servem. No iPhone serve a aplicação **Palavras-passe**, que já vem instalada.
 
@@ -42,7 +52,7 @@ No fim aparece o nome da tua Alexa e `OK: Alexa ligada`. A palavra-passe fica gu
 
 Esta ligação não é oficial da Amazon, e um dia pode deixar de funcionar até haver uma atualização.
 
-## 4. Experimentar
+## Experimentar
 
 - "ASTRO, acende a luz." e "ASTRO, apaga a luz."
 - "Põe a luz a 30%." Se a lâmpada tiver cores: "Põe a luz azul."
@@ -55,6 +65,6 @@ Esta ligação não é oficial da Amazon, e um dia pode deixar de funcionar até
 - **O código QR expirou:** carrega em Enter e aparece outro.
 - **Liga, mas não encontra a luz:** a lâmpada tem de aparecer e funcionar no Smart Life com o telemóvel fora do Wi-Fi de casa. Se só funcionar ao pé dela, é Bluetooth e precisa de uma central.
 - **A Amazon não aceita os dados:** espera por um código novo na aplicação e repete.
-- **Funcionava e deixou de funcionar:** corre `sudo astro casa testar`. Diz qual das duas falha e o que correr.
+- **Funcionava e deixou de funcionar:** corre `sudo astro casa testar`. Diz qual das duas falha. Depois pede ao ASTRO para a ligar outra vez.
 
 Para desligar tudo e apagar as contas da VM: `sudo astro casa desligar`.

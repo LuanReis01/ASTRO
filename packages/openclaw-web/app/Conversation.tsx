@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { Approvals } from "./Approvals.tsx";
 import { Sent } from "./Documents.tsx";
 import type { Doc } from "./files.ts";
+import { HomeLinkCard } from "./HomeLink.tsx";
 import { Mark } from "./Logo.tsx";
 import type { State, Store } from "./store.ts";
 import type { Entry } from "./transcript.ts";
@@ -23,7 +24,7 @@ const Rich = memo(({ text }: { text: string }) => (
 ));
 
 export function Conversation({ store, state }: { store: Store; state: State }) {
-  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents } = state;
+  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, homeLink } = state;
   const sent = useMemo(() => {
     const bySend = new Map<string, Doc[]>();
     for (const doc of documents) if (doc.sendId) bySend.set(doc.sendId, [...bySend.get(doc.sendId) ?? [], doc]);
@@ -43,7 +44,7 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
       box.scrollTop += box.scrollHeight - heightBefore.current;
       heightBefore.current = undefined;
     } else if (following.current) box.scrollTop = box.scrollHeight;
-  }, [entries, outgoing, run, approvals, problem]);
+  }, [entries, outgoing, run, approvals, homeLink, problem]);
 
   // O teclado do telemóvel encolhe a caixa e uma foto cresce ao carregar: continua no fim.
   useEffect(() => {
@@ -107,6 +108,7 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
         {run && (run.text ? <article className="reply live"><Rich text={run.text} /></article> : <p className="thinking" role="status">Pensando…</p>)}
         {!run && outgoing.some((o) => !o.failed) && <p className="thinking" role="status">Enviando…</p>}
         <Approvals approvals={approvals} onAnswer={(id, decision) => void store.answer(id, decision)} />
+        {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
         {problem && <p className="problem" role="alert">{problem}</p>}
       </div>
     </div>
