@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consumeApproval, recordApproval } from "@astro/policy";
 import type { Send } from "../src/connection.ts";
-import { lightOf, pick, say, setLight } from "../src/home.ts";
+import { Linker } from "../src/link.ts";
+import { LinkProblem } from "../src/accounts.ts";
+import { createGuard } from "../src/guard.ts";
+import { applianceOf, findDevice, pick, readHome, say, setDevice, type Change } from "../src/home.ts";
 import { createTools } from "../src/tools.ts";
 
 const lamp = (state = "off", attributes: object = {}) => ({
@@ -11,6 +14,8 @@ const lamp = (state = "off", attributes: object = {}) => ({
 });
 const entity = (entity_id: string, over: object = {}) =>
   ({ entity_id, device_id: "d1", platform: "tuya", unique_id: entity_id, entity_category: null, disabled_by: null, hidden_by: null, ...over });
+
+const setLight = async (send: Send, wanted: string | undefined, change: Change) => setDevice(send, await findDevice(send, wanted), change);
 
 /** Uma casa em memória. `obeys` diz se a lâmpada confirma. */
 function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ entity_id }) => entity(entity_id)), obeys = true) {
@@ -27,36 +32,39 @@ function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ 
   return { calls, send };
 }
 
+const never = async () => { throw new Error("não devia ser chamado"); };
+const sources = { sync: never, open: never };
+
 test("lê o estado de uma lâmpada", () => {
-  assert.deepEqual(lightOf(lamp("on", { brightness: 128, color_mode: "hs", rgb_color: [255, 0, 10] })), {
-    id: "light.quarto", name: "Luz do quarto", available: true, on: true, brightness: 50, color: "#ff000a", can: ["brightness", "color", "kelvin"],
+  assert.deepEqual(applianceOf(lamp("on", { brightness: 128, color_mode: "hs", rgb_color: [255, 0, 10] })), {
+    id: "light.quarto", name: "Luz do quarto", kind: "light", available: true, on: true, level: 50, color: "#ff000a", can: ["level", "color", "kelvin"],
   });
-  assert.equal(lightOf(lamp("on", { brightness: 1, color_mode: "color_temp", color_temp_kelvin: 2700, rgb_color: [255, 200, 100] })).kelvin, 2700);
-  assert.equal(lightOf(lamp("unavailable")).available, false);
-  assert.deepEqual(lightOf(lamp("on", { supported_color_modes: ["onoff"] })).can, []);
+  assert.equal(applianceOf(lamp("on", { brightness: 1, color_mode: "color_temp", color_temp_kelvin: 2700, rgb_color: [255, 200, 100] })).kelvin, 2700);
+  assert.equal(applianceOf(lamp("unavailable")).available, false);
+  assert.deepEqual(applianceOf(lamp("on", { supported_color_modes: ["onoff"] })).can, []);
 });
 
 test("sem nome, muda a única lâmpada e confirma que mudou", async () => {
   const { calls, send } = house([lamp()]);
-  const { light, confirmed } = await setLight(send, undefined, { on: true, brightness: 40 });
-  assert.deepEqual([light.on, light.brightness, confirmed], [true, 40, true]);
+  const { device: light, confirmed } = await setLight(send, undefined, { on: true, level: 40 });
+  assert.deepEqual([light.on, light.level, confirmed], [true, 40, true]);
   assert.deepEqual(calls.map(({ service, target, service_data }) => [service, target, service_data]),
     [["turn_on", { entity_id: "light.quarto" }, { brightness_pct: 40 }]]);
 });
 
 test("se a lâmpada não confirmar, não diz que mudou", async () => {
   const { send } = house([lamp()], undefined, false);
-  const { light, confirmed } = await setLight(send, undefined, { on: true });
+  const { device: light, confirmed } = await setLight(send, undefined, { on: true });
   assert.deepEqual([light.on, confirmed], [false, false]);
 });
 
 test("recusa o que a lâmpada não faz, sem enviar nada", async () => {
   const { calls, send } = house([lamp("off", { supported_color_modes: ["brightness"] })]);
-  for (const bad of [{ on: true, color: "#ff0000" }, { on: true, kelvin: 2700 }, { on: false, brightness: 10 }, { on: true, brightness: 0 }]) {
+  for (const bad of [{ on: true, color: "#ff0000" }, { on: true, kelvin: 2700 }, { on: false, level: 10 }, { on: true, level: 0 }]) {
     await assert.rejects(setLight(send, undefined, bad), Error, JSON.stringify(bad));
   }
   await assert.rejects(setLight(house([lamp("unavailable")]).send, undefined, { on: true }), /interruptor da parede/);
-  await assert.rejects(setLight(house([]).send, undefined, { on: true }), /sudo astro casa luz/);
+  await assert.rejects(setLight(house([]).send, undefined, { on: true }), /astro_home_sync/);
   assert.deepEqual(calls, []);
 });
 
@@ -64,7 +72,8 @@ test("escolhe pelo nome sem ligar a acentos e, na dúvida, pergunta", () => {
   const all = [{ id: "light.a", name: "Sala de estar" }, { id: "light.b", name: "Lâmpada" }];
   assert.equal(pick(all, "lampada", "").id, "light.b");
   assert.equal(pick(all, "light.a", "").id, "light.a");
-  for (const wanted of [undefined, "cozinha"]) assert.throws(() => pick(all, wanted, ""), /Diga qual: Sala de estar, Lâmpada/);
+  assert.throws(() => pick(all, undefined, ""), /Diga qual: Sala de estar, Lâmpada/);
+  assert.throws(() => pick(all, "cozinha", ""), /nenhum aparelho com esse nome/);
 });
 
 test("a Alexa só recebe texto, sem marcas de som", async () => {
@@ -77,7 +86,7 @@ test("a Alexa só recebe texto, sem marcas de som", async () => {
 test("mandar na Alexa exige a autorização desta chamada", async () => {
   const { calls, send } = house([{ entity_id: "notify.echo_speak", state: "unknown", attributes: {} } as ReturnType<typeof lamp>],
     [entity("notify.echo_speak", { platform: "alexa_devices", unique_id: "X-speak" })]);
-  const alexa = createTools((run) => run(send), { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_alexa")!;
+  const alexa = createTools((run) => run(send), sources, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_alexa")!;
   consumeApproval("r", "c");
   await assert.rejects(alexa.execute("c", { command: "toca música" }), /autorização/);
   assert.deepEqual(calls, []);
@@ -85,4 +94,100 @@ test("mandar na Alexa exige a autorização desta chamada", async () => {
   await alexa.execute("c", { command: "toca música" });
   assert.deepEqual(calls[0]!["service_data"], { device_id: "d1", text_command: "toca música" });
   await assert.rejects(alexa.execute("c", { command: "toca música" }), /autorização/);
+});
+
+const thing = (entity_id: string, state: string, attributes: object) => ({ entity_id, state, attributes }) as ReturnType<typeof lamp>;
+const plug = (state = "off", name = "Tomada") => thing("switch.tomada", state, { friendly_name: name, device_class: "outlet" });
+
+test("mostra só o que se pode controlar, sem repetir o que também vem da Alexa nem abrir a garagem", async () => {
+  const states = [
+    lamp(), thing("light.copia", "on", { friendly_name: "luz do quarto", supported_color_modes: ["hs"] }), plug(),
+    thing("switch.dnd", "off", { friendly_name: "Echo Não incomodar" }), thing("cover.garagem", "closed", { friendly_name: "Garagem", device_class: "garage" }),
+    thing("sensor.temp", "21.5", { friendly_name: "Sala", device_class: "temperature", unit_of_measurement: "°C" }),
+  ];
+  const { send } = house(states, states.map(({ entity_id }) =>
+    entity(entity_id, { device_id: entity_id, ...(/copia|dnd/.test(entity_id) ? { platform: "alexa_devices" } : {}) })));
+  const { appliances, readings } = await readHome(send);
+  assert.deepEqual(appliances.map(({ id }) => id), ["light.quarto", "switch.tomada"]);
+  assert.deepEqual(readings, [{ name: "Sala", value: "21.5 °C" }]);
+});
+
+test("cada tipo de aparelho recebe o pedido certo", async () => {
+  const cases: Array<[ReturnType<typeof lamp>, Change, unknown]> = [
+    [plug(), { on: true }, [["turn_on", {}]]],
+    [thing("fan.f", "off", { supported_features: 1 }), { on: true, level: 60 }, [["turn_on", { percentage: 60 }]]],
+    [thing("cover.c", "unknown", { supported_features: 4 }), { on: true, level: 30 }, [["set_cover_position", { position: 30 }]]],
+    [thing("cover.c", "open", {}), { on: false }, [["close_cover", {}]]],
+    [thing("climate.a", "off", { supported_features: 1, hvac_modes: ["off", "cool", "heat"] }), { on: true, mode: "cool", temperature: 22 },
+      [["set_hvac_mode", { hvac_mode: "cool" }], ["set_temperature", { temperature: 22 }]]],
+    [thing("climate.a", "cool", { hvac_modes: ["off", "cool"] }), { on: false }, [["set_hvac_mode", { hvac_mode: "off" }]]],
+  ];
+  await Promise.all(cases.map(async ([state, change, wanted]) => {
+    const { calls, send } = house([state], undefined, false);
+    await setDevice(send, applianceOf(state), change);
+    assert.deepEqual(calls.map(({ service, service_data }) => [service, service_data]), wanted);
+  }));
+  const air = thing("climate.a", "cool", { hvac_modes: ["off", "cool"], supported_features: 1 });
+  await assert.rejects(setDevice(house([air]).send, applianceOf(air), { on: true, mode: "dry" }), /não permite mudar mode/);
+});
+
+test("procura um aparelho novo antes de dizer que não existe", async () => {
+  const states = [plug("off", "Antiga")];
+  const { calls, send } = house(states);
+  let synced = 0;
+  const sync = async () => {
+    synced++;
+    states.push(thing("switch.nova", "off", { friendly_name: "Nova", device_class: "outlet" }));
+    return { accounts: { smartlife: "linked", alexa: "missing" } as const, fresh: ["Nova"] };
+  };
+  const set = createTools((run) => run((async (command: { type: string }) => command.type === "config/entity_registry/list"
+    ? states.map(({ entity_id }) => entity(entity_id)) : send(command)) as Send), { ...sources, sync }, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
+  recordApproval("r", "n");
+  await set.execute("n", { device: "nova", on: true });
+  assert.deepEqual([synced, (calls[0]!["target"] as { entity_id: string }).entity_id], [1, "switch.nova"]);
+  // Logo a seguir, um nome que não existe não volta a sincronizar.
+  await assert.rejects(set.execute("n2", { device: "inventada", on: true }), /nenhum aparelho com esse nome/);
+  assert.equal(synced, 1);
+});
+
+test("uma tomada pergunta se a conversa leu conteúdo de fora, e uma lâmpada não", async () => {
+  const { calls, send } = house([plug()]);
+  const run = async (exposed: boolean, state: ReturnType<typeof lamp>, toolCallId: string) =>
+    createGuard(async () => exposed, async () => applianceOf(state))({ toolName: "astro_home_set", params: { on: true }, toolCallId, runId: "r", sessionId: "s" });
+  assert.equal(await run(true, lamp(), "g1"), undefined);
+  assert.ok((await run(true, plug(), "g2"))?.requireApproval);
+  assert.equal(await run(false, plug(), "g3"), undefined);
+  const set = createTools((go) => go(send), sources, { runId: "r", assertCurrent: () => {} }).find(({ name }) => name === "astro_home_set")!;
+  await assert.rejects(set.execute("g2", { on: true }), /autorização/);
+  assert.deepEqual(calls, []);
+  await set.execute("g3", { on: true });
+  assert.equal(calls.length, 1);
+});
+
+test("ligar uma conta avança passo a passo, e a senha nunca volta para a página", async () => {
+  const seen: object[] = [];
+  const accounts = {
+    scan: async (code: string) => { if (code !== "certo") throw new LinkProblem("código errado"); return { flow: "f", qr: "q" }; },
+    scanned: async () => undefined, cancel: async () => {}, health: async () => "linked" as const,
+    login: async (login: object) => { seen.push(login); throw new Error("rebentou com segredo"); },
+    read: async () => ({ appliances: [], echoes: [], readings: [], others: ["Sensor"] }),
+  };
+  const logged: string[] = [];
+  const linker = new Linker(accounts, () => ["101"], (line) => logged.push(line));
+  const settle = () => new Promise((ok) => setImmediate(ok));
+  assert.equal(linker.start("smartlife").step, "code");
+  assert.equal(linker.answer({ userCode: "errado" })?.step, "working");
+  await settle();
+  assert.deepEqual(linker.view, { account: "smartlife", step: "code", problem: "código errado" });
+  linker.answer({ userCode: " certo " });
+  await settle();
+  assert.deepEqual(linker.view, { account: "smartlife", step: "scan", qr: ["101"] });
+  linker.answer({});
+  await settle();
+  assert.deepEqual(linker.view, { account: "smartlife", step: "done", found: ["Sensor"] });
+  linker.start("alexa");
+  linker.answer({ username: "a@b.c", password: " com espaço ", code: "123456" });
+  await settle();
+  assert.deepEqual(seen, [{ username: "a@b.c", password: " com espaço ", code: "123456" }]);
+  assert.doesNotMatch(JSON.stringify(linker.view), /espaço|segredo/);
 });

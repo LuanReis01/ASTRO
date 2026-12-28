@@ -171,6 +171,7 @@ instalar_astro() {
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-agenda/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-agents/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-google/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-home/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-improvements/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
   install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO

@@ -21,6 +21,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_tasks: "Mudar a sua lista de tarefas?",
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
+  astro_home_set: "Mexer neste aparelho de casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
   astro_improvements: "Aprovar esta melhoria do ASTRO?",
 };
@@ -46,6 +47,7 @@ const NAMES: Readonly<Record<string, string>> = {
   task: "pedido", tasks: "tarefas",
   to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
+  device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 

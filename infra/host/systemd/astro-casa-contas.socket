@@ -1,0 +1,12 @@
+[Unit]
+Description=ASTRO: entrada do serviço das contas da casa, só para o Gateway
+ConditionPathExists=/etc/astro/casa-admin.env
+
+[Socket]
+ListenStream=/run/astro-casa-contas.sock
+SocketUser=astro
+SocketGroup=astro
+SocketMode=0600
+
+[Install]
+WantedBy=sockets.target

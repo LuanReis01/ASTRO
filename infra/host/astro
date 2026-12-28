@@ -737,7 +737,7 @@ comando=$1
 shift
 case $comando in
   estado) cmd_estado ;;
-  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -n 80 --no-pager ;;
+  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -u astro-casa-contas -n 80 --no-pager ;;
   travar) cmd_travar ;;
   soltar) cmd_soltar ;;
   modelo) cmd_modelo "$@" ;;

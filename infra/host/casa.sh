@@ -4,7 +4,7 @@
 
 CASA_DADOS=/var/lib/astro-casa
 CASA_ENV=/etc/astro/casa.env          # o acesso do ASTRO, que só usa os aparelhos
-CASA_ADMIN=/etc/astro/casa-admin.env  # o acesso que liga contas, só para este comando
+CASA_ADMIN=/etc/astro/casa-admin.env  # o acesso que liga contas, que o Gateway não recebe
 
 casa_ligada() { [[ -s $CASA_ENV && -s $CASA_ADMIN ]]; }
 
@@ -50,15 +50,20 @@ casa_instalar() {
   systemctl restart astro-casa && casa_esperar || return 1
   # As imagens de versões anteriores já não servem.
   podman image prune -af >/dev/null 2>&1 || true
-  casa_ligada && return 0
-  novo=$(casa_cli preparar) || return 1
-  (umask 077
-    grep '^ASTRO_HOME_ADMIN=' <<<"$novo" >"$CASA_ADMIN" && grep '^ASTRO_HOME_TOKEN=' <<<"$novo" >"$CASA_ENV")
+  if ! casa_ligada; then
+    novo=$(casa_cli preparar) || return 1
+    (umask 077
+      grep '^ASTRO_HOME_ADMIN=' <<<"$novo" >"$CASA_ADMIN" && grep '^ASTRO_HOME_TOKEN=' <<<"$novo" >"$CASA_ENV") || return 1
+  fi
+  # O serviço que deixa o ASTRO sincronizar e ligar contas. Parado, volta com o código e o acesso novos.
+  systemctl stop astro-casa-contas.socket astro-casa-contas.service
+  systemctl enable --quiet --now astro-casa-contas.socket
 }
 
 # Tira tudo da VM. As contas têm de ser desligadas antes, com o serviço a trabalhar.
 casa_remover() {
-  systemctl disable --quiet --now astro-casa 2>/dev/null || true
+  systemctl disable --quiet --now astro-casa-contas.socket astro-casa 2>/dev/null || true
+  systemctl stop astro-casa-contas.service 2>/dev/null || true
   rm -rf "$CASA_DADOS" "$CASA_ENV" "$CASA_ADMIN" /etc/astro/casa-servico.env
   if command -v podman >/dev/null; then podman image prune -af >/dev/null 2>&1 || true; fi
 }

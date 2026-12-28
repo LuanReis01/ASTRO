@@ -47,9 +47,17 @@ export async function startHouse() {
     child.on("close", (code) => ok({ code, out, text }));
     child.stdin.end(typed);
   });
+  /** O serviço que liga contas, como o systemd o arranca na VM. */
+  const accounts = () => {
+    const path = join(config, "contas.sock");
+    const child = spawn(process.execPath, [CLI, "servir"], { env: { PATH: process.env["PATH"], ...env, ASTRO_HOME_SOCKET: path }, stdio: ["ignore", "inherit", "inherit"] });
+    return { path, stop: () => child.kill() };
+  };
   const requests = join(config, "pedidos.jsonl");
   return {
-    url, env, cli, stop,
+    url, env, cli, stop, accounts,
+    /** Junta aparelhos à conta do Smart Life. "cz" é uma tomada. */
+    add: (...found: Array<readonly [name: string, category: string]>) => writeFileSync(join(config, "aparelhos-novos.json"), JSON.stringify(found)),
     /** O que chegou ao Smart Life e à Amazon falsos. */
     asked: () => (existsSync(requests) ? readFileSync(requests, "utf8").trim().split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>) : []),
     forget: () => writeFileSync(requests, ""),

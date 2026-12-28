@@ -81,7 +81,8 @@
       "astro_mail_send",
       // Só aparecem com a casa ligada (ver docs/adr/0022-casa.md).
       "astro_home_list",
-      "astro_home_light",
+      "astro_home_set",
+      "astro_home_sync",
       "astro_home_say",
       "astro_home_alexa",
       "astro_improvements",
