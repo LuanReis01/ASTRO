@@ -1,8 +1,8 @@
 name: CI
 on:
   pull_request:
-  push:
-    branches: [main]
+  # Em main não se repete: gastava um terço dos minutos gratuitos. Pode correr-se à mão.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
