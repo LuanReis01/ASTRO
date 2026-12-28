@@ -23,7 +23,8 @@ const Rich = memo(({ text }: { text: string }) => (
   <div className="rich"><Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{text}</Markdown></div>
 ));
 
-export function Conversation({ store, state }: { store: Store; state: State }) {
+/** Sem `cards`, os pedidos à pessoa estão a ser mostrados noutro sítio. */
+export function Conversation({ store, state, cards }: { store: Store; state: State; cards: boolean }) {
   const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, homeLink, safety } = state;
   const sent = useMemo(() => {
     const bySend = new Map<string, Doc[]>();
@@ -107,9 +108,9 @@ export function Conversation({ store, state }: { store: Store; state: State }) {
         </div>
         {run && (run.text ? <article className="reply live"><Rich text={run.text} /></article> : <p className="thinking" role="status">Pensando…</p>)}
         {!run && outgoing.some((o) => !o.failed) && <p className="thinking" role="status">Enviando…</p>}
-        <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />
-        {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
-        {problem && <p className="problem" role="alert">{problem}</p>}
+        {cards && <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />}
+        {cards && homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
+        {cards && problem && <p className="problem" role="alert">{problem}</p>}
       </div>
     </div>
   );

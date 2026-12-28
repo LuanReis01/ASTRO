@@ -47,5 +47,5 @@ Write-Host "Pronto: o ASTRO passa a abrir com o Windows ($atalho)."
 
 if (-not $NaoAbrir) {
   Start-Process -FilePath $navegador -ArgumentList $argumentos
-  Write-Host 'Abri-o agora para o ligares: pede o código, aprova-o na VM e carrega no microfone, em cima.'
+  Write-Host 'Abri-o agora para o ligares: pede o código, aprova-o na VM e carrega em Ligar a escuta.'
 }

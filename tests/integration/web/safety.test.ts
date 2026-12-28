@@ -8,7 +8,7 @@ import { startFakeGoogle } from "../fake-google.ts";
 import { answer, script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair as pairClient } from "../paired.ts";
-import { IPHONE, PC, type Screen } from "./browser.ts";
+import { IPHONE, PC, type Screen, openTalk } from "./browser.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
 const PIN = "570264";
@@ -32,7 +32,7 @@ describe("autorizar mais tarde, PIN e paragem de emergência na página", { time
     await page.goto(`http://127.0.0.1:${gw.port}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
     return page;
   };
   const write = async (page: Page, text: string) => {

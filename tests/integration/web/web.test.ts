@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { answer, script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { IPHONE, PC, type Screen } from "./browser.ts";
+import { IPHONE, PC, type Screen, openTalk, closeTalk } from "./browser.ts";
 import { pair as pairClient } from "../paired.ts";
 import { startLine } from "./line.ts";
 import { startServe } from "./serve.ts";
@@ -65,7 +65,8 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     const code = command.match(/^sudo astro aprovar ([A-Z0-9]{4}-[A-Z0-9]{4})$/)?.[1];
     assert.ok(code, command);
     await gw.cli("pair", code, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Ligar a escuta" }).waitFor();
+    assert.equal(await page.getByLabel("Mensagem", { exact: true }).isVisible(), false, "à entrada só está o ASTRO");
   }
 
   const write = async (page: Page, text: string) => {
@@ -106,6 +107,8 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
 
   test("um código aprovado na VM liga o PC pela rede privada, sem copiar o token", async () => {
     await pair(pc);
+    await shot(pc.page, "pc-so-astro");
+    await openTalk(pc.page);
     await shot(pc.page, "pc-nova");
   });
 
@@ -113,6 +116,8 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     iphone = await visit(IPHONE, `http://127.0.0.1:${line.port}`);
     await shot(iphone.page, "iphone-ligar");
     await pair(iphone);
+    await shot(iphone.page, "iphone-so-astro");
+    await openTalk(iphone.page);
     await shot(iphone.page, "iphone-nova");
   });
 
@@ -138,7 +143,7 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await said(iphone.page, "E no domingo?").waitFor();
     await reply(iphone.page, "guarda-chuva").waitFor();
     await shot(page, "pc-conversa");
-    await iphone.page.getByRole("button", { name: "Conversas" }).click();
+    await iphone.page.getByRole("button", { name: "Lista de conversas" }).click();
     await iphone.page.getByRole("navigation", { name: "Conversas" }).getByRole("img", { name: "ASTRO" }).waitFor();
     await shot(iphone.page, "iphone-conversas");
     await iphone.page.getByRole("navigation").getByRole("button").nth(1).click();
@@ -175,6 +180,10 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
       await write(pc.page, script(`Esqueça o carro (${outcome})`, forget));
       const card = (page: Page) => page.getByRole("alertdialog");
       await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor()));
+      // Com a conversa fechada, o pedido continua à vista, e uma só vez.
+      await closeTalk(iphone.page);
+      await card(iphone.page).waitFor();
+      assert.equal(await iphone.page.getByLabel("Mensagem", { exact: true }).isVisible(), false);
       assert.match(await card(iphone.page).innerText(), /Apagar isto da memória.*O carro é um Clio/s);
       await shot(iphone.page, `iphone-autorizar-${outcome}`);
       if (outcome === "allow-once") {
@@ -184,6 +193,7 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
       }
       await card(iphone.page).getByRole("button", { name: choice }).click();
       await Promise.all([pc, iphone].map(({ page }) => card(page).waitFor({ state: "detached" })));
+      await openTalk(iphone.page);
       await idle(pc.page);
       // O modelo recebe o que a ferramenta devolveu: recusada, ou tentada sem base de dados.
       const refused = /Denied by user/.test(model.lastRequest().split(`(${outcome})`).at(-1) ?? "");
@@ -343,6 +353,7 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
   test("depois de uma atualização, a página recarrega sozinha, mas não com texto por enviar", async () => {
     const { page } = await visit(PC, address().replace(/\/astro\/$/, ""));
     await pair({ page, strays: [] });
+    await openTalk(page);
     const box = page.getByLabel("Mensagem", { exact: true });
     await page.evaluate(() => { (window as any).antiga = true; });
     const old = () => page.evaluate(() => (window as any).antiga === true);

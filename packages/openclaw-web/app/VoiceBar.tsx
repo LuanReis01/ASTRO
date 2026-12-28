@@ -16,14 +16,26 @@ const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
 
 const ASKS = "Diga “pode enviar” ou “cancela”";
 
-/** O eclipse e o estado da conversa falada. */
-export function VoiceBar({ voice }: { voice: Voice }) {
+/** Nestes estados basta a luz: sozinho no ecrã, o eclipse não leva legenda. Quem usa leitor de ecrã ouve-a na mesma. */
+const CLEAR: ReadonlySet<Mode> = new Set(["waiting", "open", "hearing", "thinking", "speaking"]);
+
+/** O eclipse e o estado da conversa falada. `alone` é quando só ele está no ecrã. */
+export function VoiceBar({ voice, alone }: { voice: Voice; alone: boolean }) {
   const { mode, problem, asks } = useSyncExternalStore(voice.watch, voice.get);
-  if (mode === "off") return problem ? <p className="ear problem" role="alert">{problem}</p> : null;
+  // Sem o desenho em movimento, a luz não diz nada: volta a legenda.
+  const [flat, setFlat] = useState(false);
+  const asking = asks && mode !== "hearing";
   return (
     <div className={`ear ${mode}`}>
-      <Orb voice={voice} mode={mode} />
-      <p role="status">{problem ?? (asks && mode !== "hearing" ? ASKS : SAYS[mode])}</p>
+      <Orb voice={voice} mode={mode} flat={flat} onFlat={setFlat} />
+      {mode === "off"
+        ? (
+          <>
+            {problem && <p className="problem" role="alert">{problem}</p>}
+            {alone && <button className="listen" onClick={() => void voice.start()}>Ligar a escuta</button>}
+          </>
+        )
+        : <p role="status" className={alone && !flat && !problem && !asking && CLEAR.has(mode) ? "unseen" : undefined}>{problem ?? (asking ? ASKS : SAYS[mode])}</p>}
     </div>
   );
 }
@@ -42,16 +54,15 @@ export function VoiceSwitch({ voice }: { voice: Voice }) {
 }
 
 /** O eclipse: a voz da pessoa é puxada para o disco e a do ASTRO sai dele em ondas. */
-function Orb({ voice, mode }: { voice: Voice; mode: Mode }) {
+function Orb({ voice, mode, flat, onFlat }: { voice: Voice; mode: Mode; flat: boolean; onFlat: (flat: true) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const now = useRef(mode);
-  const [flat, setFlat] = useState(false);
   useEffect(() => { now.current = mode; }, [mode]);
   useEffect(() => {
     if (!canvas.current) return;
     const stop = animate(canvas.current, () => now.current, () => voice.levels());
-    if (!stop) setFlat(true);
+    if (!stop) onFlat(true);
     return stop;
-  }, [voice]);
+  }, [voice, onFlat]);
   return <div className="orb" aria-hidden="true">{flat ? <Mark /> : <canvas ref={canvas} />}</div>;
 }

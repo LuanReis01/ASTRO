@@ -16,15 +16,15 @@ Só ouve com o PC ligado, acordado e com a sessão iniciada. A palavra é reconh
    ```
 
 3. Abre-se a janela do ASTRO, já na conversa. Se aparecer **Pedir código**, confirma que o Tailscale do PC está ligado na tua conta.
-4. Em cima, carrega no **microfone**. Quando o Edge perguntar, escolhe **Permitir**.
-5. Quando aparecer **Diga "ASTRO" e faça o seu pedido**, experimenta: "ASTRO, que horas são?".
+4. Carrega em **Ligar a escuta**. Quando o Edge perguntar, escolhe **Permitir**.
+5. Quando o botão desaparecer e ficar só o eclipse, experimenta: "ASTRO, que horas são?".
 
 Estes passos são só da primeira vez. Daí em diante abre e fica à escuta sozinho.
 
 ## 2. Usar
 
 - Diz **"ASTRO"** e o pedido, de seguida ou com uma pequena pausa. Ouves dois toques curtos quando ele te reconhece.
-- Depois da resposta, podes continuar a conversa **sem repetir o nome**, enquanto a página disser **Pode falar**.
+- Depois da resposta, podes continuar a conversa **sem repetir o nome**, enquanto a luz do eclipse estiver mais viva. Com **Conversas** aberto, a página diz também **Pode falar**.
 - Para acabar, diz **"é só isso"** ou **"tchau"**. Com 10 segundos de silêncio, acaba sozinho e ouves dois toques a descer. Daí em diante, volta a chamá-lo por "ASTRO".
 - Para o interromper enquanto fala, diz **"ASTRO"**. "ASTRO, para" cala-o. Os outros sons não o param.
 - Se um pedido precisar de autorização, ele avisa e tu decides no ecrã. Um e-mail curto é lido em voz alta: quando ele acabar, diz **"pode enviar"** ou **"cancela"**.
@@ -32,7 +32,7 @@ Estes passos são só da primeira vez. Daí em diante abre e fica à escuta sozi
 
 ## 3. Desligar
 
-Para parar de ouvir por agora, carrega outra vez no microfone. Para deixar de abrir com o Windows:
+Para parar de ouvir por agora, abre **Conversas** e carrega no microfone, em cima. Para deixar de abrir com o Windows:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File "$HOME\ASTRO\infra\windows\ouvir-sempre.ps1" -Remover

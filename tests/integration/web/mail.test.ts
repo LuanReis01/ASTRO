@@ -6,7 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { startFakeGoogle } from "../fake-google.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
-import { IPHONE } from "./browser.ts";
+import { IPHONE, openTalk } from "./browser.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
 const BODY = `Oi, Ana!\n\n${"Obrigado pelo convite. Consigo ir na sexta, depois do trabalho. ".repeat(12)}\n\nÚltima linha: levo a sobremesa.`;
@@ -28,7 +28,7 @@ describe("autorizar um e-mail na página", { timeout: 120_000 }, () => {
     await page.goto(`http://127.0.0.1:${gw.port}/astro/`);
     await page.getByRole("button", { name: "Pedir código" }).click();
     await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await page.getByLabel("Mensagem", { exact: true }).waitFor();
+    await openTalk(page);
   });
   after(async () => {
     await browser?.close();
