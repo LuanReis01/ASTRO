@@ -1,6 +1,7 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { allowedByPolicy } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
+import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { HOME_URL, withHome } from "./connection.ts";
@@ -57,6 +58,7 @@ export default definePluginEntry({
     const zone = api.config.agents?.defaults?.userTimezone;
     if (!zone) throw new Error("astro-home: falta agents.defaults.userTimezone");
     const routines = new Routines(pool, zone);
+    const habits = new Habits(pool, zone);
     const perform = async ({ name, steps }: Routine) => {
       const { failures } = await home((send) => runSteps(send, steps)).catch(() => ({ failures: ["a casa não respondeu"] }));
       await routines.ran(name, failures).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
@@ -107,7 +109,10 @@ export default definePluginEntry({
     }, { scope: "operator.admin" });
     api.on("before_agent_reply", async (event, { runId }) => {
       const text = await shortcut.reply(event.cleanedBody, runId);
-      return text === undefined ? undefined : { handled: true, reply: { text } };
+      if (text === undefined) return undefined;
+      // O modelo não chega a ver esta ordem, por isso conta-se aqui.
+      await habits.hear(event.cleanedBody).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
+      return { handled: true, reply: { text } };
     }, { eligibleTriggers: ["user"] });
     // O OpenClaw esconde do modelo as respostas que não são dele. Sem este aviso, veria uma ordem por cumprir e podia repeti-la.
     api.on("before_prompt_build", async ({ messages }) => {
