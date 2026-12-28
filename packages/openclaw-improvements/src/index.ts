@@ -1,9 +1,10 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
+import { fire, orderFor, takeTask } from "./handoff.ts";
 import { research, type Page, type Web } from "./research.ts";
 import { Improvements } from "./store.ts";
-import { alertOf, bodyOf } from "./tell.ts";
+import { alertOf, bodyOf, deliveryOf } from "./tell.ts";
 import { createTool, TOOL } from "./tools.ts";
 
 const TICK_MS = 10_000;
@@ -31,6 +32,7 @@ export default definePluginEntry({
     const zone = api.config.agents?.defaults?.userTimezone;
     if (!zone) throw new Error("astro-improvements: falta agents.defaults.userTimezone");
     const { model, registry = "https://registry.npmjs.org" } = (api.pluginConfig ?? {}) as { model?: string; registry?: string };
+    const task = takeTask();
     const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-improvements: ${error.message}`));
@@ -63,7 +65,7 @@ export default definePluginEntry({
     api.registerTool({
       contextVersion: 2,
       create: (context) => context.senderIsOwner === true && context.sessionKey !== undefined
-        ? [createTool(improvements, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent })]
+        ? [createTool(improvements, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent }, task !== undefined)]
         : null,
     }, { names: [TOOL] });
 
@@ -97,21 +99,38 @@ export default definePluginEntry({
       }
     }
 
-    async function tell(): Promise<void> {
-      const news = await improvements.untold();
-      if (!news) return;
-      const { sessionKey } = news;
+    async function deliver(): Promise<void> {
+      if (!task) return;
+      const next = await improvements.claimDelivery();
+      if (!next) return;
+      const outcome = await fire(task, orderFor(next));
+      await improvements.delivered(next.number, next.attempts, outcome);
+      if (outcome.kind === "sent") api.logger.info(`astro-improvements: melhoria ${next.number} entregue`);
+      else warn(`a melhoria ${next.number} não foi entregue: ${outcome.kind === "failed" ? outcome.why : "volto a tentar"}`);
+    }
+
+    /** Escreve na conversa, uma só vez. Falso se ainda não há onde escrever. */
+    async function post(sessionKey: string | null, text: string, key: string): Promise<boolean> {
       // Sem nenhuma conversa ainda, espera pela primeira.
-      if (sessionKey === null) return;
+      if (sessionKey === null) return false;
       const { system } = api.runtime;
       const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
       // A conversa foi apagada: a próxima em que ele falar toma o lugar dela.
-      if (!generation) return;
-      const result = await system.postSessionNotice({ generation, notice: { type: "improvements", text: bodyOf(news), data: {} }, idempotencyKey: `astro-improvements:${news.id}` });
+      if (!generation) return false;
+      const result = await system.postSessionNotice({ generation, notice: { type: "improvements", text, data: {} }, idempotencyKey: `astro-improvements:${key}` });
       if (result.status === "failed") throw new Error(String(result.error));
-      if (result.status !== "posted") return;
+      return result.status === "posted";
+    }
+
+    async function tell(): Promise<void> {
+      const delivery = await improvements.untoldDelivery();
+      if (delivery && await post(delivery.sessionKey, deliveryOf(delivery), `entrega:${delivery.number}:${delivery.at.getTime()}`)) {
+        await improvements.toldDelivery(delivery.number);
+      }
+      const news = await improvements.untold();
+      if (!news || !await post(news.sessionKey, bodyOf(news), news.id)) return;
       await improvements.told(news.id);
-      const alert = alertOf(news, sessionKey);
+      const alert = alertOf(news, news.sessionKey!);
       if (alert) await askAlert(alert).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
     }
 
@@ -125,6 +144,7 @@ export default definePluginEntry({
         scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { await improvements.prepare(); await search(scheduler.signal); }) });
         // À parte, para uma pesquisa demorada não atrasar o que já está pronto.
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("contar", tell) });
+        scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", deliver) });
       },
       stop: () => pool.end(),
     });

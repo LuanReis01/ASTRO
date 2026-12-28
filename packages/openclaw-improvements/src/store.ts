@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { UNSURE, type Outcome } from "./handoff.ts";
 import type { Proposal } from "./research.ts";
 
 export type Status = "proposed" | "approved" | "rejected";
@@ -6,6 +7,19 @@ export interface Improvement extends Proposal {
   readonly number: number;
   readonly status: Status;
   readonly adjustments: string | null;
+}
+/** Uma melhoria aprovada, e em que ponto está a entrega a quem a constrói. */
+export interface Delivery {
+  readonly state: "waiting" | "sending" | "sent" | "failed";
+  readonly url: string | null;
+  readonly note: string | null;
+}
+export interface DeliveryNews extends Delivery {
+  readonly number: number;
+  readonly title: string;
+  readonly sessionKey: string | null;
+  /** Quando se soube o resultado. */
+  readonly at: Date;
 }
 /** Uma pesquisa acabada que ainda não se contou à pessoa. */
 export interface News {
@@ -19,6 +33,10 @@ const MAX_ATTEMPTS = 3;
 const ASKED_PER_DAY = 3;
 /** Enquanto uma pesquisa corre, outra não começa. Se o ASTRO parar a meio, recomeça depois disto. */
 const LEASE = "20 minutes";
+/** Um pedido que não acabou neste tempo ficou a meio, por exemplo porque o ASTRO reiniciou. */
+const SENDING = "5 minutes";
+/** De meia em meia hora, isto dá um dia. */
+const MAX_DELIVERIES = 48;
 const COLUMNS = "number, title, news, benefit, change, risk, sources, status, adjustments";
 
 /** As próximas 10h de domingo, na hora local. */
@@ -125,8 +143,10 @@ export class Improvements {
   }
 
   /** As que esperam resposta e as aprovadas. As recusadas não voltam a aparecer. */
-  async open(): Promise<Improvement[]> {
-    return (await this.#pool.query<Improvement>(`select ${COLUMNS} from memory.improvements where status <> 'rejected' order by number`)).rows;
+  async open(): Promise<Array<Improvement & { delivery: Delivery | null }>> {
+    return (await this.#pool.query<Improvement & { delivery: Delivery | null }>(
+      `select ${COLUMNS}, (select json_build_object('state', state, 'url', url, 'note', note) from memory.improvement_handoffs h where h.number = i.number) as delivery
+       from memory.improvements i where status <> 'rejected' order by number`)).rows;
   }
 
   /** As que já se contaram e ainda não têm resposta. */
@@ -136,10 +156,56 @@ export class Improvements {
        where status = 'proposed' and told_at is not null order by number`)).rows.map((row) => row.number);
   }
 
-  /** O título tem de ser o da proposta: é por ele que a pessoa sabe o que está a decidir. */
-  async decide(number: number, title: string, status: "approved" | "rejected", adjustments?: string): Promise<Improvement | undefined> {
-    return (await this.#pool.query<Improvement>(
-      `update memory.improvements set status = $3, adjustments = $4, decided_at = now() where number = $1 and title = $2 returning ${COLUMNS}`,
-      [number, title, status, adjustments ?? null])).rows[0];
+  /**
+   * O título tem de ser o da proposta: é por ele que a pessoa sabe o que está a decidir.
+   * Depois de entregue já não muda. Se a entrega falhou, aprovar outra vez volta a tentá-la.
+   */
+  async decide(number: number, title: string, status: "approved" | "rejected", adjustments?: string): Promise<Improvement | "delivered" | undefined> {
+    return this.#inside(async (db) => {
+      const { rows: [found] } = await db.query("select 1 from memory.improvements where number = $1 and title = $2 for update", [number, title]);
+      if (!found) return undefined;
+      if ((await db.query("select 1 from memory.improvement_handoffs where number = $1 and state in ('sending', 'sent')", [number])).rowCount) return "delivered";
+      await db.query("delete from memory.improvement_handoffs where number = $1", [number]);
+      return (await db.query<Improvement>(
+        `update memory.improvements set status = $2, adjustments = $3, decided_at = now() where number = $1 returning ${COLUMNS}`,
+        [number, status, adjustments ?? null])).rows[0];
+    });
+  }
+
+  /** Fica com uma melhoria aprovada para a entregar. Marca-a antes de o pedido sair, para nunca sair duas vezes. */
+  async claimDelivery(now = new Date()): Promise<(Improvement & { attempts: number }) | undefined> {
+    return this.#inside(async (db) => {
+      await db.query(`update memory.improvement_handoffs set state = 'failed', note = $2 where state = 'sending' and next_at < $1::timestamptz - interval '${SENDING}'`, [now, UNSURE]);
+      const { rows: [next] } = await db.query<Improvement>(
+        `select ${COLUMNS} from memory.improvements i where status = 'approved'
+           and not exists (select 1 from memory.improvement_handoffs h where h.number = i.number and (state <> 'waiting' or next_at > $1))
+         order by number limit 1 for update`, [now]);
+      if (!next) return undefined;
+      const { rows: [row] } = await db.query<{ attempts: number }>(
+        `insert into memory.improvement_handoffs (number, state, next_at) values ($1, 'sending', $2)
+         on conflict (number) do update set state = 'sending', next_at = $2, attempts = improvement_handoffs.attempts + 1
+           where improvement_handoffs.state = 'waiting' and improvement_handoffs.next_at <= $2 returning attempts`, [next.number, now]);
+      // Outro pedido ficou com ela entretanto.
+      return row && { ...next, attempts: row.attempts };
+    });
+  }
+
+  async delivered(number: number, attempts: number, outcome: Outcome, now = new Date()): Promise<void> {
+    const done: Outcome = outcome.kind === "later" && attempts >= MAX_DELIVERIES ? { kind: "failed", why: "o serviço não aceitou o pedido durante um dia" } : outcome;
+    const seconds = done.kind === "later" ? Math.min(Math.max(done.seconds, 30 * 60), 24 * 3600) : 0;
+    await this.#pool.query(
+      `update memory.improvement_handoffs set state = $2, url = $3, note = $4, next_at = $5::timestamptz + make_interval(secs => $6) where number = $1`,
+      [number, done.kind === "later" ? "waiting" : done.kind, done.kind === "sent" ? done.url : null, done.kind === "failed" ? done.why : null, now, seconds]);
+  }
+
+  async untoldDelivery(): Promise<DeliveryNews | undefined> {
+    return (await this.#pool.query<DeliveryNews>(
+      `select h.number, i.title, h.state, h.url, h.note, h.next_at as at, p.session_key as "sessionKey"
+       from memory.improvement_handoffs h join memory.improvements i using (number) cross join memory.improvement_plan p
+       where h.state in ('sent', 'failed') and h.told_at is null order by h.number limit 1`)).rows[0];
+  }
+
+  async toldDelivery(number: number): Promise<void> {
+    await this.#pool.query("update memory.improvement_handoffs set told_at = now() where number = $1", [number]);
   }
 }

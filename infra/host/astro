@@ -88,6 +88,8 @@ cmd_estado() {
 
   if [[ -s $CFG/google.env ]]; then echo "Google:        calendário e e-mail ligados"
   else echo "Google:        por ligar (sudo astro google)"; fi
+  if [[ -s $CFG/melhorias.env ]]; then echo "Melhorias:     as aprovadas vão para o Claude na nuvem"
+  else echo "Melhorias:     as aprovadas ficam só na lista (sudo astro melhorias)"; fi
   if ! casa_ligada; then echo "Casa:          por ligar (sudo astro casa luz)"
   elif casa_responde; then echo "Casa:          a funcionar"
   else echo "Casa:          não responde"; fi
@@ -463,7 +465,7 @@ copia_criar() (
   install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
   memoria_guardar "$tmp/astro/memoria.dump" || erro "Não foi possível copiar a memória."
   find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
-  for f in gateway.env modelo.env google.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
+  for f in gateway.env modelo.env google.env melhorias.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
   if casa_ligada; then casa_guardar "$tmp/astro/casa" || erro "Não foi possível copiar as ligações da casa."; fi
@@ -524,7 +526,7 @@ copia_repor() (
   mv "$estado" "$DADOS/openclaw"
   chown -R astro:astro "$DADOS/openclaw"
   chmod 700 "$DADOS/openclaw"
-  for f in gateway.env modelo.env google.env voz.env copia.pub alertas.url; do
+  for f in gateway.env modelo.env google.env melhorias.env voz.env copia.pub alertas.url; do
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
@@ -628,7 +630,7 @@ google_cli() (
 )
 
 # Com o travão puxado, a mudança conta quando ele se soltar.
-google_reiniciar() { [[ -e $TRAVAO ]] || systemctl restart astro-gateway || erro "O ASTRO não arrancou. Ver: sudo astro registos"; }
+gateway_reiniciar() { [[ -e $TRAVAO ]] || systemctl restart astro-gateway || erro "O ASTRO não arrancou. Ver: sudo astro registos"; }
 
 cmd_google() {
   local id segredo novo
@@ -642,7 +644,7 @@ cmd_google() {
       novo=$(ASTRO_GOOGLE_ID=$id ASTRO_GOOGLE_SECRET=$segredo google_cli ligar) || erro "A conta Google não ficou ligada. Nada foi alterado."
       (umask 077; printf '%s\n' "$novo" >"$CFG/google.env.novo")
       mv "$CFG/google.env.novo" "$CFG/google.env"
-      google_reiniciar
+      gateway_reiniciar
       ok "Conta Google ligada. Experimenta: \"ASTRO, o que tenho no calendário esta semana?\""
       ;;
     testar)
@@ -654,10 +656,54 @@ cmd_google() {
       [[ -s $CFG/google.env ]] || erro "A conta Google não está ligada."
       google_cli revogar || echo "Aviso: o Google não confirmou. Remove o ASTRO em https://myaccount.google.com/connections"
       rm -f "$CFG/google.env"
-      google_reiniciar
+      gateway_reiniciar
       ok "Conta Google desligada. Os e-mails e eventos no Google ficam como estavam."
       ;;
     *) erro "Uso: sudo astro google [testar|desligar]" ;;
+  esac
+}
+
+# Confirma o acesso à tarefa do Claude na nuvem, sem começar um trabalho. O código vai no ambiente, nunca nos argumentos.
+melhorias_testar() (
+  set -a
+  # shellcheck source=/dev/null
+  . "$HOST/sistema/ambiente.env"
+  # shellcheck source=/dev/null
+  . "$1"
+  set +a
+  cd "$HOME"
+  exec setpriv --reuid=astro --regid=astro --init-groups --no-new-privs \
+    /opt/astro/node/bin/node /opt/astro/packages/openclaw-improvements/dist/cli.js
+)
+
+cmd_melhorias() {
+  local url codigo novo=$CFG/melhorias.env.novo
+  case ${1:-} in
+    "")
+      echo "Precisas do endereço (Fire URL) e do código de acesso da tarefa que criaste no Claude. O guia é infra/melhorias/ligar.md."
+      read -rp "Fire URL: " url
+      [[ $url =~ ^https://api\.anthropic\.com/v1/claude_code/routines/(trig_[A-Za-z0-9]+)/fire$ ]] || erro "O endereço tem de ser https://api.anthropic.com/v1/claude_code/routines/trig_.../fire. Nada foi alterado."
+      url=${BASH_REMATCH[1]}
+      codigo=$(ler_segredo "Código de acesso")
+      [[ $codigo =~ ^sk-ant-oat01-[A-Za-z0-9_-]+$ ]] || erro "O código de acesso começa por sk-ant-oat01-. Nada foi alterado."
+      (umask 077; printf 'ASTRO_MELHORIAS_TAREFA=%s\nASTRO_MELHORIAS_CODIGO=%s\n' "$url" "$codigo" >"$novo")
+      melhorias_testar "$novo" || { rm -f "$novo"; erro "O acesso não foi aceite. A razão está acima. Nada foi alterado."; }
+      mv "$novo" "$CFG/melhorias.env"
+      gateway_reiniciar
+      ok "Pronto. As melhorias que aprovares passam a ir para o Claude na nuvem."
+      ;;
+    testar)
+      [[ -s $CFG/melhorias.env ]] || erro "A tarefa do Claude não está ligada."
+      melhorias_testar "$CFG/melhorias.env" || erro "O Claude recusou o acesso. A razão está acima."
+      ok "O Claude aceita o código de acesso."
+      ;;
+    desligar)
+      [[ -s $CFG/melhorias.env ]] || erro "A tarefa do Claude não está ligada."
+      rm -f "$CFG/melhorias.env"
+      gateway_reiniciar
+      ok "Desligada. Para o código deixar de servir, apaga também a tarefa em https://claude.ai/code/routines"
+      ;;
+    *) erro "Uso: sudo astro melhorias [testar|desligar]" ;;
   esac
 }
 
@@ -719,6 +765,8 @@ Uso: sudo astro COMANDO
   ecra aprovar               Aprova o PC que está à espera
   google                     Liga o calendário e o e-mail do Google
   google testar | desligar   Confirma a ligação | retira o acesso
+  melhorias                  Liga a tarefa do Claude que constrói as melhorias aprovadas
+  melhorias testar | desligar   Confirma o acesso | apaga-o
   casa luz | alexa           Liga as luzes do Smart Life | a Alexa
   casa testar | desligar     Confirma as ligações | retira tudo
   copia chave                Cria a chave que cifra as cópias de segurança
@@ -751,6 +799,7 @@ case $comando in
   telemovel) cmd_telemovel ;;
   ecra) cmd_ecra "$@" ;;
   google) cmd_google "$@" ;;
+  melhorias) cmd_melhorias "$@" ;;
   casa) cmd_casa "$@" ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;

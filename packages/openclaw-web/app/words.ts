@@ -22,7 +22,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
-  astro_improvements: "Aprovar esta melhoria do ASTRO?",
+  astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
 
 const DAY = 86_400_000;

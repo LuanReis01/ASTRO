@@ -1,5 +1,5 @@
 import type { Alert } from "@astro/openclaw-agenda/bridge";
-import type { Improvement, News } from "./store.ts";
+import type { DeliveryNews, Improvement, News } from "./store.ts";
 
 const one = (p: Improvement) => [
   `**${p.number}. ${p.title}**`,
@@ -20,6 +20,12 @@ export function bodyOf({ note, proposals }: News): string {
     ...proposals.map(one),
     `Você decide. Diga, por exemplo, “aprova a ${n}”, “aprova a ${n}, mas só no PC” ou “recusa a ${n}”. Nada muda no ASTRO sem o seu sim.`,
   ].join("\n\n");
+}
+
+export function deliveryOf({ number, title, state, url, note }: DeliveryNews): string {
+  return state === "sent"
+    ? `🛠️ **Melhoria ${number}, ${title}:** entreguei ao Claude, que vai escrever e testar o código. Pode acompanhar em ${url}. No fim ele deixa uma proposta de alteração no GitHub, e eu só mudo na próxima atualização.`
+    : `🛠️ **Melhoria ${number}, ${title}:** não consegui entregar ao Claude: ${note}. Continua na lista. Para eu tentar outra vez, diga “aprova de novo a ${number}”.`;
 }
 
 export function alertOf({ proposals }: News, sessionKey: string): Alert | undefined {

@@ -23,6 +23,9 @@
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
 | O ASTRO diz que o Google recusou a ligação | `sudo astro google testar` diz porquê. Mudar a palavra-passe do Google retira o acesso: correr `sudo astro google` outra vez |
 | Tirar ao ASTRO o acesso ao Google | `sudo astro google desligar` |
+| Passar as melhorias aprovadas ao Claude, que as constrói | Seguir [este guia](../../infra/melhorias/ligar.md), uma vez |
+| O ASTRO diz que não conseguiu entregar uma melhoria | `sudo astro melhorias testar` diz porquê. Depois, dizer-lhe "aprova de novo a 1" |
+| Deixar de as entregar | `sudo astro melhorias desligar` |
 | Ligar a luz e a Alexa | Seguir [este guia](../../infra/casa/ligar.md), uma vez |
 | A luz ou a Alexa deixaram de responder ao ASTRO | `sudo astro casa testar` diz qual falha e o que correr |
 | Tirar ao ASTRO a luz e a Alexa | `sudo astro casa desligar` |
