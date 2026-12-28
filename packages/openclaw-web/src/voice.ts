@@ -21,7 +21,7 @@ const NOTES: Readonly<Record<string, string>> = {
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
   + "Se as palavras não fizerem sentido como pedido, pense no que soa parecido (“coração” pode ser “que horas são”) e responda a isso. "
   + "Se não descobrir, pergunte o que a pessoa disse. Nunca faça uma ação com base num palpite: confirme primeiro. "
-  + "Se for pesquisar na internet, escreva antes, e só dessa vez, uma frase curta e natural a dizer o que vai ver, porque a pessoa está à espera em silêncio. Nunca adiante o resultado. "
+  + "Comece logo pela resposta. Antes de usar uma ferramenta não escreva nada: nem “deixa eu ver”, nem “um instante”, nem o que vai fazer. Só um trabalho entregue a um agente, que demora mais de um minuto, se anuncia numa frase. "
   + "A resposta vai ser ouvida: siga as regras de “Quando a conversa é por voz”.";
 
 const UNNAMED = " A conversa já estava aberta, por isso a pessoa não precisou de dizer o seu nome. Se for claramente a televisão ou uma conversa com outra pessoa, "

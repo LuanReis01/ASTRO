@@ -40,8 +40,9 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     await app.say("dia", answer("O gato chama-se Faísca", { text: "Que nome luminoso!" }));
     assert.match(free.lastRequest(), /O gato chama-se Faísca/);
     assert.equal(claude.requests.length, 0);
-    const { reasoning_effort, max_tokens, max_completion_tokens, headers } = free.lastOptions() as any;
-    assert.equal(reasoning_effort, "low");
+    const { chat_template_kwargs, max_tokens, max_completion_tokens, headers } = free.lastOptions() as any;
+    // A pensar antes, a voz ficava segundos em silêncio.
+    assert.deepEqual(chat_template_kwargs, { enable_thinking: false });
     assert.equal(max_completion_tokens ?? max_tokens, 4096);
     assert.equal(headers["x-session-affinity"], "astro");
     // As horas vão na mensagem. Com esta ferramenta, o modelo fazia uma segunda volta para as dizer.
@@ -54,13 +55,31 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     const out = await gw.cli("security", "audit", "--json");
     const report = JSON.parse(out.slice(out.indexOf("{"))) as { summary: { critical: number }; suppressedFindings: Array<{ finding?: { detail: string }; detail?: string }> };
     assert.equal(report.summary.critical, 0, out);
-    assert.match(JSON.stringify(report.suppressedFindings), /qwen3\.8.*web=\[web_search\]/);
+    assert.match(JSON.stringify(report.suppressedFindings), /gemma-4.*web=\[web_search\]/);
+  });
+
+  test("o modelo gratuito recebe um pedido pequeno e abre as ferramentas de que precisa", async () => {
+    await app.say("leve", answer("Olá, ASTRO", { text: "Olá!" }));
+    assert.ok(!free.lastTools().includes("sessions_search"), free.lastTools().join(", "));
+    const size = free.lastBody().length + JSON.stringify(free.lastOptions()["tools"]).length;
+    // Eram uns 50 000 caracteres, e a quota da Cloudflare só dava para umas 20 mensagens por dia.
+    assert.ok(size < 17_000, `o pedido tem ${size} caracteres`);
+    assert.match(free.lastRequest(), /## Autorização.*## Conteúdo de fora/s);
+
+    await app.say("leve", script("E a Joana?", tool("astro_tools_open", { groups: ["conversas"] }), tool("sessions_search", { query: "Joana" })));
+    assert.ok(free.lastTools().includes("sessions_search"), free.lastTools().join(", "));
+    const audit = readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8");
+    assert.match(audit, /"tool":"astro_tools_open","level":1,"outcome":"allow"/);
+    assert.match(audit, /"tool":"sessions_search","level":1,"outcome":"allow"/);
   });
 
   test("um pedido difícil passa sozinho para o Sonnet, que conhece a conversa", async () => {
     await app.say("dia", "Cria uma planilha com as despesas dele");
     assert.equal(claude.requests.length, 1);
     assert.equal(claude.requests[0]?.model, "claude-sonnet-5-6");
+    // Ao Claude vão todas as ferramentas, por isso não precisa da que as abre.
+    assert.ok(claude.requests[0].tools.includes("mcp__openclaw__sessions_search"), claude.requests[0].tools.join(", "));
+    assert.ok(!claude.requests[0].tools.includes("mcp__openclaw__astro_tools_open"));
     assert.match(claude.requests[0].body, /Usuário: O gato chama-se Faísca.*ASTRO: Que nome luminoso!/);
   });
 

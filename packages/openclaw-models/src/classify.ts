@@ -11,7 +11,7 @@ const words = (...alternatives: string[]) => new RegExp(`\\b(?:${alternatives.jo
 
 const VERB = "us[ae]r?|mud[ae]r?|pass[ae]r?|troc[ae]r?|volt[ae]r?|respond[ae]r?|faz|faca|pens[ae]r?";
 const ASK_PRO = new RegExp(`\\b(?:${VERB})\\b[^.!?\\n]{0,30}\\b(?:pro|sonnet|claude)\\b|\\bmodo (?:pro|complexo)\\b`);
-const ASK_FREE = new RegExp(`\\b(?:${VERB})\\b[^.!?\\n]{0,30}\\b(?:gratuit[ao]s?|gratis|modo normal|chatgpt|qwen)\\b|\\bmodo (?:normal|gratuito)\\b`);
+const ASK_FREE = new RegExp(`\\b(?:${VERB})\\b[^.!?\\n]{0,30}\\b(?:gratuit[ao]s?|gratis|modo normal|chatgpt|gemma)\\b|\\bmodo (?:normal|gratuito)\\b`);
 
 /** Pedem raciocínio mesmo quando falam da agenda ou da casa. */
 const ANALYSIS = words("analis[ae](?:r|s|ndo)?", "analises", "compar[ae]r?", "comparacao", "comparativo", "avali[ae]r?", "avaliacao");

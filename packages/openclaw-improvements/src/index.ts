@@ -80,7 +80,7 @@ export default definePluginEntry({
         toolAuthority.assertActive();
         // Só os números: o texto das propostas vem de fora e só entra se ele perguntar por elas.
         return waiting.length === 0 ? undefined
-          : { prependContext: `Melhorias do ASTRO à espera da decisão do usuário: ${waiting.join(", ")}. Só fale delas se ele falar; use ${TOOL}.` };
+          : { prependContext: `Melhorias do ASTRO à espera da decisão do usuário: ${waiting.join(", ")}. Só fale delas se ele falar.` };
       } catch (error) {
         warn(`não foi possível ler as propostas: ${String(error)}`);
         return undefined;
