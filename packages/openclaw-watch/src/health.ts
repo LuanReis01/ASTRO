@@ -62,8 +62,8 @@ function lasting(ms: number): string {
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const listed = (parts: readonly string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}`);
 
-const BRANDS: Readonly<Record<string, string>> = { "workers-ai": "Qwen", "openai": "ChatGPT", "anthropic": "Claude", "claude-cli": "Claude" };
-const brand = (model: string) => BRANDS[model.split("/")[0]!] ?? model;
+const BRANDS: ReadonlyArray<readonly [RegExp, string]> = [[/gemma/i, "Gemma"], [/qwen/i, "Qwen"], [/^openai|gpt/i, "ChatGPT"], [/claude/i, "Claude"]];
+const brand = (model: string) => BRANDS.find(([pattern]) => pattern.test(model))?.[1] ?? model;
 
 /** O relatório, em frases curtas, para se ler e para se ouvir. */
 export function report(checked: Checked | undefined, signs: Signs, now = Date.now()): string {
@@ -91,8 +91,8 @@ const END = "(?: (?:completo|agora|por favor|astro))*";
 const ASKED = new RegExp(`^${START}(?:(?:relatorio|status|estado|diagnostico|autodiagnostico)(?: (?:geral|completo))? (?:de|do|dos) (?:seus |teus )?sistemas?|(?:auto ?)?diagnostico|status(?: geral)?|relatorio de status`
   + `|(?:como )?(?:estao|esta|andam) (?:os |o )?(?:seus |teus )?sistemas?|(?:esta )?tudo funcionando(?: (?:com voce|contigo|ai))?|todos os sistemas (?:funcionando|operacionais))${END}$`);
 
-/** A pessoa pergunta como está o próprio ASTRO, e mais nada. */
-export const asksReport = (message: string) => message.length <= 80 && ASKED.test(plain(message));
+/** A pessoa pergunta como está o próprio ASTRO, e mais nada. Um texto começado por "/" é uma mensagem como as outras. */
+export const asksReport = (message: string) => message.length <= 80 && !message.trimStart().startsWith("/") && ASKED.test(plain(message));
 
 const ABOUT = /\b(?:sistemas?|diagnostico|funciona|funcionando|funcionar|avari\w*|defeito|problemas?|falh\w*|quebr\w*|copias? de seguranca|backup|aviso|avisou|disco|responde)\b/;
 /** A mensagem pode ser sobre o estado do ASTRO. Na dúvida, o relatório vai com ela. */

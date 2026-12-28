@@ -112,7 +112,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     const { width, height } = (await page.locator(".orb").boundingBox())!;
     assert.ok(width === height && height > 600, `o eclipse enche o ecrã também à espera: ${width} x ${height}`);
     await shot(page, "pc-voz-espera");
-    await until("pedir os avisos", () => voice.spoken.length >= 5);
+    await until("pedir os avisos", () => voice.spoken.length >= 2);
     voice.speakFor(2);
 
     await mode(page, "hearing");
@@ -121,7 +121,6 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.equal(await page.locator(".said").innerText(), "Que horas é a reunião?", "o nome não faz parte do pedido");
     await mode(page, "speaking");
     await shot(page, "pc-voz-falar");
-    // Numa máquina lenta, o "um instante" pode vir antes.
     await until("dizer a resposta", () => voice.spoken.includes("Já são quase três da tarde."));
     const seconds = voice.heard[0]!.length / RATE;
     assert.ok(seconds > 1.4 && seconds < 7, `gravou ${seconds} s`);
@@ -200,9 +199,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await startAnew(noisy);
     const [heard, spoken] = [voice.heard.length, voice.spoken.length];
     await listen(noisy);
-    await until("pedir os avisos", () => voice.spoken.length >= spoken + 5);
+    await until("pedir os avisos", () => voice.spoken.length >= spoken + 2);
     voice.speakFor(20);
-    // Antes pode dizer "um instante".
     await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Já são quase três da tarde."));
     await mode(noisy, "speaking");
     // Regista qualquer mudança de estado enquanto há barulho.
@@ -295,7 +293,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await startAnew(target);
     const spoken = voice.spoken.length;
     await listen(target);
-    await until("preparar as frases", () => voice.spoken.length >= spoken + 8);
+    await until("preparar as frases", () => voice.spoken.length >= spoken + 5);
     voice.speakFor(20);
     await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Já são quase três da tarde."));
     await mode(target, "speaking");

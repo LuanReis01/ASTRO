@@ -418,7 +418,7 @@ repor_em_limpo() {
   grep -F "falta entrar outra vez na conta Claude" "$trabalho/repor.log" || return 1
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
-  jq -e '.agents.defaults.model.primary == "workers-ai/@cf/qwen/qwen3.8-27b"' /etc/astro/openclaw/modelo.json5 || return 1
+  jq -e '.agents.defaults.model.primary == "workers-ai/@cf/google/gemma-4-26b-a4b-it"' /etc/astro/openclaw/modelo.json5 || return 1
   grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env && astro google testar || return 1
   grep -qF "PC de teste" /var/lib/astro/pc/computador.json && [[ $(stat -c '%a %U' /var/lib/astro/pc/computador.json) == "600 astro" ]] || { echo "o PC não ficou registado"; return 1; }
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env

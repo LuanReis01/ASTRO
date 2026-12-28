@@ -43,7 +43,7 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_news",
   // Listar e ler ficheiros regista-se no próprio plugin do PC.
   "astro_pc",
-  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
+  "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user", "astro_tools_open",
 ]);
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });

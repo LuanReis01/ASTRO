@@ -18,7 +18,7 @@ const TODAY = [
   "notícias por RSS dos temas que a pessoa escolhe, todas as manhãs",
   "nota os pedidos que a pessoa repete e oferece uma rotina, uma tarefa agendada ou um procedimento",
   "estado do próprio ASTRO: \"relatório de sistemas\" respondido na hora, e aviso sozinho quando algo avaria (memória, voz, casa, rede, disco, cópias, Google) e quando volta",
-  "escolha automática entre modelos gratuitos (Qwen na Cloudflare, ChatGPT) e o Claude Pro",
+  "escolha automática entre modelos gratuitos (Gemma na Cloudflare, ChatGPT) e o Claude Pro",
   "três níveis de autorização, com PIN para apagar e para o que é crítico, lista de pedidos por autorizar, registro de ações e parada de emergência por voz, na página e na VM",
 ];
 

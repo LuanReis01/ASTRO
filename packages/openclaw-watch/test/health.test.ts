@@ -20,8 +20,8 @@ describe("o relatório", () => {
     assert.match(text, /^Há 3 problemas\. O Google .*\(há 3 dias\)\. A memória não responde.*\(há 3 horas\)\. A voz não responde.*\(há 12 minutos\)\. A casa responde normalmente\./);
   });
   test("os modelos que recusaram aparecem pelo nome", () => {
-    const text = report(checked(), { resting: () => ["workers-ai/@cf/qwen/qwen3.8-27b", "openai/gpt-x"] }, NOW);
-    assert.match(text, /Qwen e ChatGPT recusaram pedidos há pouco/);
+    const text = report(checked(), { resting: () => ["workers-ai/@cf/google/gemma-x", "openai/gpt-x"] }, NOW);
+    assert.match(text, /Gemma e ChatGPT recusaram pedidos há pouco/);
   });
   test("sem verificação recente, não garante o resto", () => {
     for (const old of [undefined, checked({ at: ago(11) })]) {
@@ -39,7 +39,7 @@ test("reconhece o pedido, e só ele", () => {
     "Faz um diagnóstico", "Faça um diagnóstico completo", "Como estão os sistemas?", "Como estão os seus sistemas?", "Está tudo funcionando?", "Tudo funcionando com você?", "Todos os sistemas operacionais?"])
     assert.ok(asksReport(yes), yes);
   for (const no of ["Diagnóstico do PC", "Qual o status do meu pedido?", "Como você está?", "Sistemas", "Como está o tempo?", "Faz um relatório de vendas", "Me explica o que é um diagnóstico",
-    "Está tudo funcionando na impressora?", "sistema", "Relatório", "Faz"])
+    "Está tudo funcionando na impressora?", "sistema", "Relatório", "Faz", "/status"])
     assert.equal(asksReport(no), false, no);
 });
 

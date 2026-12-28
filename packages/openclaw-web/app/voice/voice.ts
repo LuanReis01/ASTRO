@@ -53,11 +53,8 @@ interface Offer {
  */
 export const MAYBE = 0.2;
 export const SURE = 0.6;
-/** Sem resposta ao fim deste tempo, avisa que está a tratar do pedido. */
-const PATIENCE_MS = 2500;
 /** A resposta parou a meio, no fim de uma frase: o modelo foi fazer outra coisa. */
 const PAUSE_MS = 350;
-const WAIT = ["Um instante.", "Deixa eu ver.", "Já estou vendo."];
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
 const BYE = "Até já.";
 const STOPPED = "Parei tudo. Para eu voltar, use a página.";
@@ -124,7 +121,6 @@ export class Voice {
   #voice = 0;
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
-  #patience: ReturnType<typeof setTimeout> | undefined;
   #pausing: ReturnType<typeof setTimeout> | undefined;
   readonly #ready = new Map<string, Sound>();
   /** A transcrição adiantada, feita enquanto se confirma que a pessoa acabou de falar. */
@@ -295,7 +291,7 @@ export class Voice {
 
   /** Pede de avanço as frases que têm de sair logo. */
   async #prepare(signal: AbortSignal): Promise<void> {
-    for (const text of [...WAIT, NEEDS_APPROVAL, UNCLEAR, BYE, STOPPED, NOT_STOPPED]) {
+    for (const text of [NEEDS_APPROVAL, UNCLEAR, BYE, STOPPED, NOT_STOPPED]) {
       if (signal.aborted || this.#ready.has(text)) continue;
       // Sem ligação, fica para o pedido seguinte.
       const sound = this.#mouth?.prepare(text);
@@ -489,7 +485,6 @@ export class Voice {
 
     this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
     this.#chat = this.#store.get().current;
-    this.#patience = setTimeout(() => this.#sayReady(WAIT[Math.floor(Math.random() * WAIT.length)]!), PATIENCE_MS);
     this.#settle();
     if (this.#session) void this.#prepare(this.#session.signal);
     if (await this.#store.send(wanted, id)) return;
@@ -596,7 +591,6 @@ export class Voice {
   }
 
   #forget(): void {
-    clearTimeout(this.#patience);
     clearTimeout(this.#pausing);
     clearTimeout(this.#offerEnds);
     this.#asked = undefined;
@@ -608,7 +602,6 @@ export class Voice {
     if (!asked || (id !== undefined && asked.id !== id)) return;
     clearTimeout(this.#pausing);
     if (needsApproval) {
-      clearTimeout(this.#patience);
       if (this.#pending(needsApproval.id)) return void (this.#offer || this.#ask());
       return this.#sayReady(NEEDS_APPROVAL);
     }
@@ -619,7 +612,6 @@ export class Voice {
   }
 
   #speak(asked: Asked, sentences: readonly string[], done = false): void {
-    if (sentences.length || done) clearTimeout(this.#patience);
     let first: (() => void) | undefined;
     if (sentences.length && !asked.answered) {
       const since = (at: number) => Math.round(at - asked.silent);
