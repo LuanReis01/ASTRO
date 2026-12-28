@@ -68,10 +68,15 @@ const POCKET_MODEL = "kyutai/pocket-tts-without-voice-cloning/resolve";
 
 /** Vozes em português do Brasil. A dii tem licença só para uso não comercial. */
 export const VOICES = {
-  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa.
+  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa. Dita por dois modelos:
+  // o brasileiro (CC BY-NC 4.0, só uso pessoal) e, nas frases curtas, o da Kyutai. Ver docs/adr/0008-voz-na-vm.md.
   astro: {
     engine: "pocket" as const,
     files: [
+      ...files("astro-br", "plvictor/Aureon-TTS-PTBR/resolve/4b91d8fd0ae95137ed0adca5cab0758cb437879e", {
+        "model.safetensors": "712a46582e9f3e4ee9470ade03acb88cc8c8e0054632126949e1937bc69d964c",
+        "tokenizer.json": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
+      }),
       ...pocketProgram("astro"),
       ...files("astro", `${POCKET_MODEL}/1e08e6a23401048648a9fdcfde2f89348215c2a7/languages/portuguese`, {
         "model.safetensors": "28e20f32515ba8bd0eaec69671f11f8921414fcdc375aa072fa09f46cc1057c5",

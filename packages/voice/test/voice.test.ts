@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { InputError, RATE, split } from "../src/audio.ts";
-import type { Engine } from "../src/engine.ts";
+import { louder, type Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
 import { ask, open } from "../src/client.ts";
 import { createVoiceServer } from "../src/server.ts";
@@ -28,6 +28,19 @@ test("áudio longo é cortado nas pausas, sem perder amostras", () => {
   const cut = parts[0]!.length / RATE;
   assert.ok(cut > 22 && cut < 22.5, `cortou aos ${cut} s`);
   assert.ok(parts.every((part) => part.length <= 30 * RATE));
+});
+
+test("o volume sobe sem estragar o som, chegue ele como chegar", async () => {
+  const sound = Buffer.alloc(44 + 8, 1);
+  [100, -100, 30_000, -30_000].forEach((value, i) => sound.writeInt16LE(value, 44 + i * 2));
+  for (const size of [1, 3, 45, 100]) {
+    const parts = async function* () { for (let at = 0; at < sound.length; at += size) yield sound.subarray(at, at + size); };
+    const out: Uint8Array[] = [];
+    for await (const part of louder(parts(), 1.5)) out.push(part);
+    const whole = Buffer.concat(out);
+    assert.deepEqual(whole.subarray(0, 44), sound.subarray(0, 44));
+    assert.deepEqual([0, 1, 2, 3].map((i) => whole.readInt16LE(44 + i * 2)), [150, -150, 32_767, -32_768], `aos ${size}`);
+  }
 });
 
 test("uma voz desconhecida é recusada", () => {
