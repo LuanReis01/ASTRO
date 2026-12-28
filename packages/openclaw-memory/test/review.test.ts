@@ -17,6 +17,14 @@ test("aceita só o que a pessoa disse mesmo", () => {
   assert.equal(readFacts(answer(...Array(9).fill(rita)), said).length, 5);
 });
 
+test("aceita um prazo só se for um dia do calendário", () => {
+  const rita = { content: "A irmã está em Braga", kind: "fact", quote: "vive em Braga" };
+  assert.equal(readFacts(answer({ ...rita, until: "2027-01-08" }), said)[0]!.validUntil, "2027-01-08");
+  for (const until of ["sexta", "2027-02-30", "", null, 20270108, "2027-1-8"]) {
+    assert.ok(!("validUntil" in readFacts(answer({ ...rita, until }), said)[0]!), String(until));
+  }
+});
+
 test("uma resposta sem JSON é um erro, e uma lista vazia não", () => {
   assert.deepEqual(readFacts('{"facts":[]}', said), []);
   for (const bad of ["não sei", "{}", '{"facts":1}']) assert.throws(() => readFacts(bad, said), bad);
