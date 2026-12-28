@@ -17,9 +17,10 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-agents` | Agentes de pesquisa, de documentos e de tarefas, e a lista de tarefas ([decisões](docs/adr/0025-agentes.md)) |
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), e avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |
+| `packages/openclaw-pc` | Ações autorizadas no PC: ficheiros, aplicações, tarefas ([decisões](docs/adr/0027-agir-no-pc.md)) |
 | `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) |
 | `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) |
-| `packages/openclaw-watch` | Previsão do tempo com avisos, e páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0027-tempo-e-vigias.md)) |
+| `packages/openclaw-watch` | Previsão do tempo com avisos, e páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0028-tempo-e-vigias.md)) |
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)). [Identidade visual](docs/adr/0020-identidade-visual.md) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
@@ -28,7 +29,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `agents/pesquisa`, `agents/documentos`, `agents/tarefas` | Instruções dos agentes especializados |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
-| `infra/windows` | [Deixar o PC à escuta](infra/windows/ouvir-sempre.md) da palavra "ASTRO" |
+| `infra/windows` | [Deixar o PC à escuta](infra/windows/ouvir-sempre.md) da palavra "ASTRO" e [deixar o ASTRO agir no PC](infra/windows/pc/agir-no-pc.md) |
 | `infra/host` | Instalador da VM, serviço, cópias de segurança e monitorização |
 | `docs/guias` | [Instalar na VM](docs/guias/instalar-na-vm.md) e [usar no dia a dia](docs/guias/operar.md) |
 | `tests/integration` | Testes com um Gateway real |

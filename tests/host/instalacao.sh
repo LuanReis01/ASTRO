@@ -251,6 +251,14 @@ documentos() {
   ! journalctl -u astro-gateway | grep -i "astro-documents" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail"
 }
 teste "documentos: a pasta é só do ASTRO e o plugin arranca" documentos
+pc() {
+  [[ $(stat -c '%a %U' /var/lib/astro/pc) == "700 astro" ]] || return 1
+  ! journalctl -u astro-gateway | grep -i "astro-pc" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail" || return 1
+  # Sem Tailscale, nenhum PC se regista; e sem chave não há ordens.
+  [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{"name":"x"}' http://127.0.0.1:18789/astro/pc/registar) != 200 ]] || return 1
+  [[ $(curl -s -o /dev/null -w '%{http_code}' -X POST -d '{}' http://127.0.0.1:18789/astro/pc/esperar) == 401 ]]
+}
+teste "pc: a pasta é só do ASTRO, e sem registo não há ordens" pc
 abrir_pdf() {
   setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node -e '
     const { Worker } = require("node:worker_threads");
@@ -365,6 +373,7 @@ age-keygen -o "$trabalho/copia.key" 2>/dev/null
 age-keygen -o "$trabalho/outra.key" 2>/dev/null
 age-keygen -y "$trabalho/copia.key" >/etc/astro/copia.pub
 segredo() { grep '^AGE-SECRET-KEY-' "$trabalho/$1.key"; }
+echo '{"name":"PC de teste","keyHash":"00","since":"2026-12-28T00:00:00Z"}' | runuser -u astro -- tee /var/lib/astro/pc/computador.json >/dev/null
 teste "cópia: cria com o serviço a trabalhar" astro copia criar
 copia=$(find /var/backups/astro -name '*.age' | sort | tail -1)
 teste "cópia: está cifrada" bash -c "head -c 21 '$copia' | grep -q age-encryption.org && ! grep -qa '$(token)' '$copia'"
@@ -387,7 +396,7 @@ repor_em_limpo() {
   systemctl stop astro-gateway astro-monitor.timer
   (cd / && runuser -u postgres -- dropdb --force astro) || return 1
   systemctl stop astro-casa 2>/dev/null
-  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /etc/astro /var/lib/astro-casa
+  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /var/lib/astro/pc /etc/astro /var/lib/astro-casa
   instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
   [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
   ! recordar || { echo "a memória não ficou limpa"; return 1; }
@@ -397,6 +406,7 @@ repor_em_limpo() {
   [[ $(identidade) == "$identidade_antiga" ]] || { echo "estado não reposto"; return 1; }
   jq -e '.agents.defaults.model.primary == "workers-ai/@cf/qwen/qwen3.8-27b"' /etc/astro/openclaw/modelo.json5 || return 1
   grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env && astro google testar || return 1
+  grep -qF "PC de teste" /var/lib/astro/pc/computador.json && [[ $(stat -c '%a %U' /var/lib/astro/pc/computador.json) == "600 astro" ]] || { echo "o PC não ficou registado"; return 1; }
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo

@@ -468,6 +468,7 @@ copia_criar() (
   for f in gateway.env modelo.env google.env melhorias.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
+  if [[ -f $DADOS/pc/computador.json ]]; then install -D -m 600 "$DADOS/pc/computador.json" "$tmp/astro/pc.json"; fi
   if casa_ligada; then casa_guardar "$tmp/astro/casa" || erro "Não foi possível copiar as ligações da casa."; fi
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
   tar -C "$tmp" -c astro openclaw | age -R "$CFG/copia.pub" -o "$destino.parcial"
@@ -530,6 +531,8 @@ copia_repor() (
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
+  # Sem isto, o PC deixava de ser reconhecido.
+  if [[ -f $tmp/astro/pc.json ]]; then install -m 600 -o astro -g astro "$tmp/astro/pc.json" "$DADOS/pc/computador.json"; fi
   if voz_descarregar ""; then systemctl restart astro-voz.service; else echo "Aviso: falta descarregar a voz da cópia. Corre: sudo astro voz NOME"; fi
   # A sessão do Claude Code não vai nas cópias: o programa guarda-a à parte.
   if modelos_ligados | grep -qx claude && ! claude_com_sessao; then echo "Aviso: falta entrar outra vez na conta Claude. Corre: sudo astro modelo claude"; fi

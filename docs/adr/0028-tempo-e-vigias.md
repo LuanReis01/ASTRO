@@ -1,4 +1,4 @@
-# 27. Previsão do tempo e páginas vigiadas
+# 28. Previsão do tempo e páginas vigiadas
 
 **Estado:** aceite (2026-12-28)
 

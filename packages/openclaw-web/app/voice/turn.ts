@@ -37,8 +37,8 @@ export type TurnEvent =
   | { readonly kind: "named"; readonly audio: Float32Array }
   /** Continuou a falar depois de um "lull". */
   | { readonly kind: "resumed" }
-  /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. */
-  | { readonly kind: "said"; readonly named: boolean; readonly audio: Float32Array };
+  /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. `complete`: já tinha dito tudo quando se confirmou o nome. */
+  | { readonly kind: "said"; readonly named: boolean; readonly audio: Float32Array; readonly complete: boolean };
 
 /** Decide quando a pessoa começa e acaba um pedido. */
 export class Turn {
@@ -47,7 +47,7 @@ export class Turn {
   #kept: Float32Array[] = [];
   /** Se havia voz em cada passo guardado, enquanto espera pela palavra. */
   #voiced: boolean[] = [];
-  #recording: { readonly named: boolean; sure: boolean; length: number; spoke: number; silence: number; asking?: Float32Array } | undefined;
+  #recording: { readonly named: boolean; sure: boolean; length: number; spoke: number; silence: number; asking?: Float32Array; since?: number } | undefined;
   #last = 0;
   #over = 0;
 
@@ -86,13 +86,20 @@ export class Turn {
     return { kind: "woke", named: false, sure: true };
   }
 
-  /** A gravação de um "named" tinha mesmo o nome. Não faz nada se entretanto ela acabou ou já era certa. */
-  confirm(audio: Float32Array): TurnEvent | undefined {
+  /**
+   * A gravação de um "named" tinha mesmo o nome. Não faz nada se entretanto ela acabou ou já era certa.
+   * `asked`: já tinha também um pedido, como em "ASTRO, para", e basta esperar que a pessoa se cale.
+   */
+  confirm(audio: Float32Array, asked = false): TurnEvent | undefined {
     const talk = this.#recording;
     if (!talk || talk.sure || talk.asking !== audio) return undefined;
     talk.sure = true;
     // Acabou agora de saber que está a ser ouvido: o tempo para fazer o pedido conta a partir daqui.
     talk.length = TAIL;
+    if (asked) {
+      talk.spoke = Math.max(talk.spoke, SPOKE);
+      talk.since = talk.spoke;
+    }
     return { kind: "woke", named: true, sure: true };
   }
 
@@ -153,7 +160,7 @@ export class Turn {
 
     const audio = this.#audio();
     this.cancel();
-    return { kind: "said", named: talk.named, audio };
+    return { kind: "said", named: talk.named, audio, complete: talk.since !== undefined && talk.spoke - talk.since < OVER };
   }
 
   #audio(): Float32Array {

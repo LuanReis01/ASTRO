@@ -25,6 +25,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_home_routine: "Mexer nesta rotina da casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
   astro_watch: "Mexer nas páginas que eu vigio?",
+  astro_pc: "Fazer isto no seu PC?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
 
@@ -52,6 +53,7 @@ const NAMES: Readonly<Record<string, string>> = {
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   do: "fazer", alexa: "Alexa", text: "texto",
   label: "o quê", url: "endereço", wanted: "avisar quando", price: "abaixo de", phrase: "texto",
+  path: "caminho", target: "alvo",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
@@ -59,7 +61,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", add: "juntar", remove: "parar" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", add: "juntar", remove: "parar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };
 

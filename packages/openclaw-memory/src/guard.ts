@@ -35,6 +35,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_tasks", "astro_agent_plan",
   // Da previsão saem números e o nome da cidade; de uma página vigiada, só o preço e se há em estoque.
   "astro_weather", "astro_watch",
+  // Listar e ler ficheiros regista-se no próprio plugin do PC.
+  "astro_pc",
   "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user",
 ]);
 
