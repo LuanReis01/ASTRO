@@ -3,7 +3,7 @@ export { createExposure } from "./exposure.ts";
 export { mentions, Procedures, type Procedure } from "./procedures.ts";
 export { migrate } from "./migrate.ts";
 export {
-  Memory, type Embedder, type Fact, type Kind, type NewFact, type Reranker, type Saved, type SearchReply, type Source, type SourceType,
+  isDay, isPast, Memory, type Embedder, type Fact, type Kind, type NewFact, type Reranker, type Saved, type SearchReply, type Source, type SourceType,
 } from "./memory.ts";
 export { createLocalEmbedder } from "./local-embedder.ts";
 export { createLocalReranker } from "./local-reranker.ts";

@@ -1,4 +1,4 @@
-import type { Fact, Memory, NewFact, Source } from "@astro/memory";
+import { isPast, type Fact, type Memory, type NewFact, type Source } from "@astro/memory";
 import { consumeApproval } from "@astro/policy";
 import type { Exposure } from "./guard.ts";
 
@@ -17,6 +17,7 @@ const ORIGIN = {
   enum: ["user", "inferred", "external"],
   description: "user: o usuário disse. inferred: você deduziu. external: veio da Web, de um e-mail ou de um documento.",
 };
+const UNTIL = text("Último dia em que vale, AAAA-MM-DD. Só para o que tem fim conhecido, como uma viagem ou um horário temporário");
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
   ({ type: "object", additionalProperties: false, properties, required });
 
@@ -30,6 +31,8 @@ export const present = (fact: Fact) => ({
   origin: LABEL[fact.source.type],
   confidence: fact.confidence,
   date: fact.createdAt.toISOString().slice(0, 10),
+  // Só aparece quando existe: vai em todos os pedidos ao modelo.
+  ...(fact.validUntil === null ? {} : isPast(fact.validUntil) ? { expired_on: fact.validUntil } : { valid_until: fact.validUntil }),
 });
 
 export function createTools(memory: Memory, exposure: Exposure, session: ToolSession) {
@@ -86,19 +89,21 @@ export function createTools(memory: Memory, exposure: Exposure, session: ToolSes
         kind: { type: "string", enum: ["fact", "preference", "project"] },
         origin: ORIGIN,
         confidence: { type: "number", minimum: 0, maximum: 1, description: "Omita quando o usuário disse isso claramente" },
+        valid_until: UNTIL,
       }, ["content", "kind", "origin"]),
-      async ({ content, kind, origin, confidence }, toolCallId) => {
+      async ({ content, kind, origin, confidence, valid_until }, toolCallId) => {
         const source = await sourceOf(origin, toolCallId);
-        const saved = await memory.remember({ content, kind, source, confidence } as NewFact);
+        const saved = await memory.remember({ content, kind, source, confidence, validUntil: valid_until || undefined } as NewFact);
         return { saved: present(saved.fact) };
       }),
 
     tool("astro_memory_correct", "Corrigir a memória",
       "Substitui um fato guardado por uma versão nova. Precisa do id devolvido pela pesquisa.",
-      object({ id: text("id do fato a substituir"), content: text("O fato corrigido, completo"), origin: ORIGIN }),
-      async ({ id, content, origin }, toolCallId) => {
+      object({ id: text("id do fato a substituir"), content: text("O fato corrigido, completo"), origin: ORIGIN, valid_until: { ...UNTIL, description: `${UNTIL.description}. Vazio tira o prazo` } },
+        ["id", "content", "origin"]),
+      async ({ id, content, origin, valid_until }, toolCallId) => {
         const source = await sourceOf(origin, toolCallId);
-        const saved = await memory.correct(String(id), { content: String(content), source });
+        const saved = await memory.correct(String(id), { content: String(content), source, validUntil: valid_until === "" ? null : valid_until as string | undefined });
         return { corrected: present(saved.fact) };
       }),
 

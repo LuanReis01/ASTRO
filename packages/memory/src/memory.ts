@@ -20,6 +20,8 @@ export interface NewFact {
   readonly source: Source;
   /** De 0 a 1. Por omissão, 1. */
   readonly confidence?: number | undefined;
+  /** Último dia em que vale, "AAAA-MM-DD". `null`: sem fim. Por omissão, sem fim, ou o da versão corrigida. */
+  readonly validUntil?: string | null | undefined;
 }
 
 export interface Fact {
@@ -30,6 +32,8 @@ export interface Fact {
   readonly confidence: number;
   readonly createdAt: Date;
   readonly supersedes: string | null;
+  /** Último dia em que vale, "AAAA-MM-DD". Depois fica marcado como passado, e nunca se apaga sozinho. */
+  readonly validUntil: string | null;
 }
 
 interface Row {
@@ -42,6 +46,8 @@ interface Row {
   source_ref: string | null;
   confidence: number;
   created_at: Date;
+  /** O PostgreSQL dá a meia-noite local desse dia. */
+  valid_until: Date | null;
 }
 
 /** Transforma texto em vetores. `id` identifica o modelo: vetores de modelos diferentes não se comparam. */
@@ -75,6 +81,15 @@ const INDEX_BATCH = 32;
 const RERANKED = 12;
 const TRUST: Readonly<Record<SourceType, number>> = { external: 0, assistant: 1, user: 2 };
 
+const day = (date: Date) =>
+  [String(date.getFullYear()).padStart(4, "0"), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+
+/** Um dia que existe no calendário: "2027-02-30" não. */
+export const isDay = (value: unknown): value is string =>
+  typeof value === "string" && /^2\d{3}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+
+export const isPast = (validUntil: string | null, now = new Date()): boolean => validUntil !== null && validUntil < day(now);
+
 const toFact = (row: Row): Fact => ({
   id: row.id,
   kind: row.kind,
@@ -83,6 +98,7 @@ const toFact = (row: Row): Fact => ({
   confidence: row.confidence,
   createdAt: row.created_at,
   supersedes: row.supersedes,
+  validUntil: row.valid_until && day(row.valid_until),
 });
 
 function clean(input: NewFact): Clean {
@@ -94,6 +110,7 @@ function clean(input: NewFact): Clean {
   if (input.source.type === "external" && input.kind === "preference") {
     throw new Error("Conteúdo externo não pode ser gravado como preferência.");
   }
+  if (input.validUntil != null && !isDay(input.validUntil)) throw new Error("O prazo tem de ser um dia, em AAAA-MM-DD.");
   return { ...input, content, confidence };
 }
 
@@ -107,6 +124,9 @@ function dedupeKey(content: string): Buffer {
 async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
   const key = dedupeKey(fact.content);
   const source = [fact.source.type, fact.source.ref ?? null, fact.confidence];
+  /** Sem prazo novo fica o que havia. Se esse já passou, dizê-lo outra vez mostra que voltou a valer. */
+  const until = (known: Date | null | undefined) =>
+    fact.validUntil !== undefined ? fact.validUntil : known && !isPast(day(known)) ? day(known) : null;
   const { rows: [existing] } = await db.query<Row>(
     "select * from memory.facts where dedupe_key = $1 and superseded_at is null", [key]);
 
@@ -114,10 +134,10 @@ async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
     const { rows: [created] } = await db.query<Row>(
       `with new as (select gen_random_uuid() as id)
        insert into memory.facts
-         (id, lineage_id, supersedes, kind, content, dedupe_key, source_type, source_ref, confidence)
-       select id, coalesce($1, id), $2, $3, $4, $5, $6, $7, $8 from new returning *`,
+         (id, lineage_id, supersedes, kind, content, dedupe_key, source_type, source_ref, confidence, valid_until)
+       select id, coalesce($1, id), $2, $3, $4, $5, $6, $7, $8, $9::date from new returning *`,
       [previous?.lineage_id ?? null, previous?.id ?? null, fact.kind ?? previous?.kind ?? "fact",
-        fact.content, key, ...source]);
+        fact.content, key, ...source, until(previous?.valid_until)]);
     return created!;
   }
 
@@ -126,11 +146,16 @@ async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
     await db.query("update memory.facts set lineage_id = $1 where lineage_id = $2",
       [existing.lineage_id, previous.lineage_id]);
   }
-  if (TRUST[fact.source.type] <= TRUST[existing.source_type]) return existing;
+  if (TRUST[fact.source.type] < TRUST[existing.source_type]) return existing;
+  const valid = until(existing.valid_until);
+  if (TRUST[fact.source.type] === TRUST[existing.source_type]) {
+    const { rows: [same] } = await db.query<Row>("update memory.facts set valid_until = $2::date where id = $1 returning *", [existing.id, valid]);
+    return same!;
+  }
   const { rows: [promoted] } = await db.query<Row>(
-    `update memory.facts set kind = $2, source_type = $3, source_ref = $4, confidence = $5
+    `update memory.facts set kind = $2, source_type = $3, source_ref = $4, confidence = $5, valid_until = $6::date
      where id = $1 returning *`,
-    [existing.id, fact.kind ?? existing.kind, ...source]);
+    [existing.id, fact.kind ?? existing.kind, ...source, valid]);
   return promoted!;
 }
 

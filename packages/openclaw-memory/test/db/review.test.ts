@@ -30,10 +30,20 @@ test("espera pelo fim da conversa, guarda o que faltou e não pergunta outra vez
   await quiet();
   const [fact] = (await review.run(signal))!;
   assert.deepEqual([fact!.content, fact!.source.type, fact!.confidence], ["A irmã chama-se Rita", "assistant", 0.7]);
-  assert.deepEqual(JSON.parse(asked[0]!), { known: ["A irmã vive em Braga"], messages: [LINE] });
+  const { today, ...rest } = JSON.parse(asked[0]!) as { today: string };
+  assert.match(today, /^\d{4}-\d{2}-\d{2}, (?:segunda|terça|quarta|quinta|sexta|sábado|domingo)/);
+  assert.deepEqual(rest, { known: ["A irmã vive em Braga"], messages: [LINE] });
+  assert.equal(fact!.validUntil, null);
   assert.equal(await waiting(), 0);
   assert.equal(await review.run(signal), undefined);
   assert.equal(asked.length, 1);
+});
+
+test("guarda até quando vale, se a pessoa o disse", async () => {
+  const { review } = setup(() => JSON.stringify({ facts: [{ content: "Está no Porto", kind: "fact", quote: "estou no Porto até sexta", until: "2099-01-02" }] }));
+  await review.hear("s1", "Olha que eu estou no Porto até sexta");
+  await quiet();
+  assert.equal((await review.run(signal))![0]!.validUntil, "2099-01-02");
 });
 
 test("não gasta pedidos com conversas sem conteúdo nem com textos colados", async () => {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
-import { Memory, type Source } from "../../src/index.ts";
+import { isPast, Memory, type Source } from "../../src/index.ts";
 import { createTestDatabase, type TestDatabase } from "./database.ts";
 
 const luan: Source = { type: "user", ref: "sessao-1" };
@@ -139,4 +139,41 @@ test("recusa conteúdo vazio, demasiado longo ou confiança inválida", async ()
 test("corrigir ou consultar um facto que não existe", async () => {
   await assert.rejects(memory.correct(randomUUID(), { content: "x", source: luan }), /não existe/);
   assert.deepEqual(await memory.history(randomUUID()), []);
+});
+
+const TRIP = "Está no Porto em trabalho";
+
+test("um facto com prazo guarda o dia certo, e depois dele fica marcado, não apagado", async () => {
+  const { fact } = await memory.remember({ content: TRIP, source: luan, validUntil: "2027-01-08" });
+  assert.equal(fact.validUntil, "2027-01-08");
+  assert.equal((await memory.history(fact.id))[0]!.validUntil, "2027-01-08");
+  assert.ok(!isPast("2027-01-08", new Date(2027, 0, 8, 23, 59)));
+  assert.ok(isPast("2027-01-08", new Date(2027, 0, 9)));
+  assert.ok(!isPast(null));
+  const old = await memory.remember({ content: "Esteve em Faro na semana passada", source: luan, validUntil: "2020-01-01" });
+  assert.deepEqual((await memory.search("Faro")).results.map((r) => r.fact.id), [old.fact.id]);
+});
+
+test("recusa um prazo que não é um dia", async () => {
+  for (const validUntil of ["sexta", "2027-02-30", "", "2027-01-08'; drop table memory.facts"]) {
+    await assert.rejects(memory.remember({ content: TRIP, source: luan, validUntil }), /AAAA-MM-DD/);
+  }
+});
+
+test("repetir um facto mantém o prazo, muda-o se vier outro, e tira-o se já tinha passado", async () => {
+  await memory.remember({ content: TRIP, source: luan, validUntil: "2099-01-08" });
+  const again = async (validUntil?: string, source = luan) => (await memory.remember({ content: TRIP, source, validUntil })).fact.validUntil;
+  assert.equal(await again(), "2099-01-08");
+  assert.equal(await again("2099-01-20"), "2099-01-20");
+  assert.equal(await again("2020-01-01", inferred), "2099-01-20", "uma dedução não mexe no que o Luan disse");
+  assert.equal(await again("2020-01-01"), "2020-01-01");
+  assert.equal(await again(), null);
+});
+
+test("corrigir o texto mantém o prazo, e null tira-o", async () => {
+  const first = await memory.remember({ content: TRIP, source: luan, validUntil: "2099-01-08" });
+  const second = await memory.correct(first.fact.id, { content: "Está em Gaia em trabalho", source: luan });
+  assert.equal(second.fact.validUntil, "2099-01-08");
+  const third = await memory.correct(second.fact.id, { content: "Está em Gaia em trabalho", source: luan, validUntil: null });
+  assert.equal(third.fact.validUntil, null);
 });
