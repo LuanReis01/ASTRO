@@ -75,7 +75,15 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
         <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
-      <main className={fresh ? "fresh" : undefined}>
+      <main
+        className={fresh ? "fresh" : undefined}
+        onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+        onDrop={(event) => {
+          if (!event.dataTransfer.files.length) return;
+          event.preventDefault();
+          store.attach([...event.dataTransfer.files]);
+        }}
+      >
         <header>
           <button className="icon only-narrow" aria-label="Conversas" onClick={() => setListOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
@@ -89,7 +97,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
         {link.kind === "offline" && <p className="banner" role="status">Sem conexão com o ASTRO. Tentando de novo…</p>}
         <Conversation key={current ?? ""} store={store} state={state} />
         <VoiceBar voice={voice} />
-        <Composer online={online} running={state.run !== undefined} onSend={(text) => void store.send(text)} onStop={() => void store.stop()} />
+        <Composer store={store} attached={state.attached} online={online} running={state.run !== undefined} />
       </main>
     </div>
   );

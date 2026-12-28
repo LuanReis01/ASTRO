@@ -9,6 +9,7 @@ import { IPHONE, PC, type Screen } from "./browser.ts";
 import { pair as pairClient } from "../paired.ts";
 import { startLine } from "./line.ts";
 import { startServe } from "./serve.ts";
+import { makePdf } from "../pdfs.ts";
 
 /** Se existir, guarda aqui uma imagem de cada ecrã. */
 const SHOTS = process.env["ASTRO_SHOTS"];
@@ -69,9 +70,9 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
 
   const write = async (page: Page, text: string) => {
     await page.getByLabel("Mensagem", { exact: true }).fill(text);
-    await page.getByRole("button", { name: "Enviar" }).click();
+    await page.getByRole("button", { name: "Enviar", exact: true }).click();
   };
-  const idle = (page: Page) => page.getByRole("button", { name: "Enviar" }).waitFor();
+  const idle = (page: Page) => page.getByRole("button", { name: "Enviar", exact: true }).waitFor();
   const said = (page: Page, text: string | RegExp) => page.locator(".said", { hasText: text });
   const reply = (page: Page, text: string | RegExp) => page.locator(".reply:not(.live)", { hasText: text });
   const shot = async (page: Page, name: string) => {
@@ -223,6 +224,85 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     const { page } = pc;
     await write(page, answer("/status", { text: "Isto veio do modelo." }));
     await reply(page, "Isto veio do modelo.").waitFor();
+  });
+
+  const PDF = { name: "Contrato de arrendamento.pdf", mimeType: "application/pdf", buffer: makePdf([["Contrato"], ["Assinaturas"]]) };
+  /** Uma foto grande, feita no próprio navegador. */
+  const photo = async (page: Page) => ({
+    name: "talão.png", mimeType: "image/png",
+    buffer: Buffer.from(await page.evaluate(() => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 3000, height: 2250 });
+      const pen = canvas.getContext("2d")!;
+      pen.fillStyle = "#e8e2d4";
+      pen.fillRect(0, 0, 3000, 2250);
+      pen.fillStyle = "#222";
+      pen.font = "160px sans-serif";
+      ["MERCADO DO BAIRRO", "Café        3,20", "Pão         1,80", "TOTAL       5,00"].forEach((line, i) => pen.fillText(line, 500, 600 + i * 330));
+      return canvas.toDataURL("image/png").split(",")[1]!;
+    }), "base64"),
+  });
+  const choose = (page: Page, ...files: Array<{ name: string; mimeType: string; buffer: Buffer }>) => page.locator('input[type="file"]').setInputFiles(files);
+
+  test("um PDF e uma foto vão com a mensagem, e aparecem nos dois aparelhos", async () => {
+    const { page } = iphone;
+    const key = decodeURIComponent(new URL(pc.page.url()).hash.slice(2));
+    await page.goto(`${page.url().split("#")[0]}#/${encodeURIComponent(key)}`);
+    await choose(page, PDF, await photo(page));
+    const waiting = page.getByRole("list", { name: "Arquivos para enviar" });
+    await waiting.getByText("2 páginas").waitFor();
+    await waiting.getByRole("img", { name: "talão.png" }).waitFor();
+    await shot(page, "iphone-anexar");
+    await write(page, answer("O talão bate certo com o contrato?", { text: "Bate: são 5,00 €." }));
+    await reply(page, "Bate: são 5,00").waitFor();
+    assert.match(model.lastRequest(), /enviou com esta mensagem[^\n]*Contrato de arrendamento\.pdf[^\n]*talão\.png/);
+    assert.equal(await waiting.count(), 0);
+    for (const { page: screen } of [iphone, pc]) {
+      const mine = said(screen, "O talão bate certo");
+      await mine.getByText("Contrato de arrendamento.pdf").waitFor();
+      const picture = mine.getByRole("img", { name: "talão.png" });
+      await picture.waitFor();
+      // A foto encolhe no aparelho, antes de sair.
+      await screen.waitForFunction((img) => (img as HTMLImageElement).naturalWidth === 2000, await picture.elementHandle());
+      // A foto cresce depois de a conversa já estar no fim: a resposta não pode ficar escondida.
+      await screen.waitForFunction(() => { const box = document.querySelector(".scroller")!; return box.scrollHeight - box.scrollTop - box.clientHeight < 2; });
+    }
+    await shot(page, "iphone-documentos");
+    await shot(pc.page, "pc-documentos");
+  });
+
+  test("só o arquivo chega, sem escrever nada", async () => {
+    const { page } = pc;
+    answer("Resuma este documento.", { text: "É um contrato curto." });
+    await choose(page, PDF);
+    await page.getByRole("list", { name: "Arquivos para enviar" }).getByText("2 páginas").waitFor();
+    await page.getByRole("button", { name: "Enviar", exact: true }).click();
+    await reply(page, "É um contrato curto.").waitFor();
+  });
+
+  test("o que não dá para ler explica-se, e tira-se", async () => {
+    const { page } = pc;
+    const waiting = page.getByRole("list", { name: "Arquivos para enviar" });
+    await choose(page, { name: "contas.docx", mimeType: "application/zip", buffer: Buffer.from("PK") }, { name: "torto.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 nada") },
+      { name: "torta.jpg", mimeType: "image/jpeg", buffer: Buffer.from("nada") });
+    for (const text of ["Só consigo ler PDFs e fotos.", "Ele pode estar danificado.", "Envie em JPEG ou PNG."]) await waiting.getByText(text).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Enviar", exact: true }).isDisabled());
+    await shot(page, "pc-anexo-recusado");
+    for (const name of ["contas.docx", "torto.pdf", "torta.jpg"]) await waiting.getByRole("button", { name: `Tirar ${name}` }).click();
+    assert.equal(await waiting.count(), 0);
+  });
+
+  test("largar um arquivo na página anexa-o", async () => {
+    const { page } = pc;
+    const data = await page.evaluateHandle((text) => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))], "largado.pdf", { type: "application/pdf" }));
+      return transfer;
+    }, PDF.buffer.toString("base64"));
+    await page.locator("main").dispatchEvent("drop", { dataTransfer: data });
+    const waiting = page.getByRole("list", { name: "Arquivos para enviar" });
+    await waiting.getByText("largado.pdf").waitFor();
+    await waiting.getByText("2 páginas").waitFor();
+    await waiting.getByRole("button", { name: "Tirar largado.pdf" }).click();
   });
 
   test("sem rede avisa, e volta sozinho com o que se passou entretanto", async () => {
