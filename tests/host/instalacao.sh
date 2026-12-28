@@ -237,6 +237,14 @@ desligar_contas() {
 teste "contas: desligar uma deixa a outra a responder" desligar_contas
 kill "$ia_falsa"
 
+agentes() {
+  local nome
+  for nome in pesquisa documentos tarefas; do
+    [[ -s /opt/astro/agents/$nome/AGENTS.md && -d /opt/astro/agents/$nome/.openclaw/tmp ]] || { echo "falta $nome"; return 1; }
+  done
+  ! journalctl -u astro-gateway | grep -i "astro-agents" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail"
+}
+teste "agentes: as instruções estão no sítio e o plugin arranca" agentes
 documentos() {
   [[ $(stat -c '%a %U' /var/lib/astro/documentos) == "700 astro" ]] || return 1
   # Num arranque lento, o OpenClaw escreve os tempos de cada plugin, com "FailedCount=0.0" quando correu bem.

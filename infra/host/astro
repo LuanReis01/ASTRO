@@ -248,7 +248,7 @@ modelo_ligar() {
     cl auth login --claudeai || erro "A entrada na conta Claude não ficou feita. Nada mudou."
   elif [[ $nome == chatgpt ]]; then
     echo "Vai aparecer um endereço e um código. Abre o endereço no computador, entra na conta ChatGPT e escreve lá o código."
-    oc models auth login --provider openai --method device-code || erro "A entrada na conta ChatGPT não ficou feita. Nada mudou."
+    oc models auth login --provider openai --method device-code --agent main || erro "A entrada na conta ChatGPT não ficou feita. Nada mudou."
   fi
   echo "A experimentar a conta $(modelo_nome "$nome")..."
   modelo_testar "$nome" || erro "A conta $(modelo_nome "$nome") não respondeu; a razão está acima. Não ficou ligada e o resto não mudou."
@@ -261,7 +261,7 @@ modelo_desligar() {
     claude) cl auth logout >/dev/null || echo "Aviso: a sessão da conta Claude ficou guardada." ;;
     chatgpt)
       modelo_parar
-      for sessao in $(chatgpt_sessoes); do oc models auth logout --yes "$sessao" >/dev/null || echo "Aviso: a sessão da conta ChatGPT ficou guardada."; done
+      for sessao in $(chatgpt_sessoes); do oc models auth logout --yes "$sessao" --agent main >/dev/null || echo "Aviso: a sessão da conta ChatGPT ficou guardada."; done
       ;;
   esac
   mapfile -t resto < <(modelos_ligados | grep -vxF "$nome")

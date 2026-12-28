@@ -22,11 +22,18 @@ const MARK = "PASSOS:";
 /** Um pedido de título cita a mensagem com as aspas protegidas, e esse não é para seguir. */
 const SCRIPTED = /PASSOS:\[(\{"|\])/;
 const spoken = new Map<string, Spoken>();
+const rehearsed = new Map<string, { steps: readonly Step[]; report: string }>();
 const plain = (content: unknown): string =>
   typeof content === "string" ? content : (content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
 
 /** Escreve um pedido que diz ao modelo falso que ferramentas chamar, por ordem. */
 export const script = (text: string, ...steps: Step[]) => `${text} ${MARK}${JSON.stringify(steps)}${MARK}`;
+
+/** Combina o que faz e o que responde um agente a quem se entrega este pedido. */
+export function rehearse(task: string, report: string, ...steps: Step[]): string {
+  rehearsed.set(task, { steps, report });
+  return task;
+}
 
 /** Combina com o modelo falso o que responder a esta mensagem. */
 export function answer(text: string, reply: Spoken): string {
@@ -40,8 +47,10 @@ export function answer(text: string, reply: Spoken): string {
  */
 export async function startFakeModel() {
   const requests: Message[][] = [];
+  const seen: Array<{ body: string; tools: string[] }> = [];
   let last: Record<string, unknown> = {};
   let calls = 0;
+  let streaming = 0;
   let exhausted = false;
   const server = createServer((req, res) => {
     let body = "";
@@ -49,6 +58,7 @@ export async function startFakeModel() {
       const { messages, ...options } = JSON.parse(body) as { messages: Message[] };
       last = { ...options, headers: req.headers };
       requests.push(messages);
+      seen.push({ body: messages.map((m) => plain(m.content ?? "")).join("\n"), tools: ((options as { tools?: Array<{ function: { name: string } }> }).tools ?? []).map((t) => t.function.name) });
       if (exhausted) {
         // O que a Cloudflare responde quando acabam os pedidos gratuitos do dia.
         res.writeHead(429, { "content-type": "application/json" });
@@ -57,6 +67,19 @@ export async function startFakeModel() {
       }
       const asked = messages.findLastIndex((m) => m.role === "user" && SCRIPTED.test(plain(m.content)));
       const lastUser = messages.findLastIndex((m) => m.role === "assistant" || m.role === "tool");
+      // Um agente recebe o pedido numa conversa nova, sem o guião de quem o chamou.
+      const handed = asked < 0 ? messages.findLastIndex((m) => m.role === "user" && [...rehearsed.keys()].some((t) => plain(m.content).includes(t))) : -1;
+      if (handed >= 0) {
+        const { steps, report } = [...rehearsed].find(([task]) => plain(messages[handed]!.content).includes(task))![1];
+        const step = steps[messages.slice(handed + 1).filter((m) => m.role === "tool").length];
+        const delta = step
+          ? { tool_calls: [{ index: 0, id: `call_${++calls}`, type: "function", function: { name: step.tool, arguments: JSON.stringify(step.args) } }] }
+          : { content: report };
+        const piece = (choice: object) => `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.end(piece({ delta: { role: "assistant", ...delta } }) + piece({ finish_reason: step ? "tool_calls" : "stop" }) + "data: [DONE]\n\n");
+        return;
+      }
       const steps: Step[] = asked < 0 ? [] : JSON.parse(plain(messages[asked]!.content).split(MARK)[1]!);
       const done = messages.slice(asked + 1).filter((m) => m.role === "tool").length;
       const answered = asked >= 0 && messages.slice(asked + 1, lastUser + 1)
@@ -69,11 +92,13 @@ export async function startFakeModel() {
         `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
       const latest = messages.slice(lastUser + 1).map((m) => plain(m.content ?? "")).join("\n");
-      const question = [...spoken.keys()].find((text) => latest.includes(text));
+      const question = step ? undefined : [...spoken.keys()].find((text) => latest.includes(text));
       if (question) {
         // Fora da conversa, o OpenClaw cita a mensagem para pedir um título.
         const talking = messages.some((m) => plain(m.content ?? "").includes("# Project Context"));
         const { text, pauseMs = 0 } = talking || spoken.get(question)!.anywhere ? spoken.get(question)! : { text: question };
+        streaming++;
+        res.on("close", () => streaming--);
         void (async () => {
           for (const piece of text.match(/\S+\s*/g) ?? []) {
             if (res.destroyed) return;
@@ -98,6 +123,10 @@ export async function startFakeModel() {
     lastBody: () => JSON.stringify(requests.at(-1) ?? []),
     /** As ferramentas oferecidas no último pedido. */
     lastTools: () => ((last["tools"] ?? []) as Array<{ function: { name: string } }>).map((t) => t.function.name),
+    /** Respostas a meio. */
+    streaming: () => streaming,
+    /** Os pedidos que contêm este texto, por ordem, com as ferramentas oferecidas. */
+    requestsWith: (text: string) => seen.filter(({ body }) => body.includes(text)),
     /** Tudo o que o último pedido enviou ao modelo. */
     lastRequest: () => (requests.at(-1) ?? []).map((m) => plain(m.content ?? "")).join("\n"),
     stop: () => new Promise((ok) => { server.closeAllConnections(); server.close(ok); }),

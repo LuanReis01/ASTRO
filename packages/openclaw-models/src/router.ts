@@ -21,6 +21,8 @@ export function createRouter(complex: string, now: () => number = Date.now) {
   const working = new Map<string, number>();
 
   return {
+    /** O que um agente usa sempre. */
+    complex: route,
     /**
      * Devolve o desvio para o modelo complexo, ou nada para seguir a configuração. Ler um documento
      * ou uma foto acabados de enviar é uma análise, diga a mensagem o que disser.
