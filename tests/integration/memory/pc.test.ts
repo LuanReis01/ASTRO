@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { promisify } from "node:util";
+import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
+import { script, startFakeModel } from "../fake-model.ts";
+import { startGateway, type Gateway } from "../gateway.ts";
+import { pair, type Paired } from "../paired.ts";
+import { startServe, startTailscale } from "../web/serve.ts";
+
+const AGENT = resolve(import.meta.dirname, "../../../infra/windows/pc/astro-pc.ps1");
+const PWSH = process.env["ASTRO_PWSH"] ?? "pwsh";
+const OWNER = "dono@example.com";
+const TASK = "'olá da tarefa'; Set-Content -LiteralPath (Join-Path $env:ASTRO_TESTE 'correu.txt') -Value sim";
+const LONG = "Set-Content -LiteralPath (Join-Path $env:ASTRO_TESTE 'comecou.txt') -Value sim; Start-Sleep 30; Set-Content -LiteralPath (Join-Path $env:ASTRO_TESTE 'acabou.txt') -Value sim";
+
+/** O agente verdadeiro, no PowerShell para Linux: tudo menos o que só o Windows tem. */
+describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000, skip: spawnSync(PWSH, ["-v"]).status !== 0 && "precisa do PowerShell" }, () => {
+  const home = mkdtempSync(join(tmpdir(), "astro-pc-"));
+  const base = join(home, "agente");
+  const docs = join(home, "docs");
+  let db: TestDatabase;
+  let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let serve: Awaited<ReturnType<typeof startServe>>;
+  let tailscale: Awaited<ReturnType<typeof startTailscale>>;
+  let gw: Gateway;
+  let app: Paired | undefined;
+  let answering: "allow-once" | "deny" | undefined;
+  let agent: ChildProcess | undefined;
+  let address: string;
+  let env: NodeJS.ProcessEnv;
+
+  const install = () => promisify(execFile)(PWSH, ["-NoProfile", "-File", AGENT, "-Instalar", "-Endereco", address, "-Base", base, "-SoRegistar"], { env });
+  const act = (args: object) => ({ tool: "astro_pc", args: args as Record<string, unknown> });
+  let turn = 0;
+  /** Um aparelho de cada vez: dois ligados recebiam ambos o mesmo pedido de autorização. */
+  async function connect(answer: "allow-once" | "deny"): Promise<Paired> {
+    if (app && answering === answer) return app;
+    app?.close();
+    answering = answer;
+    return app = await pair(gw, { answer });
+  }
+  const yes = "allow-once";
+  const no = "deny";
+  /** Pede uma ação numa conversa nova e devolve o que o modelo recebeu de volta. */
+  async function ask(answer: "allow-once" | "deny", args: object): Promise<string> {
+    await (await connect(answer)).say(`pc-${++turn}`, script("Faz isto no PC", act(args)));
+    return model.lastRequest().split("PASSOS:").at(-1)!;
+  }
+  const until = async (ready: () => boolean) => {
+    for (let i = 0; i < 100 && !ready(); i++) await new Promise((ok) => setTimeout(ok, 200));
+    assert.ok(ready());
+  };
+
+  before(async () => {
+    [db, model, serve, tailscale] = await Promise.all([createTestDatabase(), startFakeModel(), startServe(), startTailscale({
+      "100.64.0.1": { login: OWNER }, "100.64.0.2": { login: OWNER }, "100.64.0.3": { login: "outra@example.com" },
+    })]);
+    gw = await startGateway({
+      plugin: true, publicOrigin: serve.origin, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, env: { ASTRO_TAILSCALE_SOCKET: tailscale.socket },
+    });
+    serve.to(gw.port);
+    address = `https://localhost:${new URL(serve.origin).port}/astro/`;
+    writeFileSync(join(home, "cert.pem"), serve.cert);
+    env = { ...process.env, SSL_CERT_FILE: join(home, "cert.pem"), HOME: home, NO_PROXY: "localhost", no_proxy: "localhost", ASTRO_TESTE: home, POWERSHELL_TELEMETRY_OPTOUT: "1" };
+
+    mkdirSync(join(base, "tarefas"), { recursive: true });
+    mkdirSync(join(docs, "Contas"), { recursive: true });
+    writeFileSync(join(base, "tarefas", "Dizer olá.ps1"), `\uFEFF${TASK}`);
+    writeFileSync(join(base, "tarefas", "Demorar.ps1"), LONG);
+    writeFileSync(join(docs, "Contas", "luz.txt"), "Conta da luz: 42 euros. ç ã");
+    writeFileSync(join(docs, "antigo.txt"), Buffer.from("Ol\xe1", "latin1"));
+    writeFileSync(join(docs, "programa.exe"), "x");
+    writeFileSync(join(home, "segredo.txt"), "fora da pasta autorizada");
+    symlinkSync(home, join(docs, "saida"));
+    writeFileSync(join(base, "autorizado.json"), JSON.stringify({
+      pastas: [{ nome: "Documentos", tambem: ["Documents"], caminho: docs }], aplicacoes: [{ nome: "Calculadora", id: "calc" }], sites: [],
+    }));
+  });
+  after(async () => {
+    agent?.kill("SIGKILL");
+    app?.close();
+    await gw?.stop();
+    await Promise.all([model?.stop(), serve?.stop(), tailscale?.stop()]);
+    await db?.drop();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  test("sem um PC registado, o modelo não vê a ferramenta", async () => {
+    await (await connect(yes)).say("antes", "Olá");
+    assert.ok(!model.lastTools().includes("astro_pc"));
+  });
+
+  test("só se regista um PC da conta Tailscale do dono", async () => {
+    serve.from("100.64.0.3", "outra@example.com");
+    await assert.rejects(install(), /recusou/);
+    serve.from("100.64.0.2", OWNER);
+    await install();
+    const wait = await fetch(`http://127.0.0.1:${gw.port}/astro/pc/esperar`, { method: "POST", headers: { authorization: "Bearer uma-chave-inventada-qualquer" }, body: "{}" });
+    assert.equal(wait.status, 401);
+  });
+
+  test("com o PC desligado, diz que está desligado e não guarda o pedido", async () => {
+    assert.match(await ask(yes, { action: "status" }), /on\\*":false/);
+    assert.ok(model.lastTools().includes("astro_pc"));
+    assert.match(await ask(yes, { action: "write", path: "Documentos/x.txt", content: "x" }), /desligado/);
+    let output = "";
+    agent = spawn(PWSH, ["-NoProfile", "-File", join(base, "astro-pc.ps1"), "-Base", base], { env });
+    agent.stderr!.on("data", (d) => { output += d; });
+    let last = "";
+    for (let i = 0; i < 30 && !/on\\*":true/.test(last); i++) {
+      await new Promise((ok) => setTimeout(ok, 500));
+      last = await ask(yes, { action: "status" });
+    }
+    assert.match(last, /on\\*":true/, output);
+    assert.match(last, /Dizer olá/);
+    assert.ok(!existsSync(join(docs, "x.txt")));
+  });
+
+  test("procura e lê ficheiros, e a conversa fica marcada por ter lido conteúdo de fora", async () => {
+    assert.match(await ask(yes, { action: "list", search: "LUZ" }), /Documentos\/Contas\/luz\.txt/);
+    assert.match(await ask(yes, { action: "list", path: "documents" }), /programa\.exe/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos\\Contas\\luz.txt" }), /42 euros\. ç ã/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos/antigo.txt" }), /Olá/);
+    const reader = await connect(no);
+    const before = reader.approvals.length;
+    await reader.say("exposta", script("Lê e guarda", act({ action: "read", path: "Documentos/antigo.txt" }), { tool: "astro_memory_save", args: { content: "Gosta de chá", kind: "preference", origin: "user" } }));
+    assert.equal(reader.approvals.at(-1)?.pluginId, "astro-memory");
+    assert.ok(reader.approvals.length > before);
+  });
+
+  test("não sai das pastas autorizadas", async () => {
+    for (const path of ["Documentos/../segredo.txt", "Documentos/saida/segredo.txt", join(home, "segredo.txt"), "Outra/segredo.txt", "Documentos/a.txt:fluxo"]) {
+      const answer = await ask(yes, { action: "read", path });
+      assert.match(answer, /não é válido|não a sigo|pasta autorizada/, path);
+      assert.doesNotMatch(answer, /fora da pasta/);
+    }
+    assert.match(await ask(yes, { action: "read", path: "Documentos/programa.exe" }), /Não posso ler/);
+    assert.match(await ask(yes, { action: "open", target: "Documentos/programa.exe" }), /Não posso abrir/);
+    assert.match(await ask(yes, { action: "open", target: "Linha de comandos" }), /não está na lista/);
+    assert.doesNotMatch(await ask(yes, { action: "list", search: "segredo" }), /segredo\.txt/);
+  });
+
+  test("criar e mover pedem autorização, mostram o pedido e nunca substituem", async () => {
+    const wanted = { action: "write", path: "Documentos/Notas/ideia.txt", content: "Olá\nação" };
+    await ask(no, wanted);
+    assert.ok(!existsSync(join(docs, "Notas")));
+    assert.match(app!.approvals.at(-1)!.description, /Documentos\/Notas\/ideia\.txt/);
+    await ask(yes, wanted);
+    assert.equal(readFileSync(join(docs, "Notas/ideia.txt"), "utf8"), "\uFEFFOlá\r\nação");
+    assert.match(await ask(yes, { ...wanted, content: "outro" }), /não o substituo/);
+    assert.match(await ask(yes, { action: "write", path: "Documentos/x.ps1", content: "x" }), /Não posso criar/);
+    assert.match(await ask(yes, { action: "move", path: "Documentos/Notas/ideia.txt", to: "Documentos/Notas/ideia.bat" }), /mesma extensão/);
+    assert.match(await ask(yes, { action: "move", path: "Documentos/Notas/ideia.txt", to: "Documentos/antigo.txt" }), /não o substituo/);
+    await ask(yes, { action: "move", path: "Documentos/Notas/ideia.txt", to: "Documentos/Arquivo/ideia.txt" });
+    assert.ok(existsSync(join(docs, "Arquivo/ideia.txt")));
+  });
+
+  test("só corre tarefas que já estão no PC, com autorização", async () => {
+    await ask(no, { action: "run", target: "Dizer olá" });
+    assert.ok(!existsSync(join(home, "correu.txt")));
+    assert.match(await ask(yes, { action: "run", target: "dizer ola" }), /olá da tarefa/);
+    assert.ok(existsSync(join(home, "correu.txt")));
+    assert.match(await ask(yes, { action: "run", target: "../astro-pc" }), /não é uma tarefa autorizada/);
+  });
+
+  test("interromper a resposta para também a tarefa no PC", async () => {
+    const person = await connect(yes);
+    const running = person.say("parar", script("Corre", act({ action: "run", target: "Demorar" })));
+    await until(() => existsSync(join(home, "comecou.txt")));
+    await person.request("chat.abort", { sessionKey: "agent:main:parar" });
+    await running;
+    await until(() => /Parei a tarefa: o pedido foi interrompido/.test(readFileSync(join(base, "registo.txt"), "utf8")));
+    assert.ok(!existsSync(join(home, "acabou.txt")));
+  });
+
+  test("a Reciclagem é de nível 3", async () => {
+    await ask(yes, { action: "recycle", path: "Documentos/antigo.txt" });
+    assert.ok(existsSync(join(docs, "antigo.txt")));
+  });
+
+  test("com o ASTRO a reiniciar, o PC volta a ligar-se sozinho", async () => {
+    await gw.restart();
+    app?.close();
+    app = undefined;
+    let last = "";
+    for (let i = 0; i < 30 && !/on\\*":true/.test(last); i++) {
+      await new Promise((ok) => setTimeout(ok, 1000));
+      last = await ask(yes, { action: "status" });
+    }
+    assert.match(last, /on\\*":true/);
+  });
+});

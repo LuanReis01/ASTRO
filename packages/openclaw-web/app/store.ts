@@ -154,6 +154,8 @@ const unpack = (text: string) => new Float32Array(Uint8Array.from(atob(text), (c
 const PAGE = 60;
 const EARLY_TRIES = 8;
 const EARLY_RETRY_MS = 5_000;
+/** Depois de um fim sem texto, tempo para chegar o que o traz. */
+const EMPTY_END_MS = 2_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -451,6 +453,12 @@ export class Store {
     const problem = event.state === "error" ? FAILURES[event.errorKind ?? ""] ?? FAILURE : undefined;
     if (problem) this.#set({ problem });
     const text = readText(event.message);
+    // Quando quem responde é um módulo, como nas horas e na luz, o Gateway acaba duas vezes: a primeira vem vazia.
+    if (event.state === "final" && !text && !(run?.id === event.runId && run.text)) {
+      this.#readSoon();
+      setTimeout(() => this.#tell({ id: event.runId, done: true }), EMPTY_END_MS);
+      return;
+    }
     this.#tell({ id: event.runId, done: true, ...(text && { text }), ...(problem && { problem }) });
     this.#readSoon();
   }

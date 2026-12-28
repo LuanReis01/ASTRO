@@ -1,6 +1,6 @@
 // Configuração-base do OpenClaw para o ASTRO. Sem segredos: o token vem do ambiente.
 // Abre ferramentas de nível 1 e, de nível 2, só esquecer um facto ou um procedimento, enviar um e-mail, mandar na
-// Alexa e aprovar uma melhoria. O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
+// Alexa, mexer em ficheiros do PC e aprovar uma melhoria. O serviço não arranca sem o plugin que pede a aprovação, e nenhuma delas age sem prova dela.
 {
   // A identidade do ASTRO, só de leitura.
   agents: {
@@ -86,6 +86,8 @@
       "astro_home_say",
       "astro_home_alexa",
       "astro_home_routine",
+      // Só aparece com um PC registado (ver docs/adr/0027-agir-no-pc.md).
+      "astro_pc",
       "astro_improvements",
       "sessions_list",
       "sessions_history",
@@ -149,7 +151,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-pc", "astro-documents", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -157,6 +159,7 @@
         "/opt/astro/packages/openclaw-memory",
         "/opt/astro/packages/openclaw-agenda",
         "/opt/astro/packages/openclaw-screen",
+        "/opt/astro/packages/openclaw-pc",
         "/opt/astro/packages/openclaw-documents",
         "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
@@ -180,6 +183,7 @@
       "astro-agenda": { enabled: true, hooks: { allowConversationAccess: true } },
       // Só mostra o ecrã se a mensagem da pessoa o pedir, por isso tem de a ler.
       "astro-screen": { enabled: true, hooks: { allowConversationAccess: true } },
+      "astro-pc": { enabled: true, config: { dataDir: "/var/lib/astro/pc" } },
       // Diz ao modelo que documentos há na conversa. Ficam 30 dias e não vão nas cópias de segurança.
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
       "astro-google": { enabled: true },

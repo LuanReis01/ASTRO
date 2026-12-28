@@ -214,6 +214,28 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await browser.close();
   });
 
+  test("diz em voz alta o que se responde sem o modelo, e numa conversa ouve mesmo o que lhe pareceu o nome", async () => {
+    const file = join(dir, "horas.wav");
+    writeFileSync(file, scene(45, [10, QUESTION], [19, QUESTION]));
+    voice.expect("Astro, que horas são?", "Que horas é a reunião?");
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await talk.getByRole("button", { name: "Nova conversa" }).last().click();
+    const spoken = voice.spoken.length;
+    const after = () => voice.spoken.slice(spoken);
+    await listen(talk);
+    await until("dizer as horas", () => after().some((line) => /^(?:São|É) \d+h\d*\.$/.test(line)));
+    await mode(talk, "open");
+    await until("responder à segunda pergunta", () => after().includes("Já são quase três da tarde."));
+    await browser.close();
+  });
+
   test(`a escuta também corre no ${IPHONE.name}`, async () => {
     voice.expect("Astro, que horas é a reunião?");
     voice.speakFor(1);
