@@ -72,6 +72,10 @@ export const RULES: Rules = {
   astro_agent_plan: 1,
   astro_document_pages: { only: "documentos", level: 1 },
 
+  // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
+  astro_weather: 1,
+  astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
+
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
 
