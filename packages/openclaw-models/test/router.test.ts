@@ -132,6 +132,13 @@ describe("escolha do modelo", () => {
     assert.equal(route("s1", "E abril também"), undefined);
   });
 
+  test("um documento acabado de enviar é uma análise, salvo se ele escolher o gratuito", () => {
+    const { route } = createRouter("a/b");
+    assert.ok(route("s", "Que horas são nesta foto?", true));
+    assert.ok(route("s", "E quem assina?"), "as perguntas seguintes continuam no Pro");
+    assert.equal(route("t", "Usa o gratuito: o que é isto?", true), undefined);
+  });
+
   test("um texto longo ou com código exige raciocínio", () => {
     const { route } = createRouter("a/b");
     assert.ok(route("s", "O que achas disto? " + "palavra ".repeat(200)));

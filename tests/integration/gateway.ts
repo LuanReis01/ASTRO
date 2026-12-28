@@ -78,6 +78,8 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     .replace("/opt/astro/packages/openclaw-memory", join(ROOT, "packages/openclaw-memory"))
     .replace("/opt/astro/packages/openclaw-agenda", join(ROOT, "packages/openclaw-agenda"))
     .replace("/opt/astro/packages/openclaw-screen", join(ROOT, "packages/openclaw-screen"))
+    .replace("/opt/astro/packages/openclaw-documents", join(ROOT, "packages/openclaw-documents"))
+    .replace("/var/lib/astro/documentos", join(home, "documentos"))
     .replace("/opt/astro/packages/openclaw-google", join(ROOT, "packages/openclaw-google"))
     .replace("/opt/astro/packages/openclaw-home", join(ROOT, "packages/openclaw-home"))
     .replace("/opt/astro/packages/openclaw-web", join(ROOT, "packages/openclaw-web"))

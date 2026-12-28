@@ -50,6 +50,7 @@
       "astro_agenda_list",
       "astro_agenda_cancel",
       "astro_screen_look",
+      "astro_document_read",
       // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
       "astro_calendar_list",
       "astro_calendar_create",
@@ -121,7 +122,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-google", "astro-home", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-documents", "astro-google", "astro-home", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -129,6 +130,7 @@
         "/opt/astro/packages/openclaw-memory",
         "/opt/astro/packages/openclaw-agenda",
         "/opt/astro/packages/openclaw-screen",
+        "/opt/astro/packages/openclaw-documents",
         "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
         "/opt/astro/packages/openclaw-web",
@@ -148,6 +150,8 @@
       "astro-agenda": { enabled: true, hooks: { allowConversationAccess: true } },
       // Só mostra o ecrã se a mensagem da pessoa o pedir, por isso tem de a ler.
       "astro-screen": { enabled: true, hooks: { allowConversationAccess: true } },
+      // Diz ao modelo que documentos há na conversa. Ficam 30 dias e não vão nas cópias de segurança.
+      "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
       "astro-google": { enabled: true },
       "astro-home": { enabled: true },
       // Para avisar o modelo de que um pedido foi falado, o plugin entra na preparação da mensagem.

@@ -237,6 +237,20 @@ desligar_contas() {
 teste "contas: desligar uma deixa a outra a responder" desligar_contas
 kill "$ia_falsa"
 
+documentos() {
+  [[ $(stat -c '%a %U' /var/lib/astro/documentos) == "700 astro" ]] || return 1
+  ! journalctl -u astro-gateway | grep -i "astro-documents" | grep -iE "error|fail"
+}
+teste "documentos: a pasta é só do ASTRO e o plugin arranca" documentos
+abrir_pdf() {
+  setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node -e '
+    const { Worker } = require("node:worker_threads");
+    const pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF";
+    new Worker("/opt/astro/packages/openclaw-documents/dist/pdf.worker.js", { workerData: { bytes: Buffer.from(pdf) }, env: {} })
+      .on("message", (answer) => console.log(JSON.stringify(answer)));' | grep -F '"pages":1'
+}
+teste "documentos: o programa instalado abre um PDF" abrir_pdf
+
 # Google: o serviço é falso, e aceita o pedido como a pessoa aceitaria no browser.
 google_falso=$aqui/fake-google.ts
 [[ -f $google_falso ]] || google_falso=$aqui/../integration/fake-google.ts
