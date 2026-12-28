@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
-import { Turn, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isEcho, isHush, isMistaken, Sentences } from "../app/voice/words.ts";
+import { Turn, type Scene, type TurnEvent } from "../app/voice/turn.ts";
+import { afterName, isBye, isHush, isNoise, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -42,20 +42,14 @@ test("pedidos para se calar não vão ao modelo, os outros vão", () => {
   for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", ""]) assert.ok(!isHush(request), request);
 });
 
-test("reconhece a própria voz do ASTRO no microfone", () => {
-  const saying = "Amanhã vai chover à tarde, então leve um guarda-chuva.";
-  assert.ok(isEcho("vai chover à tarde então leve", saying));
-  assert.ok(!isEcho("e depois de amanhã?", saying));
-  assert.ok(!isEcho("", saying));
-  // Uma gravação que apanhou só metade de uma palavra.
-  assert.ok(isEcho("ace", "Acesa."));
-  assert.ok(isEcho("nhã vai chover à tar", saying));
-  assert.ok(!isEcho("apaga", "Acesa."));
+test("uma despedida acaba a conversa, um pedido que a tenha não", () => {
+  for (const bye of ["Tchau!", "Obrigado, é só isso.", "Valeu, ASTRO, até logo.", "Era só isso por hoje.", "Pode parar de ouvir.", "Encerra a conversa.", "Tchau, boa noite.", "É tudo, obrigada."]) assert.ok(isBye(bye), bye);
+  for (const request of ["Boa noite.", "Escreve um e-mail a dizer obrigado.", "Obrigado. E amanhã, chove?", "Até amanhã eu preciso do relatório.", "É tudo verdade?", "", "Ok."]) assert.ok(!isBye(request), request);
 });
 
-test("por cima do ASTRO, um barulho ou uma palavra solta não é um pedido", () => {
-  for (const heard of ["", "Casa.", "Acesa.", "a luz está"]) assert.ok(isMistaken(heard, "Pronto, a luz está acesa."), heard);
-  for (const heard of ["Para.", "Agora apaga a luz.", "Cala a boca"]) assert.ok(!isMistaken(heard, "Pronto, a luz está acesa."), heard);
+test("numa conversa, um som que não é palavra não é um pedido", () => {
+  for (const heard of ["", "Hum.", "Ah...", "É, ahn"]) assert.ok(isNoise(heard), heard);
+  for (const heard of ["Sim.", "Não.", "E amanhã?", "Ok"]) assert.ok(!isNoise(heard), heard);
 });
 
 describe("frases de uma resposta a chegar", () => {
@@ -94,8 +88,8 @@ describe("frases de uma resposta a chegar", () => {
 
 describe("a vez de falar", () => {
   const step = new Float32Array(STEP);
-  const run = (turn: Turn, count: number, wake: number, voice: number, over = false, all = false): TurnEvent[] =>
-    Array.from({ length: count }, () => turn.hear(step, { wake, voice, features: new Float32Array(FEATURES) }, over)).flatMap((e) => e && (all || e.kind !== "lull") ? [e] : []);
+  const run = (turn: Turn, count: number, wake: number, voice: number, scene: Scene = undefined, all = false): TurnEvent[] =>
+    Array.from({ length: count }, () => turn.hear(step, { wake, voice, features: new Float32Array(FEATURES) }, scene)).flatMap((e) => e && (all || e.kind !== "lull") ? [e] : []);
 
   test("ouve depois da palavra e acaba com o silêncio", () => {
     const turn = new Turn(0.3, 0.6);
@@ -112,10 +106,10 @@ describe("a vez de falar", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 2, 1, 1);
     run(turn, 10, 0, 1);
-    const [lull, ...more] = run(turn, 6, 0, 0, false, true);
+    const [lull, ...more] = run(turn, 6, 0, 0, undefined, true);
     assert.ok(lull?.kind === "lull" && more.length === 0);
-    assert.deepEqual(run(turn, 5, 0, 1, false, true), [{ kind: "resumed" }]);
-    const kinds = run(turn, 10, 0, 0, false, true).map((e) => e.kind);
+    assert.deepEqual(run(turn, 5, 0, 1, undefined, true), [{ kind: "resumed" }]);
+    const kinds = run(turn, 10, 0, 0, undefined, true).map((e) => e.kind);
     assert.deepEqual(kinds, ["lull", "said"]);
   });
   test("na dúvida grava, mas diz que não tem a certeza", () => {
@@ -127,7 +121,7 @@ describe("a vez de falar", () => {
   test("na dúvida, se a pessoa só disse o nome, pede confirmação e depois espera pelo pedido", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 2, 0.4, 1);
-    const [asked, ...more] = run(turn, 8, 0, 0, false, true);
+    const [asked, ...more] = run(turn, 8, 0, 0, undefined, true);
     assert.ok(asked?.kind === "named" && more.length === 0);
     assert.equal(turn.confirm(new Float32Array(1)), undefined, "outra gravação não a confirma");
     run(turn, 50, 0, 0);
@@ -141,7 +135,7 @@ describe("a vez de falar", () => {
       const turn = new Turn(0.3, 0.6);
       run(turn, 2, wake, 1);
       run(turn, spoken, 0, 1);
-      assert.ok(run(turn, 8, 0, 0, false, true).every((event) => event.kind !== "named"));
+      assert.ok(run(turn, 8, 0, 0, undefined, true).every((event) => event.kind !== "named"));
     }
   });
   test("deixa de fora a conversa que acabou antes da palavra", () => {
@@ -176,10 +170,30 @@ describe("a vez de falar", () => {
     const [said] = run(turn, 10, 0, 0);
     assert.ok(said?.kind === "said" && !said.named);
   });
-  test("falar por cima só conta quando o ASTRO está a falar, e uma tosse não chega", () => {
+  test("numa conversa aberta não é preciso o nome, e uma tosse não chega", () => {
     const turn = new Turn(0.3, 0.6);
-    assert.deepEqual(run(turn, 3, 0, 1, true), []);
-    run(turn, 1, 0, 0, true);
-    assert.deepEqual(run(turn, 5, 0, 1, true), [{ kind: "woke", named: false, sure: true }]);
+    assert.deepEqual(run(turn, 10, 0, 1), [], "sem conversa, só com o nome");
+    assert.deepEqual(run(turn, 3, 0, 1, "open"), []);
+    run(turn, 1, 0, 0, "open");
+    assert.deepEqual(run(turn, 5, 0, 1, "open"), [{ kind: "woke", named: false, sure: true }]);
+  });
+  test("enquanto o ASTRO fala, nenhum som é certo antes da transcrição", () => {
+    const turn = new Turn(0.3, 0.6);
+    assert.deepEqual(run(turn, 50, 0, 1, "speaking"), [], "a voz de alguém não o interrompe");
+    assert.deepEqual(run(turn, 2, 0.9, 1, "speaking"), [{ kind: "woke", named: true, sure: false }]);
+    const [asked] = run(turn, 8, 0, 0, "speaking", true);
+    assert.ok(asked?.kind === "named");
+    turn.dismiss(asked.audio);
+    assert.equal(turn.listening, false, "não era o nome");
+  });
+  test("o nome dito a meio de um engano fica no princípio da gravação", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 2, 0.4, 1, "speaking");
+    run(turn, 40, 0, 1, "speaking");
+    run(turn, 2, 0.9, 1, "speaking");
+    run(turn, 10, 0, 1, "speaking");
+    const [said] = run(turn, 10, 0, 0, "speaking");
+    assert.ok(said?.kind === "said" && said.named);
+    assert.ok(said.audio.length <= 33 * STEP, `${said.audio.length / STEP} passos`);
   });
 });

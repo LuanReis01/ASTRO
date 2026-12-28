@@ -6,14 +6,15 @@ import type { Mode, Voice } from "./voice/voice.ts";
 const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
   starting: "Preparando a escuta…",
   waiting: "Diga “ASTRO” e faça o seu pedido",
+  open: "Pode falar, sem dizer “ASTRO”",
   hearing: "Ouvindo…",
   thinking: "Pensando…",
-  speaking: "Fale por cima para interromper",
+  speaking: "Diga “ASTRO” para interromper",
   blocked: "Toque na página para eu começar a ouvir",
   elsewhere: "Outra janela já está ouvindo",
 };
 
-const ASKS = "Diga “ASTRO, pode enviar” ou “ASTRO, cancela”";
+const ASKS = "Diga “pode enviar” ou “cancela”";
 
 /** O eclipse e o estado da conversa falada. */
 export function VoiceBar({ voice }: { voice: Voice }) {

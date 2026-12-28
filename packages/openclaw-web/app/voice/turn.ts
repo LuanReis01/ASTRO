@@ -14,16 +14,22 @@ const LULL = steps(0.32);
 const PATIENCE = steps(6);
 const LONGEST = steps(30);
 const SPOKE = steps(0.24);
-/** Para calar o ASTRO sem dizer o nome dele é preciso falar um pouco, e não só tossir. */
+/** Numa conversa, para começar um pedido sem o nome é preciso falar um pouco, e não só tossir. */
 const OVER = steps(0.4);
 const VOICE = 0.5;
 const VOICE_OVER = 0.7;
 
+/** O ASTRO está a falar e só o nome o interrompe, ou há uma conversa aberta e o nome não é preciso. */
+export type Scene = "speaking" | "open" | undefined;
+
+/** O nome demora menos do que isto a dizer. */
+const NAME = steps(0.9);
+
 export type TurnEvent =
-  /** Disse a palavra, ou começou a falar por cima do ASTRO. `sure`: não é preciso esperar pela transcrição. */
+  /** Disse a palavra, ou começou a falar numa conversa aberta. `sure`: não é preciso esperar pela transcrição. */
   | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
   /** Pode ter acabado de falar: é o que disse até aqui. */
-  | { readonly kind: "lull"; readonly audio: Float32Array }
+  | { readonly kind: "lull"; readonly named: boolean; readonly audio: Float32Array }
   /** Pode ter dito só o nome, e está à espera de resposta. Só quando não é certo que o disse. */
   | { readonly kind: "named"; readonly audio: Float32Array }
   /** Continuou a falar depois de um "lull". */
@@ -48,7 +54,10 @@ export class Turn {
     this.#sure = sure;
   }
 
+  /** Está a gravar alguma coisa, que pode não ser para o ASTRO. */
   get listening(): boolean { return this.#recording !== undefined; }
+  /** Está a gravar e é quase certo que é para o ASTRO. */
+  get sure(): boolean { return this.#recording?.sure === true; }
 
   cancel(): void {
     this.#recording = undefined;
@@ -84,8 +93,12 @@ export class Turn {
     return { kind: "woke", named: true, sure: true };
   }
 
-  /** `interruptible`: o ASTRO está a falar e o som dele não volta pelo microfone. */
-  hear(step: Float32Array, { wake, voice }: Heard, interruptible: boolean): TurnEvent | undefined {
+  /** A gravação de um "named" não tinha o nome: deita-se fora, se entretanto ninguém disse mais nada. */
+  dismiss(audio: Float32Array): void {
+    if (this.#recording?.asking === audio && this.#recording.spoke < SPOKE) this.cancel();
+  }
+
+  hear(step: Float32Array, { wake, voice }: Heard, scene: Scene): TurnEvent | undefined {
     this.#kept.push(step);
     // Um passo sozinho costuma ser engano: contam dois seguidos.
     const score = Math.min(wake, this.#last);
@@ -97,13 +110,13 @@ export class Turn {
         this.#kept.shift();
         this.#voiced.shift();
       }
-      this.#over = interruptible && voice >= VOICE_OVER ? this.#over + 1 : 0;
+      this.#over = scene === "open" && voice >= VOICE_OVER ? this.#over + 1 : 0;
       const named = score >= this.#threshold;
       if (!named && this.#over < OVER) return undefined;
-      const sure = !named || score >= this.#sure;
+      // Enquanto o ASTRO fala, o detetor não chega: um ruído ou o eco dele calavam-no. Decide a transcrição.
+      const sure = !named || scene !== "speaking" && score >= this.#sure;
       this.#recording = { named, sure, length: 0, spoke: named ? 0 : this.#over, silence: 0 };
       this.#over = 0;
-      // Por cima do ASTRO, o que está antes é a voz dele.
       this.#kept = this.#kept.slice(named ? this.#start() : -OVER - TAIL);
       return { kind: "woke", named, sure };
     }
@@ -114,7 +127,13 @@ export class Turn {
       talk.silence = 0;
       if (talk.length > TAIL) talk.spoke += 1;
     } else talk.silence += 1;
-    if (!talk.sure && score >= this.#sure) {
+    if (!talk.sure && scene === "speaking" && score >= this.#sure && talk.length > NAME) {
+      // Já estava a gravar um engano: o nome tem de ficar no princípio.
+      this.#kept = this.#kept.slice(-NAME);
+      this.#recording = { named: true, sure: false, length: 0, spoke: 0, silence: 0 };
+      return undefined;
+    }
+    if (!talk.sure && scene !== "speaking" && score >= this.#sure) {
       talk.sure = true;
       return { kind: "woke", named: true, sure: true };
     }
@@ -125,7 +144,7 @@ export class Turn {
     const finished = talk.spoke >= SPOKE && talk.silence >= SILENCE;
     if (!finished && talk.length < LONGEST && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {
       if (lulled && talk.silence === 0) return { kind: "resumed" };
-      return talk.spoke >= SPOKE && talk.silence === LULL ? { kind: "lull", audio: this.#audio() } : undefined;
+      return talk.spoke >= SPOKE && talk.silence === LULL ? { kind: "lull", named: talk.named, audio: this.#audio() } : undefined;
     }
 
     const audio = this.#audio();

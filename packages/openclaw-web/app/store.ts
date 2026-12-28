@@ -555,9 +555,9 @@ export class Store {
 
   // --- Voz ---
 
-  /** O que se disse nesta gravação. `id` é o do envio que se segue, para o modelo saber que foi falado. */
-  async hear(audio: string, id: string): Promise<string> {
-    return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id }, 60_000)).text;
+  /** O que se disse nesta gravação. `id` é o do envio que se segue, para o modelo saber que foi falado, e se começou pelo nome. */
+  async hear(audio: string, id: string, named = true): Promise<string> {
+    return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id, named }, 60_000)).text;
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
