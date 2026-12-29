@@ -56,7 +56,9 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
       const words = stems(Object.entries(args).filter(([key, value]) => key !== "action" && typeof value === "string").map(([, value]) => value).join(" "));
       // Uma recusa e um erro nos dados vêm em inglês, e dali saíam palavras curtas que parecem portuguesas.
       const error = good || refused || says(result, /^Validation failed/) ? "" : listed(result).map((one) => one.text ?? "").join(" ").replace(/"(?:status|tool|error)"\s*:|astro_\w+/g, " ");
-      return [{ tool: part.name, good, refused, unsure, words, why: stems(error).filter((word) => !words.includes(word)) }];
+      // Repetir uma frase que nega só serve com a negação: "o Google confirmou o envio" tem as palavras do erro e diz o contrário.
+      const told = plain(error).replace(/\b(?:nao|nem|sem|nunca|nenhum\w*)\b[^.!?;:]*/g, " ");
+      return [{ tool: part.name, good, refused, unsure, words, why: stems(told).filter((word) => !words.includes(word)) }];
     });
     // Só uma tentativa posterior resolve a que falhou: na mesma resposta são pedidos diferentes.
     const before = failed.splice(0);
