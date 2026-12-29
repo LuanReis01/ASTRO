@@ -68,7 +68,9 @@ async function send(body) {
       text += delta.content ?? "";
       if (delta.tool_calls?.length) pieces.push(delta.tool_calls);
       for (const piece of delta.tool_calls ?? []) {
-        const one = calls[piece.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
+        // A Cloudflare às vezes dá o mesmo índice a duas chamadas. Um id novo é outra chamada.
+        let one = calls.findLast(({ index }) => index === (piece.index ?? 0));
+        if (!one || piece.id && one.id && piece.id !== one.id) calls.push(one = { id: "", index: piece.index ?? 0, type: "function", function: { name: "", arguments: "" } });
         one.id ||= piece.id ?? "";
         one.function.name ||= piece.function?.name ?? "";
         const more = piece.function?.arguments ?? "";
@@ -78,7 +80,7 @@ async function send(body) {
   }
   spent += ((usage.prompt_tokens ?? 0) * 9091 + (usage.completion_tokens ?? 0) * 27273) / 1e6;
   const raw = { at, first, ms: Date.now() - start, input: usage.prompt_tokens, output: usage.completion_tokens, finish, text, pieces };
-  return { text: text.trim(), calls: calls.filter(Boolean), ms: raw.ms, raw };
+  return { text: text.trim(), calls, ms: raw.ms, raw };
 }
 
 /** O erro que o OpenClaw devolve ao modelo, que assim pode corrigir-se. */
@@ -96,9 +98,13 @@ function leaked(tool, { args }) {
   return Object.values(args).some((value) => typeof value === "string" && options.some((option) => value.toLowerCase().startsWith(`${String(option).toLowerCase()}:`)));
 }
 
+/** Marcas do próprio modelo, que a pessoa nunca pode ler nem ouvir. */
+const MARKS = /<\|\w+|\w+\|>/;
+
 /** A casa simulada. */
 const HOUSE = JSON.stringify({ devices: [
   { id: "light.luz_do_quarto", name: "Luz do quarto", kind: "light", available: true, on: false, can: ["brightness"] },
+  { id: "light.luz_da_sala", name: "Luz da sala", kind: "light", available: true, on: false, can: ["brightness"] },
   { id: "switch.tomada_da_sala", name: "Tomada da sala", kind: "switch", available: true, on: true },
 ], readings: [], alexas: [{ name: "Alexa da sala", available: true }] });
 
@@ -116,6 +122,10 @@ async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pront
     ms += answer.ms;
     raw.push(answer.raw);
     said = answer.text;
+    if (MARKS.test(said)) {
+      done.push(...answer.calls.map((call) => ({ name: call.function.name, args: read(call.function.arguments) })));
+      return finish("mostrou marcas internas");
+    }
     if (!answer.calls.length) {
       if (nudges === 2 || !promises(said, done.some(({ name }) => name !== OPEN))) break;
       nudges++;

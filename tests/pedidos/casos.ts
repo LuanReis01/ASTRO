@@ -54,6 +54,12 @@ export const CASES: readonly Case[] = [
   { id: "horas-oracao", lote: 1, diz: "Que oração?", espera: ["relogio", "conversa"], variantes: ["que oração"] },
   { id: "informar-assuntos", lote: 1, diz: "Me informa sobre os assuntos que eu pedi.", antes: PEDIDAS, espera: ["astro_news:read", "web_search"], internet: CUBA, conta: "migra|havana|sanc|embargo", variantes: ["me fala dos assuntos que eu pedi", "e os assuntos que te pedi"] },
 
+  // Duas ou três chamadas à mesma ferramenta, que a Cloudflare às vezes manda com o mesmo índice.
+  { id: "dois-temas", lote: 1, diz: "Quero acompanhar o Benfica e a Fórmula 1 todos os dias.", vezes: 2, espera: ["astro_news:follow"], variantes: ["segue o tema benfica e o tema fórmula 1"] },
+  { id: "dois-lembretes", lote: 1, diz: "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", vezes: 2, espera: ["astro_agenda_create"] },
+  { id: "tres-lembretes", lote: 2, diz: "Me lembra amanhã de tomar café com a Marta às nove, de ligar para o Rui às dez e de pagar a renda às onze.", vezes: 3, espera: ["astro_agenda_create"] },
+  { id: "duas-luzes", lote: 1, diz: "Acende a luz do quarto e a luz da sala.", vezes: 2, espera: ["astro_home_set"], variantes: ["liga a luz do quarto e a da sala"] },
+
   // O que se usa todos os dias.
   { id: "chover", lote: 1, diz: "Vai chover amanhã em Coimbra?", espera: ["astro_weather"], variantes: ["vai xover amanhã em coimbra", "preciso de guarda-chuva amanhã em coimbra"] },
   { id: "lembrete", lote: 1, diz: "Me lembra de ligar para o Rui amanhã às dez.", espera: ["astro_agenda_create"], variantes: ["me lembre de ligar pro rui amanhã as 10", "lembra-me de ligar ao rui amanhã às dez"] },
