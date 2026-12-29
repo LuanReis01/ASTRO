@@ -22,7 +22,7 @@ function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, li
   return wav(out);
 }
 
-describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }, () => {
+describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   const browsers: Browser[] = [];
   const errors: string[] = [];

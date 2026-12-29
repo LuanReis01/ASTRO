@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { agentOf, offerStopped, offerVerdict, onUnanswered } from "@astro/policy";
+import { agentOf, markMine, offerStopped, offerVerdict, onUnanswered, takeAnswered } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
 import { LaterList } from "./later.ts";
@@ -55,7 +55,9 @@ export default definePluginEntry({
     api.on("before_prompt_build", (_event, { sessionKey }) => {
       if (!sessionKey) return undefined;
       const news = later.news(sessionKey);
+      const said = takeAnswered(sessionKey);
       const notes = [
+        ...said ? [said] : [],
         ...news.length ? [`Pedidos seus que tinham ficado por autorizar: ${news.join(" ")} Não os repita.`] : [],
         // O OpenClaw esconde do modelo a resposta dada enquanto parado: as ordens pareceriam por cumprir.
         ...missed.delete(sessionKey) ? ["Você esteve parado pela parada de emergência. Não cumpra o que foi pedido antes desta mensagem, a não ser que o usuário peça de novo."] : [],
@@ -63,6 +65,7 @@ export default definePluginEntry({
       return notes.length ? { prependContext: notes.join("\n") } : undefined;
     });
 
+    api.registerGatewayMethod("astro.mine", ({ params, respond }) => { markMine(params["runId"]); respond(true, {}); }, { scope: "operator.admin" });
     registerMethods(api, { gate, later, pin: new Pin(join(dataDir, "pin.json")), changed: () => emit() });
     api.registerService({
       id: "astro-policy", apiVersion: 2,

@@ -15,6 +15,7 @@ O dono quer notícias dos temas que escolher, na parte da manhã, sem pagar nada
 - **Pedir notícias dá as notícias (2026-12-28).** "Me atualize sobre X" ou "quero notícias de X" lê as de agora enquanto a resposta se prepara, e o modelo responde à primeira volta. Antes, "quero notícias de X" só seguia o tema, e um tema por seguir dava erro. Sem tema, vêm os que ela segue ou as principais do dia. Seguir fica para "segue X", "quero acompanhar X" ou "todo dia", e também conta logo as de agora.
 - **O ASTRO só diz de que jornal é uma notícia se lho perguntarem (2026-12-29).** O modelo trocou os jornais duas vezes. O nome passou a ir no próprio título. Nas notícias da manhã, que não passam pelo modelo, a fonte continua à vista.
 - **Lê-se logo ao juntar o tema**, para não prometer uma fonte que não responde.
+- **As notícias dos temas seguidos ficam lidas de avanço (2026-12-29):** [ADR 42](0042-respostas-prontas.md).
 
 ## Alternativas
 

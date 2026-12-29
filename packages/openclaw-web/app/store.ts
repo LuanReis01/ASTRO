@@ -102,13 +102,13 @@ export interface State {
   readonly safety: Safety | undefined;
 }
 
-/** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
 /** O que se ouviu numa gravação, e como é a voz de quem falou, em números, se falou o bastante. */
 export interface Transcript {
   readonly text: string;
   readonly voice: Float32Array | undefined;
 }
 
+/** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
 export interface Reply {
   /** O mesmo identificador do envio. Um pedido de autorização não o traz. */
   readonly id?: string;
@@ -586,8 +586,8 @@ export class Store {
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
-      // Uma ordem curta pode ser para a casa, que a cumpre sem esperar pelo modelo. Sem casa ligada, este pedido não existe.
-      if (message.text.length <= 60 && !message.docs.length) this.#connection.request("astro.home.mine", { runId: message.id }).catch(() => undefined);
+      // Um pedido curto pode ter resposta sem o modelo: uma ordem para a casa, o tempo ou a agenda. Só ao dono.
+      if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.

@@ -17,6 +17,7 @@ O Jarvis dos filmes não espera por perguntas: diz o que interessa quando aconte
 - **O texto da página não chega ao modelo.** Dela só saem um preço, uma moeda e sim ou não, por isso não conta como conteúdo externo.
 - **Um endereço que a pessoa não escreveu pede autorização,** porque podia levar dados da memória para fora. Depois de a conversa ler conteúdo externo, pede-se sempre.
 - **A VM e a rede privada ficam de fora,** também depois de um redirecionamento, com a proteção do próprio OpenClaw.
+- **Perguntar só pelo tempo responde-se sem o modelo (2026-12-29):** [ADR 42](0042-respostas-prontas.md).
 
 ## Alternativas
 

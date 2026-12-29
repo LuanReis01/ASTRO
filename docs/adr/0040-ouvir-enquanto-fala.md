@@ -21,6 +21,7 @@ O utilizador acha as respostas lentas. Do fim da fala até o pedido seguir passa
 - **Quem se cala e continua ainda é ouvido.** Durante 1,5 segundos depois de o pedido seguir, e enquanto não houver resposta, "às dez" vale como continuação, sem o nome.
 - **Um ruído que se está a transcrever já não tapa a pergunta que vem a seguir.** Antes, entre o fim de um som e a transcrição dele, a página não ouvia sem o nome.
 - **Numa conversa aberta só se ouve quem a abriu.** A VM junta a cada parte 192 números que descrevem a voz (CAM++, do 3D-Speaker, licença Apache 2.0, 28 MB). A página compara-os com os de quem disse "ASTRO" e ignora outra pessoa ou a televisão. Quem disser o nome passa a ser quem se ouve. Os números vivem na página enquanto dura a conversa, e não ficam guardados. Na dúvida, com menos de 1,5 s de som ou com um pedido feito por cima da fala do ASTRO, ouve-se.
+- **Sem o detetor ter ouvido o nome, só o próprio nome conta.** "Passa o sal" soa a "ASTRO" na lista de confusões do Parakeet, e entrava como um chamamento sem a primeira palavra.
 - **Sem o nome, um som tem de parecer mais voz do que antes** (0,8 em vez de 0,7).
 - **Se uma parte falhar, transcreve-se a gravação inteira**, como antes.
 - **O WAV da página já não passa pelo ffmpeg.** Já vem como o Parakeet precisa.

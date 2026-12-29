@@ -1,5 +1,8 @@
 import { createExposure } from "@astro/memory/exposure";
-import { isStopped, personSaid } from "@astro/policy";
+import { Habits } from "@astro/memory/habits";
+import { askDue } from "@astro/openclaw-agents/bridge";
+import { askDay } from "@astro/openclaw-google/bridge";
+import { answered, isMine, isStopped, lastAnswered, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
@@ -8,6 +11,7 @@ import { Alerts, createSend } from "./alerts.ts";
 import { offerAlert } from "./bridge.ts";
 import { clockNote, clockReply } from "./clock.ts";
 import { contextFor, contextForTask } from "./context.ts";
+import { agendaAsk, dayReply, mayAskAgenda } from "./day.ts";
 import { createDelivery } from "./deliver.ts";
 import { createGuard } from "./guard.ts";
 import { createHost } from "./host.ts";
@@ -76,6 +80,27 @@ export default definePluginEntry({
       const text = clockReply(cleanedBody, zone);
       return text === undefined ? undefined : { handled: true, reply: { text } };
     }, { eligibleTriggers: ["user"] });
+    const habits = new Habits(pool, zone);
+    // "O que eu tenho amanhã?": o calendário já está lido, e o modelo só o repetia. Só ao dono, e só pela página.
+    api.on("before_agent_reply", async ({ cleanedBody }, { sessionKey, sessionId, runId }) => {
+      if (!sessionKey || !isMine(runId)) return undefined;
+      const now = new Date();
+      const asked = agendaAsk(cleanedBody, zone, lastAnswered(sessionKey) === "agenda", now.getTime());
+      if (!asked) return undefined;
+      try {
+        const [reminders, calendar, due] = await Promise.all([agenda.on(asked.date, now), askDay(asked.date), asked.ahead === 0 ? askDue(asked.date) : undefined]);
+        // Fica no histórico, e outra pessoa pode ter escrito os títulos.
+        if (calendar?.external && sessionId) await markExposed(sessionId);
+        const time = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+        answered(sessionKey, "agenda", `à pergunta sobre o que ele tem marcado ${asked.name}`);
+        void habits.hear(cleanedBody).catch((error: unknown) => api.logger.warn(`astro-agenda: ${String(error)}`));
+        return { handled: true, reply: { text: dayReply(asked, reminders, calendar, due, time) } };
+      } catch (error) {
+        // Fica para o modelo, que diz o que não conseguiu ler.
+        api.logger.warn(`astro-agenda: a agenda não se leu: ${String(error)}`);
+        return undefined;
+      }
+    }, { eligibleTriggers: ["user"] });
     api.on("before_prompt_build", ({ messages }) => {
       const prependContext = clockNote(messages);
       return prependContext === undefined ? undefined : { prependContext };
@@ -91,7 +116,7 @@ export default definePluginEntry({
         if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);
       }
       try {
-        const { text, external } = await contextFor(agenda, zone, { sessionKey, runId });
+        const { text, external } = await contextFor(agenda, zone, { sessionKey, runId, asks: mayAskAgenda(personSaid(event, context)) });
         // Sem esta marca, o texto de fora podia passar por dito pelo usuário.
         if (external && sessionId) await markExposed(sessionId);
         toolAuthority.assertActive();

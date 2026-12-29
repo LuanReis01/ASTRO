@@ -17,6 +17,7 @@ O plano previa o n8n para as ligações a outros serviços. Para o calendário e
 - **Só o dono.** Um dispositivo com acesso limitado nem vê as ferramentas, e as tarefas agendadas também não. O resumo da manhã e as tarefas recebem apenas os eventos do dia.
 - **As credenciais ficam em `/etc/astro/google.env`**, só legível pelo root. O plugin retira-as do ambiente ao arrancar, para nenhum processo filho as receber.
 - **Um envio sem resposta não se repete.** O ASTRO pede para confirmar na pasta Enviados, em vez de arriscar mandar duas vezes.
+- **Os eventos de hoje e de amanhã estão sempre lidos (2026-12-29),** para responder logo: [ADR 42](0042-respostas-prontas.md).
 
 ## Limitações
 

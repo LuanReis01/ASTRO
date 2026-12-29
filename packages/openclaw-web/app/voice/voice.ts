@@ -436,7 +436,7 @@ export class Voice {
       const { id, parts } = this.#talk;
       const heard = this.#store.hear(toWavBase64(event.audio), id, event.named && !this.#free, event.part);
       const last = (this.#talk.last = { audio: event.audio, heard });
-      return void this.#judge(event.audio, [...parts, last], event.named && !this.#free);
+      return void this.#judge(event.audio, [...parts, last], event.named, event.named && !this.#free);
     }
     if (event.kind === "named") return void this.#confirm(event.audio);
     if (event.kind === "resumed") {
@@ -481,13 +481,19 @@ export class Voice {
     }
   }
 
+  /** O pedido depois do nome. Só o detetor deixa aceitar palavras parecidas: numa conversa aberta, "passa o sal" não o chama. */
+  #request(heard: string, named: boolean): string | undefined {
+    const names = this.#personal?.names;
+    return named || isCertain(heard, names) ? afterName(heard, names) : undefined;
+  }
+
   /** Pelo que já se transcreveu, diz quanto silêncio chega para dar o pedido por acabado. */
-  async #judge(audio: Float32Array, said: readonly Part[], named: boolean): Promise<void> {
+  async #judge(audio: Float32Array, said: readonly Part[], heardName: boolean, named: boolean): Promise<void> {
     const parts = await Promise.all(said.map((part) => part.heard)).catch(() => undefined);
     // Se falhou, tenta-se outra vez no fim, com a gravação completa.
     if (!parts) return;
     const heard = joinParts(parts.map(({ text }) => text));
-    const called = afterName(heard, this.#personal?.names);
+    const called = this.#request(heard, heardName);
     const request = called ?? (named && this.#confirmed === undefined ? undefined : heard);
     this.#turn.judge(audio, request === undefined ? PAUSED
       : request === "" && !isNoise(heard) ? HANGING
@@ -533,7 +539,7 @@ export class Voice {
     this.#transcribing -= 1;
 
     const level = strength(audio);
-    const called = afterName(heard, this.#personal?.names);
+    const called = this.#request(heard, named);
     // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
     const other = called === undefined && !mixed && !isNoise(heard) && !this.#caller.maybe(voice);
     const wanted = named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR || other ? undefined : heard);
