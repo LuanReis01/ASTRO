@@ -1,3 +1,5 @@
+import { isUpdate } from "./updates.ts";
+
 const MAX_MESSAGES = 30;
 const MAX_CHARS = 16_000;
 /** Uma resposta enorme não pode ocupar o lugar de toda a conversa. */
@@ -29,7 +31,9 @@ const shorten = (text: string) =>
 export function earlier(messages: readonly unknown[], current = ""): string | undefined {
   const lines: string[] = [];
   let size = 0;
-  for (const [index, message] of (messages as readonly Message[]).toReversed().entries()) {
+  // Instruções que mudaram a meio da conversa não são da pessoa, e o Claude já recebe as de agora.
+  const real = (messages as readonly Message[]).filter((message) => !isUpdate(plain(message.content)));
+  for (const [index, message] of real.toReversed().entries()) {
     // Avisos do OpenClaw de que passou para uma reserva: ninguém disse isto.
     if (message.openclawDeliveryMirror?.kind === "model-fallback") continue;
     const name = NAMES[String(message.role)];
