@@ -25,6 +25,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_home_set: "Mexer neste aparelho de casa?",
   astro_home_routine: "Mexer nesta rotina da casa?",
   astro_mail_send: "Enviar este e-mail em seu nome?",
+  astro_mail_watch: "Parar de avisar destes e-mails?",
   astro_watch: "Mexer nas páginas que eu vigio?",
   astro_pc: "Fazer isto no seu PC?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",

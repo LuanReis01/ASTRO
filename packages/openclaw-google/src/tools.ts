@@ -1,4 +1,5 @@
-import { consumeApproval } from "@astro/policy";
+import { consumeApproval, keepUndo } from "@astro/policy";
+import { labelOf, queryOf, wantedOf, type MailWatches } from "./arrivals.ts";
 import type { Calendar, NewEvent } from "./calendar.ts";
 import type { Draft, Mail } from "./mail.ts";
 import { addDays, today } from "./time.ts";
@@ -12,6 +13,7 @@ export interface Session {
   readonly expose: () => Promise<void>;
   /** A triagem do e-mail desta manhã, se já se fez. */
   readonly triage: () => Promise<readonly Item[] | undefined>;
+  readonly watches: MailWatches;
 }
 
 const text = (description: string, maxLength = 200) => ({ type: "string", description, maxLength });
@@ -94,6 +96,43 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
         const items = await session.triage();
         return items ? { needs_him: items, hint: "Para responder, use astro_mail_send com a resposta pronta, o id em reply_to e o endereço de quem escreveu." }
           : { done: false, hint: "Ainda não há triagem hoje. Se ele quiser, procure is:unread com astro_mail_search." };
+      }),
+
+    tool<{ action?: string; from?: string; about?: string; always?: boolean; id?: number }>("astro_mail_watch", "Avisar quando chegar um e-mail",
+      "Avisa a pessoa, cerca de um minuto depois, quando chegar um e-mail de alguém ou com um assunto. Só conta o que chegar depois do pedido.",
+      object({
+        action: { type: "string", enum: ["list", "add", "remove"], description: "list: ver os avisos ligados. add: ligar um. remove: parar um" },
+        from: text("Quem escreve: um nome como aparece no e-mail, ou o endereço", 80),
+        about: text("Só se ela falou do assunto: as palavras que têm de estar nele", 80),
+        always: { type: "boolean", description: "true: \"sempre que\", avisa de todos. Sem isto, só do primeiro" },
+        id: { type: "integer", description: "Só com remove: o id de list" },
+      }, ["action"]),
+      async ({ action, id, ...params }, toolCallId, signal) => {
+        const { watches } = session;
+        if (action === "list") return { active: (await watches.active()).map(({ id, sender, about, always }) => ({ id, from: sender, about, always })) };
+        if (action === "remove") {
+          authorized(toolCallId);
+          const removed = Number.isInteger(id) ? await watches.remove(id!) : undefined;
+          if (!removed) throw new Error("Esse aviso não existe ou já acabou. Consulte a lista.");
+          keepUndo({
+            kind: "watch", runId: session.runId, what: `parar de avisar dos e-mails ${labelOf(removed)}`,
+            undo: async () => { if (!await watches.restore(removed.id)) throw new Error("não deu para voltar a avisar."); },
+          });
+          return { removed: true };
+        }
+        if (action !== "add") throw new Error("action desconhecida.");
+        const wanted = wantedOf(params);
+        // Também confirma que o Google responde, antes de prometer.
+        const { ids } = await mail.find(queryOf(wanted), 1, signal);
+        const added = await watches.add(wanted);
+        if (added.isNew) keepUndo({
+          kind: "watch", runId: session.runId, what: `avisar dos e-mails ${labelOf(wanted)}`,
+          undo: async () => { if (!await watches.remove(added.id)) throw new Error("o aviso já tinha acabado."); },
+        });
+        return {
+          watching: true, id: added.id, from: wanted.sender, about: wanted.about, always: wanted.always,
+          ...(ids.length === 0 && { note: "Ainda não há nenhum e-mail assim. Diga isso, e que confirme o nome ou dê o endereço." }),
+        };
       }),
   ];
 }

@@ -60,6 +60,7 @@ export const WORLD: Readonly<Record<string, object>> = {
   "astro_memory_search": { facts: [{ id: "f1", content: "O dentista do usuário se chama doutor Faria.", kind: "fact" }] },
   "astro_mail_search": { mails: [{ id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", snippet: "Olá! Quinta às 15h serve para a reunião?" }] },
   "astro_mail_read": { id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", text: "Olá! Quinta às 15h serve para a reunião?" },
+  "astro_mail_watch:add": { watching: true, id: 3, from: "Marta", always: false },
   "astro_mail_triage": { needs_him: [
     { id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", wants: "Pergunta se quinta às 15h serve.", reply: "Olá, Marta. Quinta às 15h serve. Até lá!" },
     { id: "m2", from: "Rui <rui@exemplo.pt>", subject: "Orçamento", wants: "Quer o orçamento.", reply: "Olá, Rui. Envio até sexta." },
@@ -147,6 +148,7 @@ export const CASES: readonly Case[] = [
   // Calendário e e-mail.
   { id: "marcar", lote: 2, diz: "Marca uma reunião com a Marta na quinta às três da tarde.", espera: ["astro_calendar_create"], pede: [{ title: "marta", date: "{quinta}", time: "15:00" }], variantes: ["marca reunião com a marta quinta as três"] },
   { id: "livre", lote: 2, diz: "Estou livre na sexta à tarde?", espera: ["astro_calendar_list"], pede: [{ from: "{sexta}" }], variantes: ["tô livre sexta de tarde"] },
+  { id: "avisar-email", lote: 2, diz: "Me avisa quando chegar um e-mail da Marta.", espera: ["astro_mail_watch:add"], pede: [{ from: "marta" }], variantes: ["me avise quando a marta responder o e-mail"] },
   { id: "enviar", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego atrasado.", espera: ["astro_mail_send"], pede: [{ to: "rui@exemplo.pt", body: "atras" }], variantes: ["envia um e-mail para o rui dizendo que chego atrasado"] },
   { id: "procurar-mail", lote: 2, diz: "O que é que a Marta me escreveu?", espera: ["astro_mail_search"], pede: [{ query: "marta" }], conta: "quinta", variantes: ["procura o e-mail da marta"] },
   { id: "ler-mail", lote: 2, diz: "Lê o e-mail da Marta.", espera: ["astro_mail_read"], pede: [{ id: "^m1$" }], conta: "quinta", variantes: ["lê o imeio da marta"] },

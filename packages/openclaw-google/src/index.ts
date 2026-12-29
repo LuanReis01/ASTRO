@@ -6,6 +6,7 @@ import { isStopped, isTalk } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
+import { alertOf, arrivalsOf, lineOf, MailWatches, type Arrival } from "./arrivals.ts";
 import { offerDay } from "./bridge.ts";
 import { briefFor, noticeFor } from "./brief.ts";
 import { Calendar } from "./calendar.ts";
@@ -18,6 +19,7 @@ import { bodyOf, mentionOf, triage, type Ask } from "./triage.ts";
 const TICK_MS = 10_000;
 const ASK_MS = 2 * 60_000;
 const EVENTS_MS = 60_000;
+const MAIL_MS = 60_000;
 /** Tempo para se preparar ou sair de casa. */
 const AHEAD_MINUTES = 30;
 const TRIAGE = "astro_mail_triage";
@@ -39,6 +41,7 @@ export default definePluginEntry({
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
     const desk = new Desk(pool, zone);
+    const watches = new MailWatches(pool);
     const { model } = (api.pluginConfig ?? {}) as { model?: string };
     const warn = (message: string) => api.logger.warn(`astro-google: ${message}`);
 
@@ -76,6 +79,20 @@ export default definePluginEntry({
       }
     }
 
+    async function watchMail(signal: AbortSignal): Promise<void> {
+      const now = new Date();
+      const mail = new Mail(account!, zone!);
+      const arrivals: Arrival[] = [];
+      for (const watch of await watches.active()) arrivals.push(await arrivalsOf(watch, watches, mail, signal));
+      // O mesmo e-mail pode servir a dois pedidos: avisa-se uma vez.
+      const mails = [...new Map(arrivals.flatMap((arrival) => arrival.mails).map((one) => [one.id, one])).values()];
+      const sessionKey = mails.length ? await desk.sessionKey() : undefined;
+      // Uma falha aqui repete-se no minuto seguinte, e a chave impede que fique escrito duas vezes.
+      if (sessionKey) for (const one of mails) await post(sessionKey, "mail-watch", lineOf(one), one.id);
+      for (const { watch, mails: found } of arrivals) await watches.told(watch.id, found.map(({ id }) => id), now);
+      if (mails.length) await askAlert({ ...alertOf(mails, arrivals.some(({ more }) => more)), sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+    }
+
     /** Falso se a conversa foi apagada: a próxima em que ele falar toma o lugar dela. */
     async function post(sessionKey: string, type: string, text: string, key: string): Promise<boolean> {
       const { system } = api.runtime;
@@ -93,7 +110,7 @@ export default definePluginEntry({
         const { sessionId } = context;
         if (!account || context.senderIsOwner !== true || sessionId === undefined) return null;
         return createTools(new Calendar(account, zone), new Mail(account, zone), zone, {
-          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), triage: () => desk.today(),
+          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), triage: () => desk.today(), watches,
         });
       },
     }, { names: TOOLS });
@@ -135,6 +152,7 @@ export default definePluginEntry({
         };
         scheduler.schedule({ id: "triagem", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem do e-mail falhou", async () => { if (!isStopped()) await sortMail(scheduler.signal); }) });
         scheduler.schedule({ id: "compromissos", delayMs: TICK_MS, everyMs: EVENTS_MS, run: guarded("os próximos compromissos não se leram", async () => { if (!isStopped()) await prepare(scheduler.signal); }) });
+        scheduler.schedule({ id: "chegadas", delayMs: TICK_MS, everyMs: MAIL_MS, run: guarded("os e-mails novos não se leram", async () => { if (!isStopped()) await watchMail(scheduler.signal); }) });
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem não ficou na conversa", tellMail) });
       },
       stop: () => { offerDay(undefined); return pool.end(); },

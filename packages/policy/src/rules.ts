@@ -64,6 +64,8 @@ export const RULES: Rules = {
   astro_mail_read: 1,
   astro_mail_send: 2,
   astro_mail_triage: 1,
+  // Só procura no Gmail da pessoa e avisa-a a ela. Parar um aviso pergunta, se a conversa já leu conteúdo externo.
+  astro_mail_watch: { actions: { list: 1, add: 1, remove: 1 } },
   // Uma lâmpada desfaz-se logo e uma frase em casa é só som. Para uma tomada ou uma rotina, o plugin da casa pergunta
   // quando a conversa já leu conteúdo externo.
   // Sincronizar só procura, e uma conta nova liga-a a própria pessoa. Uma ordem livre à Alexa pode comprar ou telefonar.

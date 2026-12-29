@@ -25,3 +25,14 @@ test("quem não é o dono não chega a nenhuma das ferramentas", async () => {
   }
   assert.equal(await guard.before({ ...call, toolName: "web_search", senderIsOwner: false }), undefined);
 });
+
+test("ligar um aviso de e-mail não pergunta; pará-lo depois de ler conteúdo externo, sim", async () => {
+  const watch = { ...call, toolName: "astro_mail_watch", toolCallId: "w" };
+  assert.equal(await guard.before({ ...watch, params: { action: "add", from: "Ana" }, sessionId: "lida" }), undefined);
+  const stop = { ...watch, params: { action: "remove", id: 1 } };
+  assert.equal(await guard.before({ ...stop, sessionId: "limpa" }), undefined);
+  assert.equal(consumeApproval("r", "w"), true);
+  assert.match((await guard.before({ ...stop, sessionId: "lida" }))!.requireApproval!.title, /parar de avisar/);
+  assert.equal(consumeApproval("r", "w"), false);
+  assert.equal((await guard.before({ ...stop, senderIsOwner: false }))?.block, true);
+});

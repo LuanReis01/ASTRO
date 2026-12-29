@@ -84,6 +84,7 @@
       "astro_mail_read",
       "astro_mail_send",
       "astro_mail_triage",
+      "astro_mail_watch",
       // Só aparecem com a casa ligada (ver docs/adr/0022-casa.md).
       "astro_home_list",
       "astro_home_set",

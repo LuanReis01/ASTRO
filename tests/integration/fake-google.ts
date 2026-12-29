@@ -9,6 +9,8 @@ const SCOPES = "https://www.googleapis.com/auth/calendar.events https://www.goog
 
 export interface FakeMail {
   readonly id: string; readonly from: string; readonly subject: string; readonly text: string;
+  /** Quando chegou. Só conta nas pesquisas com after:. */
+  readonly at?: Date;
 }
 type Json = Record<string, unknown>;
 
@@ -70,7 +72,12 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
         return reply(200, { items: [...events, ...created].filter((event) => startOf(event) >= min && startOf(event) < max) });
       }
       if (url.pathname === "/gmail/v1/users/me/messages") {
-        return reply(200, { messages: mails.slice(0, Number(url.searchParams.get("maxResults"))).map(({ id }) => ({ id, threadId: id })) });
+        // Das pesquisas do Gmail, só faz as que os avisos usam.
+        const q = url.searchParams.get("q") ?? "";
+        const after = /after:(\d+)/.exec(q)?.[1];
+        const from = /from:"([^"]+)"/.exec(q)?.[1]?.toLowerCase();
+        const found = mails.filter((mail) => (!after || (mail.at?.getTime() ?? 0) >= Number(after) * 1000) && (!from || mail.from.toLowerCase().includes(from)));
+        return reply(200, { messages: found.slice(0, Number(url.searchParams.get("maxResults"))).map(({ id }) => ({ id, threadId: id })) });
       }
       if (url.pathname === "/gmail/v1/users/me/messages/send") {
         sent.push(JSON.parse(raw) as { raw: string; threadId?: string });
@@ -82,7 +89,7 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
         { name: "From", value: mail.from }, { name: "To", value: "eu@example.com" }, { name: "Subject", value: mail.subject }, { name: "Message-ID", value: `<${mail.id}@example.com>` },
       ];
       return reply(200, {
-        id: mail.id, threadId: `t${mail.id}`, labelIds: ["INBOX", "UNREAD"], snippet: mail.text.slice(0, 80), internalDate: "1798358400000",
+        id: mail.id, threadId: `t${mail.id}`, labelIds: ["INBOX", "UNREAD"], snippet: mail.text.slice(0, 80), internalDate: String(mail.at?.getTime() ?? 1798358400000),
         payload: { mimeType: "text/plain", headers, body: { data: Buffer.from(mail.text).toString("base64url") } },
       });
     });
