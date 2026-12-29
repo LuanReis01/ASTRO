@@ -128,6 +128,12 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.equal(result.messages[0]!.content, "[Mon 2026-12-28 00:35 GMT+0] Três");
   });
 
+  test("depois de reiniciar, o contexto antigo não abre conjuntos que a pessoa não pediu", () => {
+    const before = `[Mon 2026-12-28 00:35 GMT+0] ⟦openclaw:ctx⟧ x\n\n${KNOWN}\n\nAgenda: lembretes de hoje. Tempo: chuva. Notícias, tarefas, luz da sala e e-mails.\n\nQuem descobriu o Brasil?`;
+    const result = slim({ messages: [{ role: "user", content: before }, reply("Cabral"), { role: "user", content: "E a Índia?" }], tools }, new Said());
+    assert.deepEqual(result.tools!.map((tool) => tool.name), [...CORE, OPEN]);
+  });
+
   test("uma conversa de um dia inteiro não faz crescer o pedido", () => {
     const result = (text: string) => ({ role: "toolResult", content: [{ type: "text", text }] });
     const day = Array.from({ length: 85 }, (_, i) => [user(`Pergunta ${i}`), call("web_search"), result("r".repeat(15_000)), reply(`Resposta ${i}. ${"a".repeat(300)}`)]).flat();

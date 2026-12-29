@@ -38,7 +38,7 @@ export default definePluginEntry({
       apiVersion: 2,
       start({ scheduler }) {
         scheduler.schedule({
-          id: "aquecer", delayMs: 5_000, everyMs: 60_000,
+          id: "aquecer", delayMs: 5_000, everyMs: 15_000,
           run: async () => {
             try {
               const ms = await warm.run();

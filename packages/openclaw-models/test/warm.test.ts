@@ -3,20 +3,21 @@ import { describe, test } from "node:test";
 import { IDLE_MS, Warm } from "../src/warm.ts";
 
 describe("aquecer o primeiro pedido", () => {
-  function setup(fails = false) {
+  function setup(fails?: string) {
     const clock = { time: 0 };
+    const state = { fails };
     const ran: { key: string; blocked: boolean }[] = [];
     const deleted: string[] = [];
     const warm: Warm = new Warm({
       run: async ({ sessionKey }) => {
         ran.push({ key: sessionKey, blocked: warm.has(sessionKey) });
-        if (fails) throw new Error("ocupado");
+        if (state.fails !== undefined) throw new Error(state.fails);
         return { runId: "1" };
       },
       waitForRun: async () => ({ status: "error" }),
       deleteSession: async ({ sessionKey }) => { deleted.push(sessionKey); },
     }, () => clock.time);
-    return { warm, clock, ran, deleted };
+    return { warm, clock, ran, deleted, state };
   }
 
   test("ao arrancar prepara um pedido que não chega ao modelo, e apaga a conversa", async () => {
@@ -42,10 +43,22 @@ describe("aquecer o primeiro pedido", () => {
   });
 
   test("uma falha não deixa conversas por apagar nem bloqueia as da pessoa", async () => {
-    const { warm, ran, deleted } = setup(true);
+    const { warm, ran, deleted } = setup("ocupado");
     await assert.rejects(warm.run(), /ocupado/);
     assert.deepEqual(deleted, [ran[0]!.key]);
     assert.equal(warm.has("agent:main:main"), false);
     assert.equal(warm.has(undefined), false);
+  });
+
+  test("com o Gateway ainda a abrir não é avaria, e tenta outra vez logo a seguir", async () => {
+    const { warm, clock, ran, state } = setup("agent unavailable during gateway startup");
+    assert.equal(await warm.run(), undefined);
+    clock.time = 15_000;
+    state.fails = undefined;
+    assert.equal(await warm.run(), 0);
+    assert.equal(ran.length, 2);
+    clock.time = 30_000;
+    assert.equal(await warm.run(), undefined);
+    assert.equal(ran.length, 2);
   });
 });
