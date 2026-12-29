@@ -49,8 +49,8 @@ describe("aquecer o primeiro pedido", () => {
     assert.equal(warm.has(undefined), false);
   });
 
-  test("com o Gateway ainda a abrir não é avaria, e tenta outra vez logo a seguir", async () => {
-    const { warm, clock, ran, state } = setup("agent unavailable during gateway startup");
+  for (const error of ["agent unavailable during gateway startup", "Agent main has not completed startup inspection and preparation."]) test(`com o Gateway ainda a abrir não é avaria, e tenta outra vez logo a seguir: ${error}`, async () => {
+    const { warm, clock, ran, state } = setup(error);
     assert.equal(await warm.run(), undefined);
     clock.time = 15_000;
     state.fails = undefined;

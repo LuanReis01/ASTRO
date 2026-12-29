@@ -6,8 +6,8 @@ export const IDLE_MS = 15 * 60_000;
 const WAIT_MS = 60_000;
 /** Sempre a mesma: se o serviço parar a meio e ela ficar por apagar, apaga-a a vez seguinte. */
 const KEY = "agent:main:subagent:aquecer";
-/** O Gateway ainda está a abrir: não é uma avaria, e daqui a pouco já dá. */
-const OPENING = /unavailable during gateway startup/;
+/** O Gateway ou a base de dados dele ainda estão a abrir: não é uma avaria, e daqui a pouco já dá. */
+const OPENING = /unavailable during gateway startup|has not completed startup inspection/;
 
 type Subagent = Pick<OpenClawPluginApi["runtime"]["subagent"], "run" | "waitForRun" | "deleteSession">;
 

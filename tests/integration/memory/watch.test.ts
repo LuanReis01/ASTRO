@@ -45,6 +45,8 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     assert.match(model.lastRequest(), /Guardado: Lisboa, Distrito de Lisboa, Portugal é a cidade/);
     assert.deepEqual((await db.pool.query("select name, zone from memory.weather_home")).rows, [{ name: LISBON.name, zone: LISBON.zone }]);
 
+    // Pouco depois de arrancar, o ASTRO consulta sozinho a previsão da cidade guardada. Não pode calhar a meio da contagem.
+    for (let i = 0; i < 80 && web.visits.filter((url) => url.includes("/v1/forecast")).length < 2; i++) await new Promise((ok) => setTimeout(ok, 100));
     const visits = web.visits.length;
     await app.say("outra", "Vai chover hoje?");
     assert.match(model.lastRequest(), /Já consultado agora.*Tempo em Lisboa.*80% de chance de chuva/s);
