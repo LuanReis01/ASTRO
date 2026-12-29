@@ -156,3 +156,11 @@ test("depois de ler conteúdo externo, desfazer pergunta e mostra o quê, menos 
   const guard = createGuard(async () => false, new Undo(async () => false));
   assert.equal((await guard.before({ toolName: "astro_undo", params: {}, toolCallId: "x", sessionId: "limpa", sessionKey: "agent:main:a", senderIsOwner: false }))?.block, true);
 });
+
+test("tira o tipo que o modelo cola ao princípio do texto, e só esse", async () => {
+  const { created, run } = setup();
+  for (const content of ["reminder: Ligar para o Rui", "Task: ver o tempo", "Reunião: levar o portátil", "reminder:"]) {
+    await run("astro_agenda_create", { ...reminder, content, in_minutes: 10 });
+  }
+  assert.deepEqual(created.map(({ content }) => content), ["Ligar para o Rui", "ver o tempo", "Reunião: levar o portátil", "reminder:"]);
+});
