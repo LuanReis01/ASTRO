@@ -80,6 +80,9 @@ export function report(checked: Checked | undefined, signs: Signs, now = Date.no
   }
   const resting = [...new Set((signs.resting?.() ?? []).map(brand))];
   if (resting.length) lines.push(`${listed(resting)} ${resting.length === 1 ? "recusou" : "recusaram"} pedidos há pouco, provavelmente pelo limite de uso, e ${resting.length === 1 ? "fica" : "ficam"} de fora por enquanto.`);
+  const extra = signs.extra?.();
+  if (extra?.used) lines.push(extra.used < extra.limit ? `Hoje passei ${extra.used} de ${extra.limit} perguntas mais exigentes para o Claude Pro.`
+    : `Já passei hoje as ${extra.limit} perguntas mais exigentes que posso para o Claude Pro: até a meia-noite respondem os modelos gratuitos.`);
   const pc = signs.pc?.();
   if (pc !== undefined) lines.push(pc ? "O PC está ligado." : "O PC está desligado ou suspenso.");
   return lines.join(" ");

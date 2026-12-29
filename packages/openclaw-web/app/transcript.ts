@@ -51,7 +51,7 @@ export function toEntry(row: unknown): Entry | undefined {
   }
 
   // Aviso em inglês de que respondeu uma reserva. Sem uma conta ligada, apareceria em todas as respostas.
-  if (isRow(row["openclawDeliveryMirror"]) && row["openclawDeliveryMirror"]["kind"] === "model-fallback") return undefined;
+  if (isFallback(row)) return undefined;
 
   const role = row["role"];
   if (role !== "user" && role !== "assistant") return undefined;
@@ -72,10 +72,16 @@ export function toEntry(row: unknown): Entry | undefined {
   };
 }
 
+const isFallback = (row: unknown) => isRow(row) && isRow(row["openclawDeliveryMirror"]) && row["openclawDeliveryMirror"]["kind"] === "model-fallback";
+/** O erro em inglês de um modelo que recusou, quando logo a seguir respondeu outro. */
+const wasReplaced = (row: unknown, next: unknown) =>
+  isFallback(next) && isRow(row) && row["role"] === "assistant" && /^API Error\b/.test(readText(row).trim());
+
 export function toEntries(rows: unknown): Entry[] {
   // Uma linha do histórico pode dar origem a várias mensagens com a mesma posição.
   const seen = new Map<string, number>();
-  return (Array.isArray(rows) ? rows : []).flatMap((row) => {
+  return (Array.isArray(rows) ? rows : []).flatMap((row, at, all) => {
+    if (wasReplaced(row, all[at + 1])) return [];
     const entry = toEntry(row);
     if (!entry) return [];
     const copy = seen.get(entry.id) ?? 0;

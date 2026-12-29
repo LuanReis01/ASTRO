@@ -24,6 +24,14 @@ describe("histórico do Gateway", () => {
     ]);
   });
 
+  test("quando um modelo recusa e outro responde, só se vê a resposta", () => {
+    const refusal = (seq: number) => row(seq, { content: [{ type: "text", text: "API Error: Request rejected (429) · You've hit your session limit" }] });
+    const fallback = row(2, { content: "Model switched from a to b.", openclawDeliveryMirror: { kind: "model-fallback" } });
+    assert.deepEqual(toEntries([refusal(1), fallback, row(3, { content: "Sobram 13" })]), [entry(3, { text: "Sobram 13" })]);
+    // Sem ninguém a responder em vez dele, a pessoa tem de saber que o Pro chegou ao limite.
+    assert.equal(toEntries([refusal(1)]).length, 1);
+  });
+
   test("não esconde o que não sabe mostrar", () => {
     const [image, stopped, failed, cut, reset] = toEntries([
       row(1, { content: [{ type: "image", url: "/x" }] }),

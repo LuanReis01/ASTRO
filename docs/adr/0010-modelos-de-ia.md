@@ -11,6 +11,18 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **Dia a dia:** ChatGPT gratuito, depois Gemma 4 26B na Cloudflare, e só no fim o Haiku do plano Pro. Quando um se esgota ou recusa, o OpenClaw passa ao seguinte na mesma mensagem.
 - **Raciocínio:** Claude Sonnet, sem reserva. Se o Pro chegar ao limite, o ASTRO diz que chegou, em vez de responder pior sem avisar.
 - **A escolha é feita por regras**, no plugin `astro-models`. Perguntar a um modelo que modelo usar gastaria um pedido gratuito por mensagem. Na dúvida, fica o gratuito. "Usa o Pro" e "usa o gratuito" mandam sempre.
+- **Perguntas que o gratuito erra vão para o Sonnet, até 30 por dia (2026-12-29).** As mesmas perguntas, com resposta certa conhecida, foram feitas ao Sonnet verdadeiro e a uma cópia local do Gemma:
+
+  | Tipo de pergunta | Gemma (cópia local) | Sonnet |
+  | --- | --- | --- |
+  | Contas com vários números | 22 de 32 | todas |
+  | Contas simples ou de um passo | 17 de 17 | todas |
+  | Datas e horas | 13 de 14 | todas |
+  | Lógica, incluindo contar letras | 10 de 16 | todas |
+
+  O Sonnet acertou 45 de 45, quase sempre em 1 a 2 segundos. Por isso passam só três casos (`stumbles`, em `src/classify.ts`): perguntas de quanto ou quantos com três ou mais números, contar letras, e a pessoa dizer que a resposta está errada. Neste último o Gemma não falhou mais nos testes (11 de 12), mas é quem errou que ia responder outra vez. Charadas de lógica ficam de fora, porque não há palavras que as distingam. Pedidos de ação ficam no gratuito.
+- **O limite de 30 protege o Pro, que é partilhado.** 38 perguntas, sem as ferramentas do ASTRO, coincidiram com uma subida de 4 pontos (50% para 54%) na janela de 5 horas, com outros trabalhos a gastar ao mesmo tempo: no máximo cerca de 0,1% por pergunta. Um pedido real leva mais texto e gasta mais, o que ainda não foi medido. A conta fica guardada, recomeça à meia-noite da pessoa e aparece no relatório de sistemas. Muda-se em `extraPerDay`. Os trabalhos difíceis e "usa o Pro" não contam nem param no limite.
+- **Nestas perguntas há reserva.** Gastas as 30, responde o gratuito. Se o Pro recusar, o gratuito responde à mesma pergunta, e o Pro fica de fora 10, 20 e depois 30 minutos só para elas. O OpenClaw não diz que o Claude Code recusou em `model_call_ended`; vê-se em `agent_end` e em começar outro modelo na mesma volta (`src/handover.ts`).
 - **Um PDF ou uma foto vai para o Pro** ([decisões](0023-documentos-e-fotos.md)).
 - **Um trabalho difícil continua no Pro.** Uma continuação curta, como "agora muda a coluna B", fica no mesmo modelo se vier nos 10 minutos seguintes. Eram 30, e pedidos curtos sem relação com o trabalho iam parar ao Pro.
 - **Um modelo que recusa fica de fora** 10 minutos, depois 20 e, daí em diante, 30. Uma recusa por falta de quota custa cerca de 0,4 segundos na VM (medido a 2026-12-29; antes eram 3), por isso o gratuito volta até meia hora depois de o limite ser reposto. A meio de uma conversa, o Claude recebe o que já se disse e pesquisa com a mesma ferramenta (`tests/integration/memory/reserve.test.ts`). As correções do `steady.ts` e do `outcome.ts` não passam por ele: aí valem só as instruções.
@@ -52,6 +64,7 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **A OpenAI não garante o ChatGPT gratuito fora da aplicação dela.** Se recusar a conta, o comando di-lo e a sequência começa na Cloudflare.
 - **O limite da Cloudflare é pequeno.** Pelas contas, dá para umas 200 mensagens simples por dia com o Gemma (com o Qwen eram 20). Falta confirmar com o uso real.
 - **O Gemma é um modelo mais pequeno**, comparado só com 12 pedidos. Se errar mais no dia a dia, "usa o Pro" manda o pedido para o Claude.
+- **A comparação com o Gemma não é exata.** A cópia local estava mais comprimida do que a da Cloudflare e pode errar mais. Falta repetir algumas contas na verdadeira.
 - **Reconhecer uma promessa é por palavras.** Uma dita de forma nova passa. O que falhar junta-se à lista e ao teste.
 - **O modelo esquece o princípio de uma conversa muito longa.** Se a pessoa falar disso, tem de o procurar.
 - **Um conjunto fechado depende de o modelo o abrir.** Se as palavras não o sugerem e o modelo não o abre, responde sem ele. Abrir custa mais uma volta.

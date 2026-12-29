@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { stumbles } from "../src/classify.ts";
 import { createRouter } from "../src/router.ts";
 
 const EVERYDAY = [
@@ -144,4 +145,20 @@ describe("escolha do modelo", () => {
     assert.ok(route("s", "O que achas disto? " + "palavra ".repeat(200)));
     assert.ok(route("t", "Porque falha?\n```js\nx()\n```"));
   });
+});
+
+describe("perguntas que o gratuito erra e passam para o Pro, até ao limite do dia", () => {
+  const all = (phrases: string[], expected: boolean) => assert.deepEqual(phrases.filter((phrase) => stumbles(phrase) !== expected), []);
+  test("contas com três ou mais números, em algarismos ou por extenso", () => all([
+    "Comprei quatro cadeiras a 35,50 e uma mesa a 189, com 25 euros de entrega. Quanto ficou?", "De 1250 euros, tiro 480 de renda, 96 de luz e água e 210 de comida. Quanto sobra?",
+    "ganho mil e quinhentos euros desconto onze por cento e treze de irs quanto recebo", "Quanto gasto para ir e voltar, são 313 quilómetros, o carro gasta 6,2 aos cem e a gasolina está a 1,74?",
+    "A conta da luz foi 68,40 em janeiro, 72,15 em fevereiro e 59,90 em março. Qual foi a média?",
+  ], true));
+  test("contar letras", () => all(["Quantas letras erre tem a palavra carregador?", "quantas vogais tem paralelepípedo"], true));
+  test("a pessoa diz que a resposta está errada", () => all(["Está errado, faz a conta outra vez.", "Tem certeza?", "Não é isso.", "Isso não está certo.", "Você se enganou.", "Não, está errado", "Não me entendeu"], true));
+  test("o que o gratuito faz bem não gasta o Pro", () => all([
+    ...EVERYDAY, "Quanto é 15% de 80?", "Quanto é vinte e cinco vezes trinta e dois?", "Tenho 50 euros e gastei 17. Quanto sobra?", "Quantos dias faltam para o dia 15 de março?",
+    "O filme começa às 21h15 e dura 2 horas e 20. A que horas acaba?", "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", "Não era isso.", "Não, obrigado", "",
+  ], false));
+  test("se ele pedir o gratuito, fica no gratuito", () => all(["Usa o gratuito: comprei 3 livros a 12 euros e 2 a 9, quanto paguei?"], false));
 });

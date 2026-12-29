@@ -26,6 +26,8 @@ export function createChain(models: readonly string[], now: () => number = Date.
     /** Os que estão de fora agora. */
     resting: () => models.filter(rests),
     answered(model: string): void { resting.delete(model); },
+    /** Os que ainda respondem, por ordem. */
+    able: () => models.filter((model) => !rests(model)),
     /** O caminho sem os que estão de fora. Nada, se for para seguir a configuração. */
     route(): Route | undefined {
       const able = models.filter((model) => !rests(model));

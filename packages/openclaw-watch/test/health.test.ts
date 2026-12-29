@@ -23,6 +23,12 @@ describe("o relatório", () => {
     const text = report(checked(), { resting: () => ["workers-ai/@cf/google/gemma-x", "openai/gpt-x"] }, NOW);
     assert.match(text, /Gemma e ChatGPT recusaram pedidos há pouco/);
   });
+  test("diz quantas perguntas passaram para o Pro, e quando já não passam mais", () => {
+    const said = (used: number) => report(checked(), { extra: () => ({ used, limit: 30 }) }, NOW);
+    assert.doesNotMatch(said(0), /Claude Pro/);
+    assert.match(said(4), /Hoje passei 4 de 30 perguntas mais exigentes para o Claude Pro\./);
+    assert.match(said(30), /Já passei hoje as 30 .*respondem os modelos gratuitos\./);
+  });
   test("sem verificação recente, não garante o resto", () => {
     for (const old of [undefined, checked({ at: ago(11) })]) {
       const text = report(old, {}, NOW);

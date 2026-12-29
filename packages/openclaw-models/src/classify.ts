@@ -68,3 +68,31 @@ export function classify(message: string): Kind {
   if (REASONING.test(text)) return "complex";
   return "sticky";
 }
+
+const ONE = String.raw`\d+(?:[.,:h]\d+)*|\b(?:dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezasseis|dezesseis|dezassete|dezessete|dezoito|dezanove|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|(?<!por )cento|duzentos|trezentos|quatrocentos|quinhentos|mil|metade|dobro|triplo)\b`;
+/** "Vinte e cinco" e "150 mil" são um número só. */
+const NUMBERS = `(?:${ONE})(?:(?: e)? (?:${ONE}))*`;
+const NUMBER = new RegExp(NUMBERS, "g");
+/** A pergunta pede um valor. As horas não entram: nessas, o gratuito acertou sempre. */
+const ASKS_AMOUNT = /\b(?:quant[oa]s?|qual (?:e|foi|fica|sera|era) (?:o|a) (?:minha |meu )?(?:total|preco|valor|resultado|media|soma|diferenca|troco))\b/;
+/** O modelo vê pedaços de palavras, e não letras. */
+const LETTERS = /\bquant[oa]s (?:letras?|silabas|vogais|consoantes|vezes aparece)\b/;
+/** Pedem para fazer, e não para calcular. */
+const ACTS = /\b(?:lembr\w+|avis\w+|marc(?!o\b)\w+|agend\w+|acend\w+|apag\w+|lig(?:a|ue|ar)|deslig\w+|poe|ponha|coloc\w+|abr(?:e|a|ir)|fech\w+|mand[ae]r?|envi\w+|cancel\w+|anot\w+|guard\w+|segu(?:e|ir)|toc(?:a|ar|que)|baix\w+|aument\w+|pesquis\w+|vigi\w+)\b/;
+/** Diz que a resposta de antes está errada. "Não era isso" é para desfazer, e fica de fora. */
+const UNHAPPY = /^(?:nao[,.]? |astro[,.]? |mas |olha[,.]? )*(?:(?:isso |a (?:resposta|conta) )?(?:esta|ta|ficou) (?:tudo )?(?:errad[oa]|mal)|(?:isso )?nao (?:esta|ta) (?:certo|certa|bem|correto|correta)|(?:voce |tu )?(?:se |te )?(?:enganou|enganaste|errou|erraste)(?:-(?:se|te))?|nao e isso|(?:voce )?nao (?:me )?(?:entendeu|percebeu|percebeste|entendeste|respondeu|respondeste)|(?:voce )?(?:tem|tens) (?:a )?certeza|tenta (?:outra vez|de novo)|pensa (?:melhor|outra vez|de novo)|(?:faz|refaz) a conta)\b/;
+
+/** Com um ou dois números, e nas contas com datas, o gratuito acerta. A partir daqui começa a errar somas. */
+const MANY_NUMBERS = 3;
+
+/**
+ * Perguntas que o modelo gratuito erra e o Sonnet acerta, medidas com os dois (docs/adr/0010-modelos-de-ia.md):
+ * contas com três ou mais números, contar letras, e quando a pessoa diz que a resposta está errada.
+ */
+export function stumbles(message: string): boolean {
+  const text = normalize(message).trim();
+  if (text === "" || message.length > LONG || ASK_FREE.test(text)) return false;
+  if (text.length <= 120 && UNHAPPY.test(text)) return true;
+  if (ACTS.test(text)) return false;
+  return LETTERS.test(text) || (text.match(NUMBER)?.length ?? 0) >= MANY_NUMBERS && ASKS_AMOUNT.test(text);
+}

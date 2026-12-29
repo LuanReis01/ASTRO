@@ -1,8 +1,11 @@
 import { bringsDocuments } from "@astro/openclaw-documents/bridge";
 import { offerSigns } from "@astro/openclaw-watch/signs";
-import { agentOf } from "@astro/policy";
+import { agentOf, isTalk, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
-import { createChain } from "./chain.ts";
+import { createBudget, dayIn } from "./budget.ts";
+import { createChain, routeTo } from "./chain.ts";
+import { stumbles } from "./classify.ts";
+import { Handover } from "./handover.ts";
 import { earlier } from "./history.ts";
 import { createOpener } from "./opener.ts";
 import { createRouter } from "./router.ts";
@@ -14,6 +17,8 @@ import { Warm } from "./warm.ts";
 
 /** O nome que infra/host/modelos.sh dá à Cloudflare. */
 const FREE = "workers-ai";
+/** Como se chegou a este número: docs/adr/0010-modelos-de-ia.md. */
+const EXTRA_A_DAY = 30;
 
 export default definePluginEntry({
   id: "astro-models",
@@ -25,8 +30,16 @@ export default definePluginEntry({
     const router = createRouter(complex);
     const everyday = api.config.agents?.defaults?.model;
     const chain = createChain(typeof everyday === "object" ? [everyday.primary, ...(everyday.fallbacks ?? [])].filter((model) => model !== undefined) : []);
-    offerSigns({ resting: chain.resting });
+    // Se o Pro recusar, as perguntas de sempre não esperam por ele outra vez: respondem os gratuitos.
+    const pro = createChain([complex]);
+    const zone = api.config.agents?.defaults?.userTimezone;
+    if (!zone) throw new Error("astro-models: falta agents.defaults.userTimezone");
+    const shelf = api.runtime.state.openKeyedStoreV2<number>({ namespace: "extra-pro", maxEntries: 7 });
+    const limit = api.pluginConfig?.["extraPerDay"];
+    const extra = createBudget(typeof limit === "number" ? limit : EXTRA_A_DAY, shelf, dayIn(zone));
+    offerSigns({ resting: chain.resting, extra: extra.used });
     const said = new Said();
+    const handover = new Handover();
     const warm = new Warm(api.runtime.subagent);
     api.on("before_agent_run", (_event, { sessionKey }) => {
       if (warm.has(sessionKey)) return { outcome: "block", reason: "só para aquecer" };
@@ -50,16 +63,37 @@ export default definePluginEntry({
         });
       },
     });
-    api.on("before_model_resolve", (event, context) => {
+    api.on("before_model_resolve", async (event, context) => {
       const { sessionKey } = context;
       // Um trabalho entregue a um agente é sempre dos difíceis, seja qual for o texto.
       if (agentOf(sessionKey) !== undefined) return router.complex;
-      return router.route(sessionKey ?? "", event.prompt, bringsDocuments(context.runId)) ?? chain.route();
+      const hard = router.route(sessionKey ?? "", event.prompt, bringsDocuments(context.runId));
+      if (hard) return hard;
+      const words = personSaid(event, context);
+      // Só as palavras da pessoa: um aviso ou uma tarefa marcada não gastam o Pro.
+      if (isTalk(sessionKey) && stumbles(words) && pro.resting().length === 0) {
+        const allowed = await extra.take();
+        const { used, limit } = extra.used();
+        api.logger.info(`astro-models: pergunta das que o gratuito erra, ${allowed ? "foi" : "não foi"} para o Pro (${used} de ${limit} hoje)`);
+        // Aqui há reservas, ao contrário dos trabalhos difíceis: sem o Pro, respondia o gratuito.
+        if (allowed) {
+          if (context.runId) handover.asked(context.runId, sessionKey, words);
+          return routeTo(complex, chain.able());
+        }
+      }
+      return chain.route();
     });
+    api.on("before_tool_call", (_event, { sessionKey }) => { if (sessionKey) handover.acted(sessionKey); });
     api.on("model_call_ended", ({ provider, model, outcome, failureKind }) => {
-      if (outcome === "completed") chain.answered(`${provider}/${model}`);
+      const name = `${provider}/${model}`;
+      if (outcome === "completed") chain.answered(name);
       // Com `failureKind`, foi a ligação que falhou ou alguém que parou a resposta.
-      else if (failureKind === undefined) chain.refused(`${provider}/${model}`);
+      else if (failureKind === undefined) chain.refused(name);
+    });
+    api.on("model_call_started", ({ runId }) => { if (handover.moved(runId)) pro.refused(complex); });
+    api.on("agent_end", ({ runId, success }, context) => {
+      const end = handover.ended(runId ?? context.runId, success);
+      if (end) pro[end](complex);
     });
     // Nesta fase o OpenClaw já decidiu se o Claude Code retoma a conversa. Os outros modelos
     // recebem sempre o histórico completo e não dizem nada aqui.
@@ -83,7 +117,7 @@ export default definePluginEntry({
           promised: (again) => api.logger.info(`astro-models: prometeu e não fez, ${again ? "pediu-se outra vez" : "desistiu-se"}`),
         });
         return Object.assign(
-          ((model, context, options) => firm(model, slim(context as Request, said) as typeof context, options)) as typeof streamFn,
+          ((model, context, options) => firm(model, slim(handover.clean(context as Request), said) as typeof context, options)) as typeof streamFn,
           { preservesGenericCompatibility: true as const },
         );
       },
