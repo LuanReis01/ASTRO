@@ -11,8 +11,10 @@ const QUALITY = 80;
 
 /** As páginas pedidas, até onde couber. O texto sai tal como está no documento: quem o mostra ao modelo marca-o como externo. */
 export async function readPages(shelf: Shelf, sessionKey: string, id: string, range: Range, signal?: AbortSignal): Promise<Reading | undefined> {
-  const doc = shelf.get(id);
-  if (!doc || doc.sessionKey !== sessionKey) return undefined;
+  const own = shelf.get(id);
+  const doc = own?.sessionKey === sessionKey ? own : shelf.findMade(id);
+  if (!doc) return undefined;
+  if (doc.made) return { name: doc.name, pages: 1, from: 1, to: 1, parts: [{ type: "text", text: await shelf.source(doc.id) }] };
   const bytes = await shelf.bytes(id);
   if (doc.kind === "photo") {
     return { name: doc.name, pages: 1, from: 1, to: 1, parts: [{ type: "image", data: bytes.toString("base64"), mimeType: doc.mimeType }] };

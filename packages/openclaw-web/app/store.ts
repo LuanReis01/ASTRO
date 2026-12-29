@@ -3,6 +3,7 @@ import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { defaultRequest, FileProblem, MAX_FILES, NOT_SENT, prepare, type Attached, type Doc } from "./files.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
+import { fetchStream } from "./stream.ts";
 import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { isStopAll } from "./voice/words.ts";
@@ -164,6 +165,8 @@ const SLOW_SEND_MS = 4_000;
 const RESEND_MS = 60_000;
 /** Uma resposta que se perdeu há mais tempo do que isto fica só escrita: já ninguém está à espera de a ouvir. */
 const STALE_MS = 2 * 60_000;
+/** Quanto se espera pela rede para pedir outra vez uma frase de que não chegou nada. */
+const SPEAK_AGAIN_MS = 10_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -645,6 +648,16 @@ export class Store {
     return `arquivo/${(await this.#connection.request<{ ticket: string }>("astro.documents.view", { id })).ticket}`;
   }
 
+  /** Um documento que o ASTRO fez, pronto a guardar ou a partilhar. */
+  async file({ id, name, made }: Doc): Promise<File> {
+    const response = await fetch(await this.photo(id));
+    if (!response.ok) throw new Error(`o documento respondeu ${response.status}`);
+    return new File([await response.blob()], name, { type: made?.mimeType ?? "" });
+  }
+
+  /** O que diz esse documento, em Markdown. */
+  async contents(id: string): Promise<string> { return (await this.#connection.request<{ text: string }>("astro.documents.show", { id })).text; }
+
   // --- Avisos ---
 
   async alertsKey(): Promise<string> {
@@ -673,11 +686,15 @@ export class Store {
 
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
-    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
-    const response = await fetch(`voz/${ticket}`, { signal });
-    if (!response.ok || !response.body) throw new Error(`a voz respondeu ${response.status}`);
-    return response.body;
+    const once = async () => {
+      // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
+      const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
+      return fetchStream(`voz/${ticket}`, signal);
+    };
+    return once().catch(async (error: unknown) => {
+      if (signal.aborted || error instanceof GatewayProtocolRequestError || !await this.#reach(SPEAK_AGAIN_MS) || signal.aborted) throw error;
+      return once();
+    });
   }
 
   async readPersonal(tries = EARLY_TRIES): Promise<void> {

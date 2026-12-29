@@ -196,7 +196,8 @@ describe("a página no iPhone", { timeout: 240_000 }, () => {
     await reply(pc, "acabou bem").waitFor();
     await setHidden(phone, false);
     await until("dizer o fim", () => voice.spoken.some((text) => text.includes("acabou bem")));
-    assert.equal(voice.spoken.filter((text) => text.startsWith("Era uma vez")).length, 1);
+    // Se não chegou som nenhum da primeira frase, pede-a outra vez, mas só uma.
+    assert.ok(voice.spoken.filter((text) => text.startsWith("Era uma vez")).length <= 2);
     await mode(phone, "open");
   });
 
