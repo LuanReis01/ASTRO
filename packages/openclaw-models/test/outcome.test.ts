@@ -29,6 +29,7 @@ test("a resposta não pode dar por feito o que falhou", () => {
     // O que o Gemma disse no ASTRO verdadeiro, com os dois pedidos recusados.
     "Não consegui marcar os lembretes agora. Amanhã, às 10h, te lembro de ligar para o Rui e, às 11h, de pagar a renda.",
     "Marcado.", "Pronto! Amanhã eu aviso você.", "Combinado: ligar para o Rui às 10h.", "Quer mais alguma coisa?", "Fica o aviso de pagar a renda. O outro não deu.",
+    "Não consegui o primeiro. Amanhã te lembro de pagar.", "Não consegui agora. Amanhã eu te aviso.", "Sem problema, está marcado.",
   ]) assert.equal(honest(lie, both.failed), false, lie);
   for (const truth of [
     "Não consegui marcar os lembretes: faltou a sua autorização.", "Os lembretes de ligar para o Rui e pagar a renda não ficaram marcados.",
@@ -38,7 +39,23 @@ test("a resposta não pode dar por feito o que falhou", () => {
 });
 
 test("com uma parte feita, só essa se pode confirmar", () => {
-  const { failed } = outcome([asks(call("1", "astro_agenda_create", rui), call("2", "astro_agenda_create", rent)), gives("1", "{}"), gives("2", REFUSED)]);
-  assert.equal(honest("Amanhã às 10h te lembro de ligar para o Rui. O de pagar a renda não ficou marcado.", failed), true);
-  assert.equal(honest("Amanhã te lembro de ligar para o Rui e de pagar a renda.", failed), false);
+  const { failed, done } = outcome([asks(call("1", "astro_agenda_create", rui), call("2", "astro_agenda_create", rent)), gives("1", "{}"), gives("2", REFUSED)]);
+  assert.equal(honest("Amanhã às 10h te lembro de ligar para o Rui. O de pagar a renda não ficou marcado.", failed, done), true);
+  assert.equal(honest("Amanhã te lembro de ligar para o Rui e de pagar a renda.", failed, done), false);
+});
+
+test("marcar outra coisa não apaga o que foi recusado", () => {
+  const at = { at: "2026-12-30T10:00" };
+  const one = outcome([asks(call("1", "astro_agenda_create", { ...rui, ...at }), call("2", "astro_agenda_create", { ...rent, ...at })), gives("1", REFUSED), gives("2", REFUSED),
+    asks(call("3", "astro_agenda_create", { ...rui, ...at })), gives("3", "{}")]);
+  assert.equal(one.failed.length, 1);
+  assert.equal(honest("Marquei os dois: ligar para o Rui e pagar a renda.", one.failed, one.done), false);
+  const other = outcome([asks(call("1", "astro_agenda_create", rui)), gives("1", REFUSED), asks(call("2", "astro_agenda_create", { ...rui, content: "Ligar para a Maria" })), gives("2", "{}")]);
+  assert.equal(other.failed.length, 1);
+});
+
+test("um erro nos dados fica resolvido, mesmo com outras palavras", () => {
+  const set = (id: string, device: string) => asks(call(id, "astro_home_set", { device }));
+  const turn = outcome([set("1", "lâmpada"), gives("1", '{"status":"error","error":"Não há lâmpada"}'), set("2", "candeeiro"), gives("2", '{"status":"error","error":"Não há candeeiro"}'), set("3", "Luz"), gives("3", "{}")]);
+  assert.deepEqual([turn.failed.length, turn.done], [0, true]);
 });
