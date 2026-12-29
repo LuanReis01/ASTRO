@@ -76,7 +76,8 @@ export default definePluginEntry({
       wrapStreamFn: ({ streamFn }) => {
         if (!streamFn) return streamFn;
         const firm = steady(streamFn, {
-          slow: () => api.logger.info("astro-models: o modelo demorou a começar, fez-se outro pedido igual"),
+          slow: () => api.logger.info("astro-models: o modelo demorou, fez-se outro pedido igual"),
+          timed: (firstMs, allMs) => api.logger.info(`astro-models: primeira frase em ${firstMs} ms, resposta em ${allMs} ms`),
           promised: (again) => api.logger.info(`astro-models: prometeu e não fez, ${again ? "pediu-se outra vez" : "desistiu-se"}`),
         });
         return Object.assign(

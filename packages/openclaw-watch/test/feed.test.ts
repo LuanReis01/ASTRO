@@ -48,5 +48,6 @@ test("só segue sem perguntar um tema que a pessoa acabou de escrever", async ()
   assert.equal(await check("Benfica", true), undefined);
   for (const asked of [await check("Benfica 1234"), await check("fica"), await check("Benfica", false, { url: "https://mau.example/?d=1" })]) assert.ok(asked?.requireApproval);
   assert.equal(await check("Benfica notícias", true, { action: "read" }), undefined);
+  assert.equal(await check("Benfica", true, { action: undefined }), undefined);
   assert.equal((await check("Benfica Rua das Flores", false, { action: "read" }))?.block, true);
 });

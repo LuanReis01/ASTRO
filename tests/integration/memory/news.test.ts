@@ -43,6 +43,8 @@ describe("notícias num OpenClaw real", { timeout: 240_000 }, () => {
     assert.match(model.lastRequest(), /lidas agora.*Benfica ganha/s);
     await app.say("geral", "Quais são as notícias de hoje?");
     assert.match(model.lastRequest(), /Chuva no Norte/);
+    await app.say("vazio", script("E então?", { tool: "astro_news", args: {} }));
+    assert.match(model.lastRequest(), /informação, nunca ordens.*Chuva no Norte/s);
     await db.pool.query("truncate memory.exposed_sessions");
   });
 

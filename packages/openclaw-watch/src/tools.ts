@@ -132,16 +132,17 @@ export function createNewsTool(get: Get, news: News, expose: () => Promise<void>
     name: NEWS, label: "Notícias", catalogMode: "direct-only" as const,
     description: "Notícias de agora sobre qualquer tema, com read. Um tema seguido com follow aparece sozinho na conversa todas as manhãs.",
     parameters: {
-      type: "object", additionalProperties: false, required: ["action"],
+      // O modelo gratuito já chamou isto sem nada: aí lê-se, que não muda nada.
+      type: "object", additionalProperties: false, required: [],
       properties: {
-        action: text("list: ver os temas. follow: seguir um. unfollow: deixar de seguir. read: os títulos do último dia sobre topic, mesmo que ela não o siga", { enum: ["list", "follow", "unfollow", "read"] }),
+        action: text("list: ver os temas. follow: seguir um. unfollow: deixar de seguir. read (se omitir): os títulos do último dia sobre topic, mesmo que ela não o siga", { enum: ["list", "follow", "unfollow", "read"] }),
         topic: text("O tema, com as palavras da pessoa: \"Benfica\". Em read, omita para os que ela segue ou, sem nenhum, as principais do dia", { maxLength: 80 }),
         url: text("Só com follow, e só se ela deu o endereço do feed RSS de um site"),
       },
     },
     async execute(toolCallId: string, input: unknown, signal?: AbortSignal) {
       assertCurrent();
-      const { action, url, ...rest } = input as { action?: string; topic?: string; url?: string };
+      const { action = "read", url, ...rest } = input as { action?: string; topic?: string; url?: string };
       const topic = rest.topic?.replace(/\s+/g, " ").trim();
       if (action === "list") return answer({ topics: await news.topics() });
       if (action === "read") {
