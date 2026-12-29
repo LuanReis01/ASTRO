@@ -12,7 +12,7 @@ type Options = Parameters<StreamFn>[2];
 export const SLOW_MS = 3_000;
 /** Quantas vezes se lhe pede que faça o que prometeu. */
 const MOST_RETRIES = 2;
-const NUDGE = "[Sistema, não é a pessoa] Você disse que ia fazer isso e parou, e a pessoa ficou à espera. Use agora a ferramenta certa, sem anunciar. Não diga que vai fazer.";
+export const NUDGE = "[Sistema, não é a pessoa] Você disse que ia fazer isso e parou, e a pessoa ficou à espera. Use agora a ferramenta certa, sem anunciar. Não diga que vai fazer.";
 export const GAVE_UP = "Não consegui fazer isso agora. Peça de novo daqui a pouco.";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
