@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { GAVE_UP, NUDGE_EMPTY, NUDGE_STUCK, promises, steady, type StreamFn } from "../src/steady.ts";
+import { GAVE_UP, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_STUCK, promises, steady, UNDONE, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -52,12 +52,12 @@ async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: o
 
 describe("o modelo gratuito faz o que diz", () => {
   test("reconhece quem só promete", () => {
-    for (const one of ["Vou pesquisar as notícias mais recentes sobre os Estados Unidos e Cuba para você.", "Certo, vou verificar isso agora.", "Deixa eu ver.", "Só um instante.", "Claro! Já estou pesquisando.", "Um momento, por favor.", "Ok, vou dar uma olhada."]) {
+    for (const one of ["Vou pesquisar as notícias mais recentes sobre os Estados Unidos e Cuba para você.", "Certo, vou verificar isso agora.", "Deixa eu ver.", "Só um instante.", "Claro! Já estou pesquisando.", "Um momento, por favor.", "Ok, vou dar uma olhada.", "Vou tentar de novo.", "Vou pesquisar as melhores opções de aspiradores até 200 euros para te dar uma recomendação precisa. Isso pode demorar uns minutos.", "Vou tentar outra vez mais tarde.", "Estou tentando."]) {
       assert.equal(promises(one), true, one);
     }
   });
   test("não confunde com respostas", () => {
-    for (const one of ["Vou lembrar você amanhã às 9h.", "Amanhã não chove.", "Um segundo tem mil milissegundos.", "Vou bem, obrigado! E você?", "Não vou conseguir ver a tela.", "São 22h15.", "Acesa.", "Vou procurar: encontrei 3 resultados."]) {
+    for (const one of ["Vou lembrar você amanhã às 9h.", "Amanhã não chove.", "Um segundo tem mil milissegundos.", "Vou bem, obrigado! E você?", "Não vou conseguir ver a tela.", "São 22h15.", "Acesa.", "Vou procurar: encontrei 3 resultados.", "Vou tentar resumir. A Lua gira em torno da Terra."]) {
       assert.equal(promises(one), false, one);
     }
   });
@@ -65,6 +65,25 @@ describe("o modelo gratuito faz o que diz", () => {
   test("dizer que vai registrar ou seguir, sem usar nenhuma ferramenta, também é só prometer", () => {
     for (const one of ["Vou registrar o seu desejo de acompanhar notícias.", "Vou lembrar você amanhã.", "Certo, vou acender a luz."]) assert.deepEqual([promises(one, false), promises(one, true)], [true, false], one);
     for (const one of ["Vou enviar para quem?", "Sexta você vai ao dentista."]) assert.equal(promises(one, false), false, one);
+  });
+
+  test("qualquer outro \"vou fazer\" pede-se uma vez, e a conversa normal passa", async () => {
+    for (const one of ["Vou organizar isso.", "Claro, vou te preparar uma lista.", "Vou traduzir o texto."]) assert.equal(intends(one), true, one);
+    for (const one of ["Vou bem, obrigado!", "Vou explicar em poucas palavras.", "Vou precisar do nome da cidade.", "Vou traduzir: good morning.", "Posso ajudar?"]) assert.equal(intends(one), false, one);
+    const twice = await run([{ parts: [text("Vou organizar isso.")] }, { parts: [text("Vou organizar o texto em tópicos.")] }]);
+    assert.equal(twice.requests[1]!.messages.at(-1)!.content, NUDGE_INTENT);
+    assert.equal(twice.said, "Vou organizar o texto em tópicos.");
+  });
+
+  test("se uma ação foi recusada, nunca diz que ficou feita", async () => {
+    const turn = [{ role: "assistant", content: [{ type: "toolCall", id: "1", name: "astro_agenda_create", arguments: { kind: "reminder", content: "Ligar para o Rui" } }] },
+      { role: "toolResult", toolCallId: "1", isError: false, content: [{ type: "text", text: '{"status":"error","error":"Denied by user."}' }] }];
+    const lie = { parts: [text("Não consegui marcar agora. Amanhã te lembro de ligar para o Rui.")] };
+    const fixed = await run([lie, { parts: [text("O lembrete não ficou marcado.")] }], 1_000, turn);
+    assert.equal(fixed.said, "O lembrete não ficou marcado.");
+    assert.match(String(fixed.requests[0]!.messages.at(-1)!.content), /NÃO ficou feito: astro_agenda_create/);
+    const stubborn = await run([lie, lie], 1_000, turn);
+    assert.deepEqual([stubborn.said, stubborn.requests.length], [UNDONE, 2]);
   });
 
   test("uma resposta normal passa tal e qual, à medida que chega", async () => {

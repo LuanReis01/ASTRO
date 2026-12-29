@@ -1,5 +1,6 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { mend } from "./mend.ts";
+import { failedResult, honest, outcome } from "./outcome.ts";
 
 type Wrap = NonNullable<Parameters<OpenClawPluginApi["registerProvider"]>[0]["wrapStreamFn"]>;
 export type StreamFn = NonNullable<Parameters<Wrap>[0]["streamFn"]>;
@@ -20,30 +21,41 @@ export const NO_WORDS = "Fiquei sem palavras agora. Pergunte de novo, por favor.
 /** Quantas ferramentas podem falhar de seguida antes de responder com o que há. */
 const MOST_FAILURES = 3;
 export const NUDGE_STUCK = "[Sistema, não é a pessoa] As ferramentas falharam várias vezes seguidas e não vale a pena insistir. Diga agora à pessoa, numa ou duas frases, o que conseguiu e o que não deu, sem inventar nada e sem prometer que vai tentar outra vez.";
+export const NUDGE_INTENT = "[Sistema, não é a pessoa] Se isso precisa de uma ferramenta, use-a agora, sem anunciar. Se não precisa, responda já à pessoa.";
+export const nudgeUndone = (tools: readonly string[]) => `[Sistema, não é a pessoa] Isto falhou e NÃO ficou feito: ${[...new Set(tools)].join(", ")}. Se foi só um erro nos dados, corrija e chame outra vez. Se foi recusado, negado ou ninguém respondeu, não repita: diga à pessoa, numa ou duas frases, que não ficou feito e porquê. Não diga que vai lembrar, avisar ou fazer, nem que está marcado.`;
+export const UNDONE = "Isso não ficou feito. Se faltou a sua autorização, o pedido está na página, em Segurança.";
+export const PARTLY = "Nem tudo ficou feito: uma parte falhou. Se faltou a sua autorização, o pedido está na página, em Segurança.";
 export const GAVE_UP = "Não consegui fazer isso agora. Peça de novo daqui a pouco.";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const START = "(?:(?:certo|claro|ok|okay|esta bem|tudo bem|tudo certo|pode deixar|entendi|perfeito|combinado|com certeza|sim|beleza|bom|olha)[,.!:; ]+)*(?:[a-z]+, )?";
 /** Procurar ou consultar, ou pedir para esperar. "Vou lembrar você às nove" não é disto. */
-const LOOK = "(?:pesquis|procur|busc|verific|consult|chec|confer|confir|olhad|investig|levant|reun|averigu|analis|abrir|acess|ver(?![a-z])|dar uma)";
-const PROMISE = new RegExp(`^${START}(?:(?:ja |entao |agora )?(?:vou|irei|deixa|deixe|deixa-me|permita)\\b[^.!?…:]{0,40}?\\b${LOOK}|(?:ja )?(?:estou|to)(?: ja)? (?:vendo|pesquisando|procurando|buscando|verificando|consultando|checando)|(?:so )?(?:um|uns) (?:momento|momentinho|instante|instantinho|segundo|segundinho|minutinho)s?(?=$|[,.!…]| (?:por favor|so|que))|aguarde|espere? (?:ai|um))`);
+const LOOK = "(?:pesquis|procur|busc|verific|consult|chec|confer|confir|olhad|investig|levant|reun|averigu|analis|abrir|acess|ver(?![a-z])|dar uma|tentar(?: de novo| outra vez| novamente|(?=[.!…]|$)))";
+const PROMISE = new RegExp(`^${START}(?:(?:ja |entao |agora )?(?:vou|irei|deixa|deixe|deixa-me|permita)\\b[^.!?…:]{0,40}?\\b${LOOK}|(?:ja )?(?:estou|to)(?: ja)? (?:vendo|pesquisando|procurando|buscando|verificando|consultando|checando|tentando)|(?:so )?(?:um|uns) (?:momento|momentinho|instante|instantinho|segundo|segundinho|minutinho)s?(?=$|[,.!…]| (?:por favor|so|que))|aguarde|espere? (?:ai|um))`);
 /** Promete mudar alguma coisa. Só é uma promessa vazia se nesta resposta ainda não usou nenhuma ferramenta. */
 const CHANGE = new RegExp(`^${START}(?:ja |entao |agora )?(?:vou|irei)\\b[^.!?…:]{0,20}?\\b(?:lembr|avis|registr|registar|anot|guard|salv|segu|acompanh|adicion|acrescent|configur|ativ|deslig|lig|acend|apag|marc|agend|cri|envi|mand|abr|fech)`);
+/** Qualquer outra coisa que diz que vai fazer, menos o que se faz só com palavras. Pode enganar-se: só se pede uma vez. */
+const INTENT = new RegExp(`^${START}(?:ja |entao |agora )?(?:vou|irei) (?:(?:te|lhe|ja|agora|entao|tambem) )*(?!(?:precisar|ser|estar|ficar|ter|adorar|gostar|explicar|contar|dizer|resumir|responder|falar|dar|tentar|ajudar|continuar|poder|querer|sentir|deixar|esperar|aguardar|comecar|repetir|parar|torcer)\\b)[a-z]{2,}(?:ar|er|ir|or)\\b`);
 /** Ainda pode vir a ser uma promessa: não se mostra já. */
 const OPENING = new RegExp(`^${START}(?:ja |entao |agora )?(?:vou|irei|deixa|deixe|deixa-me|permita|estou|to|so|um|uns|aguarde|espere?)?(?:\\s|$)`);
 const LONGEST = 220;
 /** Um agente demora mais de um minuto: a frase que o anuncia ouve-se. */
 const SLOW_TOOL = /^astro_agent_/;
 
+/** Traz números depois da promessa: já é uma resposta. Os da promessa são do pedido ("até 200 euros"). */
+const informs = (text: string) => /\d/.test(text.split(/(?<=[.!?…:\n])/).slice(1).join(" ").replace(/\d+ (?:minuto|segundo)/g, ""));
+const short = (text: string) => text.length <= LONGEST && !/https?:|\?\s*$/.test(text);
 /** O texto só promete que vai fazer alguma coisa, sem dizer nada. */
-export const promises = (text: string, acted = true) => text.length <= LONGEST && !/https?:|\?\s*$/.test(text)
-  && (PROMISE.test(plain(text)) && !/\d/.test(text) || !acted && CHANGE.test(plain(text)));
+export const promises = (text: string, acted = true) => short(text)
+  && (PROMISE.test(plain(text)) && !informs(text) || !acted && CHANGE.test(plain(text)));
+/** Parece que só promete, mas pode ser conversa. */
+export const intends = (text: string) => short(text) && INTENT.test(plain(text)) && !/:/.test(text) && !informs(text);
 
 /** Com este princípio ainda não se sabe se é uma promessa. */
 function undecided(text: string, acted: boolean): boolean {
   const said = plain(text);
   if (said.length < 6) return true;
-  if (PROMISE.test(said) || !acted && CHANGE.test(said)) return text.length <= LONGEST;
+  if (PROMISE.test(said) || !acted && (CHANGE.test(said) || INTENT.test(said))) return text.length <= LONGEST;
   const opening = OPENING.exec(said)?.[0].trim();
   return opening !== undefined && opening !== "" && said.length - opening.length < 48 && !/[.!?…]\s/.test(said.slice(opening.length));
 }
@@ -55,16 +67,16 @@ const hollow = (answer: Answer) => !calls(answer) && answer.content.some((part) 
 /** A mesma resposta sem o que veio antes das ferramentas. */
 const bare = (answer: Answer): Answer => ({ ...answer, content: answer.content.filter((part) => part.type !== "text") });
 
-const FAILED = /^\s*\{\s*"(?:error"|status"\s*:\s*"(?:error|failed)")/;
 /** Neste pedido, as últimas ferramentas falharam todas. Insistir só faz a pessoa esperar. */
 function stuck(turn: Context["messages"]): boolean {
   const results = turn.filter((message) => message.role === "toolResult").slice(-MOST_FAILURES);
-  return results.length === MOST_FAILURES && results.every((one) => one.isError || one.content.some((part) => part.type === "text" && FAILED.test(part.text)));
+  return results.length === MOST_FAILURES && results.every(failedResult);
 }
 /** O mesmo pedido, mas só para responder: sem ferramentas. */
 function answerNow({ tools: _, ...context }: Context): Context {
-  return { ...context, messages: [...context.messages, { role: "user", content: NUDGE_STUCK, timestamp: Date.now() }] };
+  return remark(context, NUDGE_STUCK);
 }
+const remark = (context: Context, content: string): Context => ({ ...context, messages: [...context.messages, { role: "user", content, timestamp: Date.now() }] });
 
 /** O que se vai entregando a quem pediu a resposta. */
 class Relay implements AsyncIterable<Event> {
@@ -169,7 +181,9 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
     const turn = given.messages.slice(given.messages.findLastIndex((message) => message.role === "user"));
     const acted = turn.some((message) => message.role === "toolResult");
     const giveUp = stuck(turn);
-    const context = giveUp ? answerNow(given) : given;
+    const { failed, done } = outcome(turn);
+    const undone = nudgeUndone(failed.map(({ tool }) => tool));
+    const context = giveUp ? answerNow(given) : failed.length ? remark(given, undone) : given;
     if (giveUp) notes.stuck();
     const pump = async () => {
       let asked: Context = context;
@@ -196,7 +210,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
             state = "acting";
             gone = new Set(held.filter((one) => one.type === "text_start").map((one) => one.contentIndex)).size;
             for (const one of held) if (!one.type.startsWith("text_")) out.push(without(one, one.type === "start" ? 0 : gone));
-          } else if (acting || event.type === "error" || event.type === "text_delta" && !undecided(said, acted)) {
+          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted)) {
             state = "open";
             for (const one of held) out.push(one);
           }
@@ -205,17 +219,22 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         notes.timed(firstMs, Date.now() - began);
         if (state !== "holding") return;
         if (!ended) throw new Error("a resposta do modelo acabou a meio");
+        const words = textOf(ended);
         const empty = hollow(ended);
-        const kept = empty || (giveUp || context.tools?.length) && !calls(ended) && promises(textOf(ended), acted);
-        if (!kept) {
+        const lies = !calls(ended) && !empty && !honest(words, failed);
+        const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
+        const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
+        if (!empty && !lies && !promised && !maybe) {
           for (const one of held) out.push(one);
           return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
-        notes.promised(tries < MOST_RETRIES && !(giveUp && !empty));
-        if (tries === MOST_RETRIES || giveUp && !empty) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : GAVE_UP }] });
-        asked = { ...context, messages: [...context.messages, ...empty ? [] : [ended], { role: "user", content: empty ? NUDGE_EMPTY : NUDGE, timestamp: Date.now() }] };
+        // Uma resposta que diz feito o que falhou só se corrige uma vez: depois diz-se a verdade por ela.
+        const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
+        notes.promised(!last);
+        if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? done ? PARTLY : UNDONE : GAVE_UP }] });
+        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
-        sending = tries === 0 || empty ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
+        sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }
     };
     void pump().catch((error: unknown) => out.push(failure(model, options?.signal?.aborted === true, error)));

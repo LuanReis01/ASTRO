@@ -5,7 +5,7 @@ import { isUpdate, updated } from "./updates.ts";
 
 interface Part { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown }
 interface Message { readonly role: string; readonly content?: string | readonly Part[] }
-interface Tool { readonly name: string; readonly description?: string }
+interface Tool { readonly name: string; readonly description?: string; readonly parameters?: unknown }
 export interface Request {
   readonly systemPrompt?: string;
   readonly messages: readonly Message[];
@@ -140,6 +140,8 @@ export function slim<T extends Request>(sent: T, said: Said): T {
   const closed = away.filter((group) => group.tools.some((name) => names.has(name)));
   const hidden = new Set(closed.flatMap((group) => group.tools));
   if (closed.length === 0) hidden.add(OPEN);
+  // Só se oferecem os fechados: o modelo gastava uma volta a abrir o que já tinha à mão.
+  const groups = { type: "array", minItems: 1, items: { type: "string", enum: closed.map((group) => group.name) } };
   const titles = new Set([...UNUSED, ...away.flatMap((group) => group.sections)]);
   const current = request.messages.findLastIndex(carrier);
   const latest = request.messages.findLastIndex((message) => message.role === "user" && !carrier(message));
@@ -158,6 +160,7 @@ export function slim<T extends Request>(sent: T, said: Said): T {
     ...request.tools === undefined ? {} : {
       tools: tools.filter((tool) => !hidden.has(tool.name)).map((tool) => tool.name !== OPEN ? tool : {
         ...tool, description: `${tool.description}\n${closed.map((group) => `- ${group.name}: ${group.about}`).join("\n")}`,
+        parameters: { ...tool.parameters as object, properties: { groups } },
       }),
     },
   };

@@ -29,7 +29,7 @@ const plain = (content: unknown): string =>
   typeof content === "string" ? content : (content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
 
 /** O guião vai na mensagem da pessoa. Assim o que lá manda guardar não conta como palavras dela. */
-const hidden = (step: Step) => /astro_memory_(?:save|correct)/.test(JSON.stringify(step))
+const hidden = (step: Step) => /astro_memory_(?:save|correct)|astro_agenda_create/.test(JSON.stringify(step))
   ? JSON.stringify(step).replace(/"content":"((?:[^"\\]|\\.)*)"/, (_, text: string) => `"content":"${text.replace(/[a-z0-9]/gi, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`)
   : JSON.stringify(step);
 

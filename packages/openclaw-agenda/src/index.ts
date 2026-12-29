@@ -18,6 +18,10 @@ import { UNDO, Undo } from "./undo.ts";
 const TICK_MS = 10_000;
 const DEVICES_MS = 60 * 60_000;
 
+/** "Me lembra de ligar ao Rui", "Amanhã às dez": o pedido pode vir em duas mensagens. */
+const MOST_SAID = 3;
+const MOST_TALKS = 50;
+
 export default definePluginEntry({
   id: "astro-agenda",
   name: "ASTRO Agenda",
@@ -34,7 +38,9 @@ export default definePluginEntry({
     // Só para saber que conversas leram conteúdo externo.
     const { isExposed, markExposed } = createExposure(pool);
     const undo = new Undo(isExposed);
-    const guard = createGuard(isExposed, undo);
+    /** O que a pessoa disse por último em cada conversa. */
+    const said = new Map<string, string[]>();
+    const guard = createGuard(isExposed, undo, (sessionId) => said.get(sessionId) ?? []);
     const alerts = new Alerts(pool, {
       send: createSend(api.config.gateway?.publicOrigin ?? "https://astro.invalid"),
       approved: async () => new Set((await listDevicePairing()).paired.map((device) => device.deviceId)),
@@ -75,9 +81,15 @@ export default definePluginEntry({
       return prependContext === undefined ? undefined : { prependContext };
     });
 
-    api.on("before_prompt_build", async (_event, context) => {
+    api.on("before_prompt_build", async (event, context) => {
       const { sessionKey, sessionId, runId, toolAuthority } = context;
       if (!sessionKey || !runId || !toolAuthority?.allows("astro_agenda_list")) return undefined;
+      if (sessionId) {
+        const heard = [...said.get(sessionId) ?? [], event.currentUserMessage ?? event.prompt].slice(-MOST_SAID);
+        said.delete(sessionId);
+        said.set(sessionId, heard);
+        if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);
+      }
       try {
         const { text, external } = await contextFor(agenda, zone, { sessionKey, runId });
         // Sem esta marca, o texto de fora podia passar por dito pelo usuário.

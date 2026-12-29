@@ -76,3 +76,23 @@ export function searchLines(result: Readonly<Record<string, unknown>>): Array<{ 
     text: clean(Array.isArray(row["excerpts"]) ? row["excerpts"].join(" ") : row["description"] ?? row["snippet"] ?? row["content"], 700),
   })).filter((row) => row.url.startsWith("https://") && row.text !== "");
 }
+
+const COUNTRIES: Readonly<Record<string, string>> = { "Europe/Lisbon": "Portugal", "Atlantic/Madeira": "Portugal", "Atlantic/Azores": "Portugal", "America/Sao_Paulo": "Brasil" };
+/** O país onde a pessoa está, pelo fuso horário do ASTRO. */
+export const countryOf = (zone: string) => COUNTRIES[zone];
+/** Muda de país para país: preços, lojas e horários. */
+const LOCAL = /\b(?:prec[oa]s?|custa|custam|quanto|compr\w+|loja\w*|promoc\w+|desconto\w*|barat[oa]s?|melhor(?:es)?|horarios?|que horas|abre|fecha|abert[oa]s?|gasolina|gasoleo|combustive\w*|farmacias?|supermercado\w*|entregas?|feriados?|impostos?|salario|cotacao)\b/;
+const PLACES = (() => {
+  const names = new Intl.DisplayNames("pt", { type: "region", fallback: "none" });
+  const letters = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+  const all = letters.flatMap((one) => letters.map((two) => names.of(one + two))).filter((name) => name !== undefined).map(plain).filter((name) => /^[a-z -]{4,}$/.test(name));
+  return new RegExp(`\\b(?:${[...new Set(all), "eua", "inglaterra", "escocia", "europa", "mundo", "portugues[ae]?s?", "brasileir[oa]s?", "em (?:reais|dolares|libras)"].join("|")})\\b`);
+})();
+/** Depois de "em" ou "no" com maiúscula vem quase sempre um lugar, que já diz onde é. */
+const PLACE = /\s(?:em|no|na|nos|nas)\s+\p{Lu}/u;
+
+/** Sem outro lugar no pedido, procura-se no país da pessoa: o ASTRO fala como no Brasil, mas ela pode não viver lá. */
+export function inCountry(query: string, country: string | undefined): string {
+  const flat = plain(query.normalize("NFC"));
+  return country === undefined || !LOCAL.test(flat) || PLACES.test(flat) || PLACE.test(query) ? query : `${query} ${country}`;
+}

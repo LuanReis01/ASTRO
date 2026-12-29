@@ -69,6 +69,12 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.match(system, /Diga quem escreveu/);
   });
 
+  test("só oferece os conjuntos fechados, para não abrir o que já está à mão", () => {
+    const opener = run([user("Que temas é que eu sigo?")]).tools!.find((t) => t.name === OPEN) as unknown as { parameters: { properties: { groups: { items: { enum: string[] } } } } };
+    const offered = opener.parameters.properties.groups.items.enum;
+    assert.ok(offered.includes("pc") && !offered.includes("noticias"), offered.join());
+  });
+
   test("o que o modelo abre aparece na volta seguinte", () => {
     const { names } = run([user("E a Joana?"), call(OPEN, { groups: ["conversas"] }), { role: "toolResult", content: [{ type: "text", text: "Abertas" }] }]);
     assert.ok(names.includes("sessions_search"));

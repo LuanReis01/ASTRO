@@ -43,6 +43,13 @@ describe("pesquisa na Internet com o OpenClaw real", () => {
     assert.equal(web.searches.length, 0);
   });
 
+  test("os preços procuram-se no país da pessoa, também quando é o modelo a pesquisar", async () => {
+    await gw.say("w4", "Quanto custa o iPhone 17?");
+    assert.match(model.lastRequest(), /A pessoa vive em Portugal/);
+    await gw.say("w5", script("E o outro?", search("preço do Galaxy S27")));
+    assert.deepEqual(web.searches.map((s) => s["objective"]), ["Quanto custa o iPhone 17 Portugal", "preço do Galaxy S27 Portugal"]);
+  });
+
   test("o modelo recebe os resultados, marcados como conteúdo externo", async () => {
     await gw.say("w1", script("Que tempo faz?", search("tempo em Lisboa hoje")));
     assert.ok(model.lastTools().includes("web_search"));

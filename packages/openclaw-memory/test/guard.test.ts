@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consumeApproval } from "@astro/policy";
-import { createGuard, saidAlready, type Exposure } from "../src/guard.ts";
+import { saidAlready } from "@astro/policy";
+import { createGuard, type Exposure } from "../src/guard.ts";
 
 const fakeExposure = (): Exposure & { ids: Set<string> } => {
   const ids = new Set<string>();
