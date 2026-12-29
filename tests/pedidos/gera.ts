@@ -15,10 +15,10 @@ import { answer, startFakeModel } from "../integration/fake-model.ts";
 import { startGateway } from "../integration/gateway.ts";
 import { startHouse } from "../integration/home/house.ts";
 import { pair } from "../integration/paired.ts";
-import { CASES, PROPOSALS } from "./casos.ts";
+import { CASES, PROPOSALS, WORLD } from "./casos.ts";
 
 interface Tool { readonly type: string; readonly function: { readonly name: string; readonly description: string } }
-interface Body { readonly messages: Array<{ readonly role: string; readonly content: unknown }>; readonly tools: Tool[]; readonly [name: string]: unknown }
+interface Body { readonly messages: Array<{ readonly role: string; readonly content: unknown; readonly tool_calls?: unknown; readonly tool_call_id?: string }>; readonly tools: Tool[]; readonly [name: string]: unknown }
 
 const target = process.argv[2];
 if (!target) throw new Error("Falta o ficheiro de saída.");
@@ -70,24 +70,39 @@ async function propose() {
   }
 }
 
+const DAYS = ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"];
+/** Troca {+1} e {quinta} pelas datas de quem grava hoje. */
+const dated = (wish: Readonly<Record<string, string>>) => Object.fromEntries(Object.entries(wish).map(([name, pattern]) => [name, pattern.replace(/\{(\+\d+|[a-z]+)\}/, (_, when: string) => {
+  const today = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(new Date())}T12:00:00Z`);
+  const ahead = when.startsWith("+") ? Number(when) : (DAYS.indexOf(when) - today.getUTCDay() + 7) % 7 || 7;
+  return new Date(today.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
+})]));
 const requests: Array<Record<string, unknown>> = [];
 // As que têm propostas ficam para o fim: depois de existirem, vão no contexto de todas as mensagens.
 let proposed = false;
 for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Number(b.propostas ?? false))) {
   if (one.propostas && !proposed) { proposed = true; await propose(); }
-  const { variantes: _v, antes = [], ...rest } = one;
+  const { variantes: _v, antes = [], fez, pede, ...rest } = one;
   results.splice(0, Infinity, ...(one.internet ?? []).map(([title, text], i) => ({ url: `https://exemplo.pt/${i + 1}`, title, excerpts: [text] })));
   for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
   const got = await ask(`caso-${one.id}`, one.diz);
   // As notícias ou a pesquisa que o ASTRO já fez, sem esperar pelo modelo.
   const ready = typeof got !== "string" && /já feita agora para este pedido|lidas agora para este pedido/.test(JSON.stringify(got.messages.slice(-2)));
-  requests.push({ ...rest, ...ready && { pronto: true }, ...typeof got === "string" ? { quem: got } : { body: got } });
+  if (fez && typeof got !== "string") {
+    // A ação de antes, tal como ficaria na conversa: a chamada e o resultado, a seguir à primeira mensagem da pessoa.
+    const [name, args, result] = fez;
+    const first = got.messages.findIndex(({ role }) => role === "user");
+    got.messages.splice(first + 1, 0,
+      { role: "assistant", content: null, tool_calls: [{ id: "call_antes", type: "function", function: { name, arguments: JSON.stringify(args) } }] },
+      { role: "tool", tool_call_id: "call_antes", content: JSON.stringify(result) });
+  }
+  requests.push({ ...rest, ...pede && { pede: pede.map(dated) }, ...ready && { pronto: true }, ...typeof got === "string" ? { quem: got } : { body: got } });
   console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas${ready ? ", já com a pesquisa" : ""}`);
 }
 writeFileSync(target, JSON.stringify({
   open: OPEN,
   groups: GROUPS.map(({ name, tools, sections }) => ({ name, sections, tools: everything.tools.filter((tool) => tools.includes(tool.function.name)) })),
-  system: everything.messages[0], proposals: PROPOSALS,
+  system: everything.messages[0], world: Object.fromEntries(Object.entries(WORLD).map(([name, result]) => [name, JSON.stringify(result)])),
   requests: CASES.map(({ id }) => requests.find((one) => one.id === id)),
 }));
 app.close();

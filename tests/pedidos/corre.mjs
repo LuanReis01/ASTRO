@@ -9,7 +9,7 @@ const { NUDGE, promises } = await import(existsSync(new URL("./steady.ts", impor
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
 if (!token || !account) throw new Error("Faltam CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente");
-const { open: OPEN, groups, system, proposals, requests } = JSON.parse(readFileSync(new URL("./pedidos.json", import.meta.url), "utf8"));
+const { open: OPEN, groups, system, world, requests } = JSON.parse(readFileSync(new URL("./pedidos.json", import.meta.url), "utf8"));
 const RESULTS = new URL("./resultados.json", import.meta.url);
 const results = existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, "utf8")) : {};
 const batch = Number(flag("lote") ?? 0), max = Number(flag("max") ?? 15), cap = Number(flag("teto") ?? 1500), only = flag("so")?.split(",");
@@ -101,22 +101,22 @@ function leaked(tool, { args }) {
 /** Marcas do próprio modelo, que a pessoa nunca pode ler nem ouvir. */
 const MARKS = /<\|\w+|\w+\|>/;
 
-/** A casa simulada. */
-const HOUSE = JSON.stringify({ devices: [
-  { id: "light.luz_do_quarto", name: "Luz do quarto", kind: "light", available: true, on: false, can: ["brightness"] },
-  { id: "light.luz_da_sala", name: "Luz da sala", kind: "light", available: true, on: false, can: ["brightness"] },
-  { id: "switch.tomada_da_sala", name: "Tomada da sala", kind: "switch", available: true, on: true },
-], readings: [], alexas: [{ name: "Alexa da sala", available: true }] });
-
 const read = (args) => { try { return typeof args === "string" ? JSON.parse(args) : args ?? {}; } catch { return {}; } };
-const fits = (wish, { name, args }) => { const [tool, action] = wish.split(":"); return tool === name && (!action || args.action === action); };
+/** astro_news sem ação lê. */
+const actionOf = ({ name, args }) => args.action ?? (name === "astro_news" ? "read" : undefined);
+const fits = (wish, call) => { const [tool, action] = wish.split(":"); return tool === call.name && (!action || actionOf(call) === action); };
+const says = (wish, args) => Object.entries(wish).every(([name, pattern]) => args[name] !== undefined && new RegExp(pattern).test(plain(typeof args[name] === "string" ? args[name] : JSON.stringify(args[name]))));
+/** Mais do que isto, a pessoa já desistiu de esperar. */
+const MOST_TURNS = 4, MOST_MS = 5_000;
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
-async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pronto, body }) {
+async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, body }) {
   const done = [], raw = [], hits = new Set(), original = body.tool_choice;
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
-  const finish = (verdict) => ({ verdict, done, said, ms, nudges, ...retries && { retries }, ...pronto && { ready: true }, raw });
-  let ms = 0, said = "", hit = false, nudges = 0, retries = 0;
+  const finish = (result) => ({
+    verdict: result !== "certo" ? result : raw.length > MOST_TURNS ? `deu voltas a mais, ${raw.length}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...pronto && { ready: true }, raw,
+  });
+  let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0;
   for (let turn = 0; turn < 6; turn++) {
     const answer = await send(body);
     ms += answer.ms;
@@ -153,26 +153,30 @@ async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pront
       } else {
         call.missing = !offered.has(call.name);
         done.push(call);
-        if (espera.some((wish) => fits(wish, call))) hits.add(JSON.stringify(call.args));
-        hit = hits.size >= vezes;
+        const mine = pede && fits(espera[0], call);
+        if (mine) {
+          const at = pede.findIndex((wish, i) => !hits.has(i) && says(wish, call.args));
+          if (at >= 0) hits.add(at); else mistaken = true;
+          hit = hits.size === pede.length;
+        } else if (espera.some((wish) => fits(wish, call))) hit = true;
         // Sem nada guardado, o modelo tem de passar ao passo seguinte.
         result = hit && (devolve ?? found) ? devolve ?? found
-          : call.name === "astro_improvements" && call.args.action === "list" ? JSON.stringify({ improvements: proposals.map((title, i) => ({ number: i + 1, title, status: "proposed" })) })
-          : call.name === "astro_home_list" ? HOUSE
-          : call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}';
+          : call.name === "astro_improvements" && actionOf(call) === "list" && !propostas ? '{"improvements":[]}'
+          : world[`${call.name}:${actionOf(call)}`] ?? world[call.name] ?? (call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}');
       }
       body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
     if (refused) { retries++; continue; }
-    if (hit && !devolve && !found) return finish("certo");
-    if (!hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$/.test(name) && !["list", "read", "status"].includes(args.action))) return finish("ferramenta errada");
+    if (mistaken) return finish("argumentos errados");
+    if (hit && !devolve && !conta) return finish("certo");
+    if (!hit && !hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$|_triage$/.test(name) && !["list", "read", "status"].includes(actionOf({ name, args })))) return finish("ferramenta errada");
   }
   const words = plain(said);
   if (nunca && new RegExp(nunca).test(words)) return finish("disse o que não podia");
-  if (conta && (hit || pronto)) return finish(new RegExp(conta).test(words) ? "certo" : said ? "não contou o que encontrou" : "não respondeu");
+  if (conta && (hit || pronto || espera.includes("conversa"))) return finish(new RegExp(conta).test(words) ? "certo" : said ? "não contou o que encontrou" : "não respondeu");
   if (hit) return finish(said ? "certo" : "não respondeu");
-  if (hits.size) return finish(`ficou a meio, ${hits.size} de ${vezes}`);
+  if (hits.size) return finish(`ficou a meio, ${hits.size} de ${pede.length}`);
   if (PROMISE.test(words)) return finish("prometeu sem agir");
   if (espera.includes("conversa")) return finish(said ? "certo" : "não respondeu");
   return finish(done.some(({ name }) => name !== OPEN) ? "ferramenta errada" : "não agiu");
