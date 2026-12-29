@@ -3,18 +3,43 @@ import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { askDocument, askDocuments } from "@astro/openclaw-documents/bridge";
 import { createTool as createReader } from "@astro/openclaw-documents/tool";
+import { countryOf, inCountry, searchLines } from "@astro/openclaw-watch/asks";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { wrapWebContent } from "openclaw/plugin-sdk/security-runtime";
+import { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
 import pg from "pg";
+import { lookAhead, type Web } from "./ahead.ts";
 import { offerDue } from "./bridge.ts";
 import { createGuard, LONG, PAGES, RESEARCH, TOOLS } from "./guard.ts";
 import { LongResearch, textOf } from "./long.ts";
 import { Given, normalize } from "./links.ts";
+import { pageText } from "./page.ts";
 import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
-import { clockOf, createAgentTools, createLongTool, createTasksTool } from "./tools.ts";
+import { type Ahead, clockOf, createAgentTools, createLongTool, createTasksTool } from "./tools.ts";
 
 const TICK_MS = 10_000;
+const MOST_BYTES = 2_000_000;
+
+async function readHtml(response: Response): Promise<string> {
+  const type = response.headers.get("content-type") ?? "";
+  if (!/^\s*(?:text\/|application\/xhtml)/i.test(type)) throw new Error("não é uma página de texto");
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+    parts.push(part);
+    // O começo chega, como nas páginas que o agente abre.
+    if ((size += part.length) >= MOST_BYTES) break;
+  }
+  const bytes = Buffer.concat(parts);
+  try { return new TextDecoder(/charset=["']?([\w-]+)/i.exec(type)?.[1] ?? "utf-8").decode(bytes); } catch { return bytes.toString("utf8"); }
+}
+
+class Refused extends Error {
+  readonly status: number;
+  constructor(status: number) { super(`erro ${status}`); this.status = status; }
+}
 
 const siteOf = (url: unknown) => URL.canParse(String(url)) ? new URL(String(url)).hostname : "um endereço inválido";
 /** O motivo vem embrulhado no aviso que o OpenClaw põe em tudo o que é de fora. */
@@ -43,6 +68,38 @@ export default definePluginEntry({
     const { isExposed, markExposed } = createExposure(pool);
     const store = new Researches(pool);
     const long = new LongResearch(store, { work: (order) => runs.work(order), resting: isStopped, clock: () => clockOf(zone), warn });
+    const country = countryOf(zone);
+    const astroModels = api.config.plugins?.entries?.["astro-models"];
+    const fetching = api.config.tools?.web?.fetch;
+    // Quem não pode abrir páginas também não as recebe já abertas (ver docs/adr/0028-autorizacao-reforcada.md).
+    const everyday = api.config.agents?.defaults?.model;
+    const model = astroModels?.enabled ? astroModels.config?.["complex"] : typeof everyday === "object" ? everyday.primary : everyday;
+    const mayOpen = !api.config.tools?.byProvider?.[String(model).split("/")[0]!]?.deny?.includes("web_fetch");
+    const web: Web = {
+      search: async (query, signal) => {
+        const { result } = await api.runtime.webSearch.search({ config: api.config, args: { query: inCountry(query, country), count: 5 }, signal });
+        return searchLines(result);
+      },
+      /** A proteção do OpenClaw recusa endereços da VM e da rede privada, também depois de um redirecionamento. */
+      open: async (url, signal) => {
+        const { response, finalUrl, release } = await fetchWithSsrFGuard({
+          url, requireHttps: true, maxRedirects: 3, signal, auditContext: "astro-agents",
+          init: { headers: { "user-agent": "Mozilla/5.0 (compatible; ASTRO/1.0; assistente pessoal)", "accept-language": "pt-PT,pt;q=0.9,en;q=0.5" } },
+          ...(fetching?.useTrustedEnvProxy && { mode: "trusted_env_proxy" as const }),
+        });
+        try {
+          if (!response.ok) throw new Refused(response.status);
+          return pageText(await readHtml(response), finalUrl);
+        } finally {
+          await release();
+        }
+      },
+      failed: (url, error) => warn(`pesquisa: ${siteOf(url)} não abriu: ${error instanceof Refused ? error.status : /abort|time/i.test(`${(error as Error)?.name}`) ? "demorou demais" : "erro"}`),
+    };
+    const ahead: Ahead = async (run, task, queries, signal) => {
+      const found = await lookAhead(web, run, task, queries, mayOpen, signal);
+      return found && `O ASTRO já fez estas pesquisas e já abriu estas páginas por você. Não as repita.\n${wrapWebContent(found, "web_fetch")}`;
+    };
     const guard = createGuard(isExposed, (sessionKey) => runs.of(sessionKey));
 
     api.registerTool({
@@ -64,7 +121,7 @@ export default definePluginEntry({
         if (context.senderIsOwner !== true) return null;
         const conversation = { links: () => given.of(sessionKey), documents: () => askDocuments(sessionKey), sessionKey };
         return [
-          ...createAgentTools(runs, zone, conversation, session), createTasksTool(tasks, zone, session),
+          ...createAgentTools(runs, zone, conversation, session, ahead), createTasksTool(tasks, zone, session),
           ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: () => markExposed(sessionId) }, conversation, session)]),
         ];
       },

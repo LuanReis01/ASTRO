@@ -41,6 +41,8 @@ export interface Order {
   /** Quanto se espera, se não for o costume. */
   readonly timeMs?: number;
   readonly signal?: AbortSignal | undefined;
+  /** O que se junta ao pedido antes de o agente começar. */
+  readonly prepare?: (run: Run, signal: AbortSignal) => Promise<string | undefined>;
 }
 
 /** O agente passou do tempo dele. */
@@ -77,7 +79,7 @@ export class Runs {
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, signal, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, signal, prepare, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
     const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
     const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline };
@@ -85,9 +87,12 @@ export class Runs {
     const stop = AbortSignal.any([AbortSignal.timeout(timeMs), ...(signal ? [signal] : [])]);
     const start = Date.now();
     let end = "falhou";
+    let prepared = "";
     try {
+      const ready = prepare && await Promise.race([prepare(run, stop), stopped(stop, signal)]);
+      if (ready) prepared = `, preparado em ${((Date.now() - start) / 1000).toFixed(1)} s`;
       const { runId } = await this.#subagent.run({
-        sessionKey, message: task, extraSystemPrompt: brief, deliver: false, idempotencyKey: sessionKey,
+        sessionKey, message: ready ? `${task}\n\n${ready}` : task, extraSystemPrompt: brief, deliver: false, idempotencyKey: sessionKey,
       });
       const result = await Promise.race([this.#subagent.waitForRun({ runId, timeoutMs: timeMs }), stopped(stop, signal)]);
       if (result.status === "timeout") throw new Late("O agente demorou demais e foi parado.");
@@ -101,7 +106,7 @@ export class Runs {
       this.#active.delete(sessionKey);
       // A conversa apaga-se: isto é o que fica para saber que o agente trabalhou, sem o que se pediu.
       const used = [...run.calls].map(([tool, count]) => `${count} ${tool}`).join(", ") || "sem ferramentas";
-      this.#log.info(`${agent} ${end} em ${Math.round((Date.now() - start) / 1000)} s: ${used}${agent === "pesquisa" ? `, ${run.seen.opened.size} páginas lidas` : ""}`);
+      this.#log.info(`${agent} ${end} em ${Math.round((Date.now() - start) / 1000)} s: ${used}${agent === "pesquisa" ? `, ${run.seen.opened.size} páginas lidas${prepared}` : ""}`);
       // Apagar a conversa também para o agente, se ainda estiver a trabalhar.
       await this.#subagent.deleteSession({ sessionKey }).catch((error: unknown) => this.#log.warn(`conversa de um agente por apagar: ${String(error)}`));
     }

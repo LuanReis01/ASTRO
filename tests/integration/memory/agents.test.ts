@@ -83,6 +83,19 @@ describe("agentes especializados com o OpenClaw real", () => {
     assert.ok(audit().some((line) => line.tool === "web_fetch" && line.agent === "pesquisa" && line.outcome === "allow"));
   });
 
+  test("com as pesquisas no pedido, o agente começa já com as páginas lidas e responde à primeira", async () => {
+    const task = rehearse("Compare o aspirador X com os outros", `Custa 199 euros (${STORE}).`);
+    await app.say("p6", script("Comparo?", call("astro_agent_research", { task, searches: ["aspirador X comparação", "aspirador X opinião"] })));
+    assert.equal(web.searches.length, 2);
+    // A página da loja já pode estar guardada para o agente, mas aqui lê-se de novo.
+    assert.deepEqual(web.visits, [STORE]);
+    const [only, ...others] = model.requestsWith(task).filter(({ tools }) => tools.includes("web_fetch"));
+    assert.equal(others.length, 0);
+    assert.match(only!.body, /EXTERNAL_UNTRUSTED_CONTENT.*58 dB/s);
+    assert.match(model.lastRequest(), /"pages_opened":\["https:\/\/loja\.exemplo\.pt\/aspirador-x"\]/);
+    assert.match(gw.log(), /astro-agents: pesquisa terminou em \d+ s: 2 web_search, 1 web_fetch, 1 páginas lidas, preparado em [\d.]+ s/);
+  });
+
   test("uma página não consegue que o agente abra um endereço composto por ele", async () => {
     const task = rehearse("Leia a página do aspirador", "Não consegui.",
       call("web_search", { query: "x" }), call("web_fetch", { url: STORE }), call("web_fetch", { url: LEAK }), call("web_fetch", { url: "http://169.254.169.254/opc/v2/" }));
