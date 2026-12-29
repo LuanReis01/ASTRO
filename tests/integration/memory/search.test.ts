@@ -33,6 +33,16 @@ describe("pesquisa na Internet com o OpenClaw real", () => {
 
   const search = (topic: string) => ({ tool: "web_search", args: { query: topic } });
 
+  test("um pedido de pesquisa já leva os resultados na primeira volta ao modelo", async () => {
+    await gw.say("w0", "Pesquise o tempo de cozedura do arroz.");
+    assert.deepEqual(web.searches.map((s) => s["objective"]), ["o tempo de cozedura do arroz"]);
+    assert.match(model.lastRequest(), /já feita agora para este pedido.*17 graus/s);
+    assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 1);
+    web.searches.length = 0;
+    await gw.say("w0", "Pesquise o telefone da minha mãe");
+    assert.equal(web.searches.length, 0);
+  });
+
   test("o modelo recebe os resultados, marcados como conteúdo externo", async () => {
     await gw.say("w1", script("Que tempo faz?", search("tempo em Lisboa hoje")));
     assert.ok(model.lastTools().includes("web_search"));

@@ -22,6 +22,8 @@ const GUIDANCE = [
 
 const REVIEW_EVERY_MS = 20_000;
 const REVIEW_MS = 90_000;
+const MOST_SAID = 4;
+const MOST_TALKS = 50;
 
 /** Reinícios em que a conversa perde o contexto anterior. */
 const FRESH = new Set(["new", "reset", "idle", "daily", "deleted"]);
@@ -88,7 +90,9 @@ export default definePluginEntry({
         return undefined;
       }
     };
-    const guard = createGuard(exposure);
+    /** O que a pessoa disse há pouco em cada conversa. */
+    const said = new Map<string, string[]>();
+    const guard = createGuard(exposure, (sessionId) => said.get(sessionId) ?? []);
     const everyday = api.config.agents?.defaults?.model;
     const reserves = typeof everyday === "object" ? everyday.fallbacks ?? [] : [];
     const review = new Review(pool, memory, async (instructions, message, signal) => {
@@ -140,6 +144,12 @@ export default definePluginEntry({
       // Só há ferramenta de pesquisa quando a conversa é do próprio utilizador.
       if (!context.toolAuthority?.allows("astro_memory_search")) return undefined;
       const message = event.currentUserMessage ?? event.prompt;
+      if (context.sessionId) {
+        const heard = [...said.get(context.sessionId) ?? [], message].slice(-MOST_SAID);
+        said.delete(context.sessionId);
+        said.set(context.sessionId, heard);
+        if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);
+      }
       try {
         await loaded();
         if (context.sessionId) await review.hear(context.sessionId, message);

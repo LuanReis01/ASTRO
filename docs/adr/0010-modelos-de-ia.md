@@ -35,6 +35,10 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
   | Qwen 3.8 27B, sem pensar | 0,7 a 3,8 s (pequeno) | cerca de 175 | certas em 3 de 3 |
 
   O Gemma acertou a conta de dias em que o Qwen sem pensar falhava. O guião está em `/mnt/project-files/testes/rapidez/`. Nenhuma alternativa gratuita fora da Cloudflare serviu: o Groq aceita 8000 tokens por minuto, e as outras pedem cartão ou treinam com o que se escreve.
+- **Uma resposta nunca acaba em "vou pesquisar" (2026-12-28).** Num pedido real, o Gemma disse que ia pesquisar e parou, e o dono teve de pedir outra vez. O `astro-models` (`src/steady.ts`) segura o princípio da resposta enquanto pode ser só uma promessa. Se for, pede ao modelo que faça o que disse; à segunda, obriga-o a usar uma ferramenta; à terceira, o ASTRO diz que não conseguiu. "Vou registrar" ou "vou lembrar" sem ter usado nenhuma ferramenta também conta. Uma resposta normal passa à medida que chega.
+- **Um pedido que não começa em 3 segundos faz-se outra vez (2026-12-28).** Fica o que responder primeiro e o outro pára. Gasta um pedido a mais nesses casos.
+- **A conversa inteira não vai em cada pergunta (2026-12-28).** Numa conversa aberta há 12 horas, os pedidos tinham 11 a 16 mil tokens e o modelo demorava o dobro a começar. Vão as últimas 10 perguntas, até cerca de 12 mil letras, e dos resultados antigos das ferramentas só o começo. O resto continua guardado e procura-se com as ferramentas de conversas.
+- **Preparar a resposta em menos de metade do tempo (2026-12-28).** Do envio até ao modelo, aqui, com 20 factos guardados: 728 ms antes e 322 ms depois; numa conversa comprida, 992 e 307 ms. Quase tudo era a reordenação da memória ([ADR 5](0005-factos-e-pesquisa.md)); o resto era o OpenClaw a procurar "skills" que o ASTRO não pode usar.
 - **Ferramentas a menos.** O modelo lê a descrição de todas em cada pedido, e a de estado da sessão levava-o a uma segunda volta só para dizer as horas. A de perguntas (`ask_user`) era um terço desse texto e deixava a conversa presa, porque a página não a mostra: o ASTRO pergunta na própria resposta.
 
 ## Limitações
@@ -44,6 +48,8 @@ O dono tem o Claude Pro e não quer pagar outra IA. Pediu que respostas do dia a
 - **A OpenAI não garante o ChatGPT gratuito fora da aplicação dela.** Se recusar a conta, o comando di-lo e a sequência começa na Cloudflare.
 - **O limite da Cloudflare é pequeno.** Pelas contas, dá para umas 200 mensagens simples por dia com o Gemma (com o Qwen eram 20). Falta confirmar com o uso real.
 - **O Gemma é um modelo mais pequeno**, comparado só com 12 pedidos. Se errar mais no dia a dia, "usa o Pro" manda o pedido para o Claude.
+- **Reconhecer uma promessa é por palavras.** Uma dita de forma nova passa. O que falhar junta-se à lista e ao teste.
+- **O modelo esquece o princípio de uma conversa muito longa.** Se a pessoa falar disso, tem de o procurar.
 - **Um conjunto fechado depende de o modelo o abrir.** Se as palavras não o sugerem e o modelo não o abre, responde sem ele. Abrir custa mais uma volta.
 - **A sessão do Claude não vai nas cópias de segurança.** Numa VM nova é preciso entrar outra vez.
 - **Os testes usam serviços falsos** com o OpenClaw e o Claude Code reais. As contas só se confirmam na VM.

@@ -1,0 +1,110 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { GAVE_UP, promises, steady, type StreamFn } from "../src/steady.ts";
+
+type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
+const text = (value: string): Part => ({ type: "text", text: value });
+const tool = (name: string): Part => ({ type: "toolCall", id: "1", name, arguments: {} });
+const message = (content: Part[]) => ({ role: "assistant", content, stopReason: content.some((p) => p.type === "toolCall") ? "toolUse" : "stop" });
+
+/** Um modelo que responde, por ordem, com cada uma destas respostas, depois de esperar. */
+function model(...answers: Array<{ parts: Part[]; wait?: number }>) {
+  const requests: Array<{ messages: Array<{ role: string; content: unknown }>; payload: unknown; signal: AbortSignal }> = [];
+  const stream = (async (_model: unknown, context: { messages: [] }, options: { signal: AbortSignal; onPayload?: (p: unknown, m: unknown) => unknown }) => {
+    const { parts, wait = 0 } = answers[requests.length]!;
+    requests.push({ messages: context.messages, payload: await options.onPayload?.({ tool_choice: "auto" }, {}), signal: options.signal });
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield { type: "start", partial: message([]) };
+        await new Promise((ok) => setTimeout(ok, wait));
+        for (const [contentIndex, part] of parts.entries()) {
+          const partial = message(parts.slice(0, contentIndex + 1));
+          if (part.type === "text") {
+            yield { type: "text_start", contentIndex, partial };
+            for (const delta of part.text.match(/\S+\s*/g)!) yield { type: "text_delta", contentIndex, delta };
+            yield { type: "text_end", contentIndex, content: part.text, partial };
+          } else {
+            yield { type: "toolcall_start", contentIndex, partial };
+            yield { type: "toolcall_end", contentIndex, toolCall: part, partial };
+          }
+        }
+        yield { type: "done", reason: "stop", message: message(parts) };
+      },
+      result: async () => message(parts),
+    };
+  }) as unknown as StreamFn;
+  return { stream, requests };
+}
+
+async function run(answers: Parameters<typeof model>, slowMs = 1_000) {
+  const fake = model(...answers);
+  const notes: string[] = [];
+  const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu") }, slowMs)(
+    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }], tools: [{ name: "web_search" }] } as never, {});
+  const events = [];
+  for await (const event of out) events.push(event);
+  const said = events.map((event) => event.type === "text_delta" ? event.delta : "").join("");
+  return { ...fake, notes, events, said, answer: await out.result() };
+}
+
+describe("o modelo gratuito faz o que diz", () => {
+  test("reconhece quem só promete", () => {
+    for (const one of ["Vou pesquisar as notícias mais recentes sobre os Estados Unidos e Cuba para você.", "Certo, vou verificar isso agora.", "Deixa eu ver.", "Só um instante.", "Claro! Já estou pesquisando.", "Um momento, por favor.", "Ok, vou dar uma olhada."]) {
+      assert.equal(promises(one), true, one);
+    }
+  });
+  test("não confunde com respostas", () => {
+    for (const one of ["Vou lembrar você amanhã às 9h.", "Amanhã não chove.", "Um segundo tem mil milissegundos.", "Vou bem, obrigado! E você?", "Não vou conseguir ver a tela.", "São 22h15.", "Acesa.", "Vou procurar: encontrei 3 resultados."]) {
+      assert.equal(promises(one), false, one);
+    }
+  });
+
+  test("dizer que vai registrar ou seguir, sem usar nenhuma ferramenta, também é só prometer", () => {
+    for (const one of ["Vou registrar o seu desejo de acompanhar notícias.", "Vou lembrar você amanhã.", "Certo, vou acender a luz."]) assert.deepEqual([promises(one, false), promises(one, true)], [true, false], one);
+    for (const one of ["Vou enviar para quem?", "Sexta você vai ao dentista."]) assert.equal(promises(one, false), false, one);
+  });
+
+  test("uma resposta normal passa tal e qual, à medida que chega", async () => {
+    const { events, said, requests, notes } = await run([{ parts: [text("Amanhã não chove em Lisboa.")] }]);
+    assert.equal(said, "Amanhã não chove em Lisboa.");
+    assert.deepEqual(events.map((e) => e.type), ["start", "text_start", ...Array(5).fill("text_delta"), "text_end", "done"]);
+    assert.deepEqual([requests.length, notes], [1, []]);
+  });
+
+  test("se promete e pára, faz-se fazer, e a promessa não se ouve", async () => {
+    const { said, answer, requests, notes } = await run([{ parts: [text("Vou pesquisar as notícias mais recentes.")] }, { parts: [tool("web_search")] }]);
+    assert.equal(said, "");
+    assert.equal((answer.content[0] as { name: string }).name, "web_search");
+    assert.deepEqual(notes, ["outra vez"]);
+    assert.deepEqual(requests[1]!.messages.map((m) => m.role), ["user", "assistant", "user"]);
+  });
+
+  test("à terceira já tem de usar uma ferramenta, e nunca acaba numa promessa", async () => {
+    const promise = { parts: [text("Vou verificar isso.")] };
+    const { said, answer, requests, notes } = await run([promise, promise, promise]);
+    assert.equal((requests[2]!.payload as { tool_choice: string }).tool_choice, "required");
+    assert.equal(said, GAVE_UP);
+    assert.deepEqual(answer.content, [{ type: "text", text: GAVE_UP }]);
+    assert.deepEqual(notes, ["outra vez", "outra vez", "desistiu"]);
+  });
+
+  test("se promete e faz, só fica a ferramenta; a de um agente anuncia-se", async () => {
+    const quick = await run([{ parts: [text("Deixa eu ver isso."), tool("web_search")] }]);
+    assert.equal(quick.said, "");
+    assert.equal(quick.answer.content.length, 1);
+    assert.equal((quick.events.find((e) => e.type === "toolcall_end") as { contentIndex: number }).contentIndex, 0);
+    const slow = await run([{ parts: [text("Vou pesquisar a fundo, demora uns minutos."), tool("astro_agent_research")] }]);
+    assert.match(slow.said, /demora uns minutos/);
+    assert.equal(slow.answer.content.length, 2);
+  });
+
+  test("quando demora a começar, fica o que responder primeiro, e o outro pára", async () => {
+    const { said, requests, notes } = await run([{ parts: [text("Resposta lenta.")], wait: 400 }, { parts: [text("Resposta rápida.")] }], 50);
+    assert.equal(said, "Resposta rápida.");
+    assert.deepEqual(notes, ["lento"]);
+    await new Promise((ok) => setTimeout(ok, 0));
+    assert.equal(requests[1]!.signal.aborted, false);
+    await new Promise((ok) => setTimeout(ok, 450));
+    assert.equal(requests[0]!.signal.aborted, true);
+  });
+});

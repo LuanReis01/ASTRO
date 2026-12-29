@@ -6,7 +6,7 @@ const at = (iso: string) => (message: string) => clockReply(message, "Europe/Lis
 
 describe("horas sem o modelo", () => {
   const reply = at("2026-12-28T11:20:00Z");
-  for (const message of ["Que horas são?", "que horas são", "Astro, que horas são agora?", "Me diz que horas são, por favor", "Você sabe que horas são?"]) {
+  for (const message of ["Que horas são?", "que horas são", "Astro, que horas são agora?", "Me diz que horas são, por favor", "Você sabe que horas são?", "Que oração?", "Coração.", "Que horas sao"]) {
     test(message, () => assert.equal(reply(message), "São 11h20."));
   }
   test("Que dia é hoje?", () => assert.equal(reply("Que dia é hoje?"), "Hoje é segunda-feira, 28 de dezembro."));
