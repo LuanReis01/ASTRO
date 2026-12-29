@@ -1,4 +1,4 @@
-import { personSaid } from "@astro/policy";
+import { bringsOutside, personSaid } from "@astro/policy";
 import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
@@ -148,6 +148,7 @@ export default definePluginEntry({
       // O que não foi ela que disse serve para recordar, e nunca para guardar nem para autorizar.
       const hers = personSaid(event, context);
       if (context.sessionId) {
+        if (bringsOutside(event)) await exposure.markExposed(context.sessionId);
         const heard = [...said.get(context.sessionId) ?? [], hers].slice(-MOST_SAID);
         said.delete(context.sessionId);
         said.set(context.sessionId, heard);

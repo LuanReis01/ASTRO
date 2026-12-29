@@ -9,4 +9,4 @@ export {
 export { keepUndo, lastDone, UNDO_KINDS, UNDO_MS, undoAll, type Done, type UndoKind } from "./undo.ts";
 export { allowedByPolicy, isStopped, offerStopped, offerVerdict, type PolicyCall } from "./verdict.ts";
 export { saidAlready } from "./said.ts";
-export { isTalk, personSaid } from "./turn.ts";
+export { bringsOutside, isTalk, personSaid } from "./turn.ts";
