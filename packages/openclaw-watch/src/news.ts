@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import { choose, newsUrl, readFeed, type TopicNews } from "./feed.ts";
+import { choose, HEADLINES, newsUrl, PER_TOPIC, readFeed, type TopicNews } from "./feed.ts";
 import type { Get } from "./weather.ts";
 
 export interface Topic { readonly topic: string; readonly url: string | null }
@@ -11,7 +11,7 @@ const MOST_TRIES = 3;
 const RETRY_MINUTES = 20;
 
 /** Lê os temas ao mesmo tempo. Um que falhe não estraga os outros. */
-export async function readNews(get: Get, topics: readonly Topic[], onError: (message: string) => void, signal?: AbortSignal): Promise<TopicNews[]> {
+export async function readNews(get: Get, topics: readonly Topic[], onError: (message: string) => void, signal?: AbortSignal, most = PER_TOPIC): Promise<TopicNews[]> {
   const found = await Promise.all(topics.map(async ({ topic, url }) => {
     try { return { topic, stories: readFeed(await get(url ?? newsUrl(topic), signal)) }; } catch (error) {
       signal?.throwIfAborted();
@@ -21,7 +21,17 @@ export async function readNews(get: Get, topics: readonly Topic[], onError: (mes
   }));
   const read = found.filter((one) => one !== undefined);
   if (read.length === 0 && topics.length > 0) throw new Error("nenhuma fonte de notícias respondeu");
-  return choose(read);
+  return choose(read, Date.now(), most);
+}
+
+/** Com um só assunto cabem mais notícias do que com vários. */
+const ALONE = 5;
+/** As de agora: destes assuntos, dos temas que ela segue ou, se não há nenhum, as principais do dia. */
+export function newsNow(get: Get, wanted: readonly string[], followed: readonly Topic[], onError: (message: string) => void, signal?: AbortSignal): Promise<TopicNews[]> {
+  const url = (topic: string) => followed.find((one) => one.topic.toLowerCase() === topic.toLowerCase())?.url ?? null;
+  const topics = wanted.length ? wanted.map((topic) => ({ topic, url: url(topic) }))
+    : followed.length ? followed : [{ topic: "principais do dia", url: HEADLINES }];
+  return readNews(get, topics, onError, signal, topics.length === 1 ? ALONE : PER_TOPIC);
 }
 
 export class News {

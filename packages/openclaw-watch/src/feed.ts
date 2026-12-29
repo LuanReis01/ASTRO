@@ -15,6 +15,9 @@ export const PER_TOPIC = 3;
 export const newsUrl = (topic: string) =>
   `https://news.google.com/rss/search?${new URLSearchParams({ q: `${topic} when:1d`, hl: "pt-PT", gl: "PT", ceid: "PT:pt-150" })}`;
 
+/** As principais do dia, para quem não disse sobre quê. */
+export const HEADLINES = "https://news.google.com/rss?hl=pt-PT&gl=PT&ceid=PT:pt-150";
+
 const NAMED: Readonly<Record<string, string>> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 const decode = (text: string) => text.replace(/&(?:#(\d{1,7})|#x([\da-f]{1,6})|(amp|lt|gt|quot|apos|nbsp));/gi, (_, dec?: string, hex?: string, name?: string) => {
   if (name) return NAMED[name.toLowerCase()]!;
@@ -75,13 +78,13 @@ export function readFeed(xml: string): Story[] {
 const sameTitle = (title: string) => title.normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
 
 /** As do último dia, pela ordem do site, sem repetir a que já apareceu noutro tema. */
-export function choose(found: ReadonlyArray<{ topic: string; stories: readonly Story[] }>, now = Date.now()): TopicNews[] {
+export function choose(found: ReadonlyArray<{ topic: string; stories: readonly Story[] }>, now = Date.now(), most = PER_TOPIC): TopicNews[] {
   const seen = new Set<string>();
   return found.map(({ topic, stories }) => {
     const chosen: Story[] = [];
     for (const story of stories) {
       const key = sameTitle(story.title);
-      if (chosen.length === PER_TOPIC || seen.has(key) || story.at !== undefined && now - story.at > DAY) continue;
+      if (chosen.length === most || seen.has(key) || story.at !== undefined && now - story.at > DAY) continue;
       seen.add(key);
       chosen.push(story);
     }
@@ -92,6 +95,9 @@ export function choose(found: ReadonlyArray<{ topic: string; stories: readonly S
 /** O que a pessoa lê na conversa. */
 export const newsBody = (news: readonly TopicNews[]) => ["📰 **Notícias de hoje**", ...news.map(({ topic, stories }) =>
   [`**${line(topic)}**`, ...stories.map(({ title, link, source }) => `- [${title}](${link})${source ? ` (${source})` : ""}`)].join("\n"))].join("\n\n");
+
+/** O que o modelo lê dos títulos. */
+export const newsTitles = (news: readonly TopicNews[]) => news.map(({ topic, stories }) => ({ topic, stories: stories.map(({ title, source, link }) => ({ title, source, link })) }));
 
 /** O modelo sabe que há notícias, e não o que dizem. */
 export const newsMention = (news: readonly TopicNews[]) =>

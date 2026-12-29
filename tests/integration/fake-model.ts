@@ -26,8 +26,13 @@ const rehearsed = new Map<string, { steps: readonly Step[]; report: string }>();
 const plain = (content: unknown): string =>
   typeof content === "string" ? content : (content as Array<{ text?: string }>).map((c) => c.text ?? "").join("\n");
 
+/** O guião vai na mensagem da pessoa. Assim o que lá manda guardar não conta como palavras dela. */
+const hidden = (step: Step) => /astro_memory_(?:save|correct)/.test(JSON.stringify(step))
+  ? JSON.stringify(step).replace(/"content":"((?:[^"\\]|\\.)*)"/, (_, text: string) => `"content":"${text.replace(/[a-z0-9]/gi, (one) => `\\u${one.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`)
+  : JSON.stringify(step);
+
 /** Escreve um pedido que diz ao modelo falso que ferramentas chamar, por ordem. */
-export const script = (text: string, ...steps: Step[]) => `${text} ${MARK}${JSON.stringify(steps)}${MARK}`;
+export const script = (text: string, ...steps: Step[]) => `${text} ${MARK}[${steps.map(hidden).join()}]${MARK}`;
 
 /** Combina o que faz e o que responde um agente a quem se entrega este pedido. */
 export function rehearse(task: string, report: string, ...steps: Step[]): string {

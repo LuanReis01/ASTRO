@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createLocalEmbedder, createLocalReranker } from "../src/index.ts";
+import { createLocalEmbedder, createLocalReranker, RERANKED } from "../src/index.ts";
 import { measureRecall } from "./recall.ts";
 
 test("30 perguntas em português: o facto certo está nos 5 primeiros em pelo menos 27", async (t) => {
@@ -17,4 +17,8 @@ test("30 perguntas em português: o facto certo está nos 5 primeiros em pelo me
   // Sem o modelo de reordenação, a pesquisa continua a cumprir o critério.
   assert.ok(hybrid.hits >= 27);
   assert.ok(full.hits >= hybrid.hits);
+  // É assim que se recorda antes de cada resposta: sem reordenar, para não a atrasar.
+  const quick = await measureRecall(embedder, undefined, { limit: RERANKED, rerank: false });
+  t.diagnostic(`antes de cada resposta: ${quick.hits}/30 entre os ${RERANKED} que o modelo lê`);
+  assert.ok(quick.hits >= full.hits);
 });

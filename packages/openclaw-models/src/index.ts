@@ -8,6 +8,7 @@ import { createOpener } from "./opener.ts";
 import { createRouter } from "./router.ts";
 import { Said } from "./said.ts";
 import { slim, type Request } from "./slim.ts";
+import { steady } from "./steady.ts";
 import { OPEN } from "./tools.ts";
 import { Warm } from "./warm.ts";
 
@@ -72,10 +73,17 @@ export default definePluginEntry({
     // as ferramentas que o modelo pede a meio aparecem logo na seguinte. O Claude não passa por aqui.
     api.registerProvider({
       id: FREE, label: "Cloudflare Workers AI", auth: [],
-      wrapStreamFn: ({ streamFn }) => streamFn && Object.assign(
-        ((model, context, options) => streamFn(model, slim(context as Request, said) as typeof context, options)) as typeof streamFn,
-        { preservesGenericCompatibility: true as const },
-      ),
+      wrapStreamFn: ({ streamFn }) => {
+        if (!streamFn) return streamFn;
+        const firm = steady(streamFn, {
+          slow: () => api.logger.info("astro-models: o modelo demorou a começar, fez-se outro pedido igual"),
+          promised: (again) => api.logger.info(`astro-models: prometeu e não fez, ${again ? "pediu-se outra vez" : "desistiu-se"}`),
+        });
+        return Object.assign(
+          ((model, context, options) => firm(model, slim(context as Request, said) as typeof context, options)) as typeof streamFn,
+          { preservesGenericCompatibility: true as const },
+        );
+      },
     });
     api.registerTool({ contextVersion: 2, create: (context) => context.senderIsOwner === true ? createOpener() : null }, { names: [OPEN] });
     api.on("session_end", (event) => { if (event.sessionKey) router.forget(event.sessionKey); });

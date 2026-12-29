@@ -58,6 +58,14 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.ok(!free.lastTools().includes("ask_user"), free.lastTools().join(", "));
   });
 
+  test("quando o modelo gratuito só promete, faz-se cumprir, e a promessa não chega à pessoa", async () => {
+    await app.say("promessa", answer("Me fala das baleias", { text: "Vou pesquisar as informações mais recentes sobre as baleias." }));
+    assert.match(gw.log(), /prometeu e não fez, pediu-se outra vez/);
+    const seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:promessa", limit: 10 }));
+    assert.match(seen, /feito/);
+    assert.doesNotMatch(seen, /Vou pesquisar/);
+  });
+
   test("a auditoria não tem nada crítico, e o modelo pequeno não abre páginas", async () => {
     const out = await gw.cli("security", "audit", "--json");
     const report = JSON.parse(out.slice(out.indexOf("{"))) as { summary: { critical: number }; suppressedFindings: Array<{ finding?: { detail: string }; detail?: string }> };

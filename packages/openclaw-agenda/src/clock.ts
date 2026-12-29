@@ -4,11 +4,14 @@ const END = "(?: (?:agora|astro|por favor|ai))*";
 const TIME = new RegExp(`^${START}(?:que horas? (?:sao|e|tem)|quantas horas(?: sao)?|as horas|que horas)${END}$`);
 const DAY = new RegExp(`^${START}(?:que dia (?:e|da semana e)(?: hoje)?|hoje e que dia|qual (?:e )?a data(?: de hoje)?|que dia e hoje)${END}$`);
 
+/** Como a transcrição escreve às vezes "que horas são", dito depressa. Só conta se for a mensagem inteira. */
+const MISHEARD = /^(?:astro )?(?:(?:que|qual|qui|a) )?(?:oras? (?:sao|e)|oracao|oracoes|coracao|horas? sao|oras sao|horacao|horacio)(?: astro)?$/;
+
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const kind = (message: string) => {
   if (message.length > 60) return undefined;
   const said = plain(message);
-  return TIME.test(said) ? "time" : DAY.test(said) ? "day" : undefined;
+  return TIME.test(said) || MISHEARD.test(said) ? "time" : DAY.test(said) ? "day" : undefined;
 };
 
 /** A resposta, se a mensagem só pergunta isso. O resto é com o modelo. */

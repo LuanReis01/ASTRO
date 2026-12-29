@@ -12,16 +12,12 @@ const INSTANT: Record<string, (said: string) => boolean> = {
   luz: (said) => orderIn(said) !== undefined,
 };
 /** Ainda dependem de o modelo abrir o conjunto sozinho. Quando uma passar, sai daqui. */
-const PENDING = new Set([
-  "Quero que me mantenhas informado sobre inteligência artificial.", "me mantém informado sobre inteligência artificial",
-  "quero saber tudo o que sair sobre inteligência artificial", "Isso.", "que oras são", "vai xover amanhã em coimbra",
-  "tem imeio importante", "tenho imeils importantes", "que que falta eu fazer",
-]);
+const PENDING = new Set<string>([]);
 const toolOf = (wish: string) => wish.split(":")[0]!;
 
 /** Chega à ferramenta sem o modelo ter de abrir um conjunto, ou responde sem modelo. */
 function reaches({ espera, antes = [] }: Case, said: string): boolean {
-  const open = wanted([...antes.filter((_, i) => i % 2 === 0), said]);
+  const open = wanted([...antes.filter((_, i) => i % 2 === 0), said], antes.at(-1));
   return espera.some((wish) => {
     if (wish in INSTANT) return INSTANT[wish]!(said);
     if (wish === "conversa") return true;

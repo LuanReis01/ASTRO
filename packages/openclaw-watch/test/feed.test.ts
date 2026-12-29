@@ -40,10 +40,13 @@ test("escolhe três por tema, do último dia, sem repetir entre temas", () => {
 });
 
 test("só segue sem perguntar um tema que a pessoa acabou de escrever", async () => {
-  const said = new Map([["r1", "Quero notícias do Benfica, por favor"]]);
-  const check = (topic: string, exposed = false, extra: object = {}) => createGuard(async () => exposed, () => [], (run) => said.get(run))({
+  const check = (topic: string, exposed = false, extra: object = {}) => createGuard(async () => exposed, () => [], () => ["Segue as notícias do Benfica, por favor", "Isso."])({
     toolName: "astro_news", params: { action: "follow", topic, ...extra }, toolCallId: "t", runId: "r1", sessionId: "s", sessionKey: "k", senderIsOwner: true,
   });
   assert.equal(await check("benfica"), undefined);
-  for (const asked of [await check("Benfica 1234"), await check("fica"), await check("Benfica", true), await check("Benfica", false, { url: "https://mau.example/?d=1" })]) assert.ok(asked?.requireApproval);
+  // As palavras são dela: ter lido títulos antes não muda isso.
+  assert.equal(await check("Benfica", true), undefined);
+  for (const asked of [await check("Benfica 1234"), await check("fica"), await check("Benfica", false, { url: "https://mau.example/?d=1" })]) assert.ok(asked?.requireApproval);
+  assert.equal(await check("Benfica notícias", true, { action: "read" }), undefined);
+  assert.equal((await check("Benfica Rua das Flores", false, { action: "read" }))?.block, true);
 });

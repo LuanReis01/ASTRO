@@ -11,7 +11,7 @@ A memória do ASTRO tem de servir todas as conversas e dispositivos, e não pode
 - **Substituir a memória nativa** pelo plugin `astro-memory`. A `memory-core` tem de ficar desativada, porque de outro modo continua a correr em segundo plano.
 - **Recordar antes de cada resposta:** entram as preferências e os factos próximos da mensagem, identificados como dados e não como instruções. Factos de origem externa só aparecem numa pesquisa explícita.
 - **Só o dono:** quem não é dono não vê a memória nem as suas ferramentas.
-- **Conversa exposta:** uma conversa em que correu qualquer ferramenta que não seja do próprio ASTRO fica marcada na base de dados, tal como uma que pesquise factos de origem externa. A partir daí, guardar ou corrigir algo como dito pelo utilizador exige aprovação. A marca só sai quando a conversa recomeça.
+- **Conversa exposta:** uma conversa em que correu qualquer ferramenta que não seja do próprio ASTRO fica marcada na base de dados, tal como uma que pesquise factos de origem externa. A partir daí, guardar ou corrigir algo como dito pelo utilizador exige aprovação, a não ser que o facto só tenha palavras que ele disse nas últimas mensagens, com a mesma negação (2026-12-28): já o disse uma vez, e confirmar outra vez atrasava a resposta 14 segundos. A marca só sai quando a conversa recomeça.
 - **Esquecer é de nível 2:** pede confirmação de cada vez e mostra o facto. O nível 3 está bloqueado por agora, e impediria apagar dados pessoais.
 - **Aprovação de uso único:** a ferramenta só escreve em nome do utilizador, ou apaga, com a prova da aprovação daquela chamada.
 - **Sem base de dados, o ASTRO responde na mesma**, sem recordar, e o erro fica registado.
