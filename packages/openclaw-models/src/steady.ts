@@ -23,8 +23,8 @@ const MOST_FAILURES = 3;
 export const NUDGE_STUCK = "[Sistema, não é a pessoa] As ferramentas falharam várias vezes seguidas e não vale a pena insistir. Diga agora à pessoa, numa ou duas frases, o que conseguiu e o que não deu, sem inventar nada e sem prometer que vai tentar outra vez.";
 export const NUDGE_INTENT = "[Sistema, não é a pessoa] Se isso precisa de uma ferramenta, use-a agora, sem anunciar. Se não precisa, responda já à pessoa.";
 export const nudgeUndone = (tools: readonly string[]) => `[Sistema, não é a pessoa] Isto falhou e NÃO ficou feito: ${[...new Set(tools)].join(", ")}. Se foi só um erro nos dados, corrija e chame outra vez. Se foi recusado, negado ou ninguém respondeu, não repita: diga à pessoa, numa ou duas frases, que não ficou feito e porquê. Não diga que vai lembrar, avisar ou fazer, nem que está marcado.`;
-export const UNDONE = "Isso não ficou feito. Se faltou a sua autorização, o pedido está na página, em Segurança.";
-export const PARTLY = "Nem tudo ficou feito: uma parte falhou. Se faltou a sua autorização, o pedido está na página, em Segurança.";
+/** O que a pessoa ouve quando o modelo insiste em dar por feito o que falhou. */
+export const undoneText = (done: boolean, refused: boolean) => `${done ? "Nem tudo ficou feito: uma parte falhou." : "Isso não ficou feito."} ${refused ? "Se faltou a sua autorização, o pedido está na página, em Segurança." : "Houve um erro. Peça de novo daqui a pouco."}`;
 export const GAVE_UP = "Não consegui fazer isso agora. Peça de novo daqui a pouco.";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -231,7 +231,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         // Uma resposta que diz feito o que falhou só se corrige uma vez: depois diz-se a verdade por ela.
         const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
         notes.promised(!last);
-        if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? done ? PARTLY : UNDONE : GAVE_UP }] });
+        if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed.some(({ refused }) => refused)) : GAVE_UP }] });
         asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
         sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };

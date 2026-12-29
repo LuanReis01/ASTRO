@@ -1,7 +1,8 @@
 import type { Route } from "./router.ts";
 
 const FIRST_MS = 10 * 60_000;
-const LONGEST_MS = 2 * 60 * 60_000;
+/** Na VM uma recusa por falta de quota custa 0,4 segundos: vale a pena voltar cedo ao modelo rápido. */
+const LONGEST_MS = 30 * 60_000;
 
 /** O modelo, separado do fornecedor. */
 export const routeTo = (model: string, fallbacks: string[] = []): Route => {
@@ -10,8 +11,8 @@ export const routeTo = (model: string, fallbacks: string[] = []): Route => {
 };
 
 /**
- * Os modelos do dia a dia, por ordem. Tentar um que já recusou custa segundos em cada resposta, e o
- * limite gratuito pode demorar horas a voltar: fica de fora 10 minutos, e o dobro a cada nova recusa.
+ * Os modelos do dia a dia, por ordem. Tentar um que já recusou atrasa cada resposta, e o limite
+ * gratuito pode demorar horas a voltar: fica de fora 10 minutos, depois 20, e daí em diante 30.
  */
 export function createChain(models: readonly string[], now: () => number = Date.now) {
   const resting = new Map<string, { until: number; wait: number }>();

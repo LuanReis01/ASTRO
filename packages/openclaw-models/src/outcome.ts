@@ -2,7 +2,13 @@
 
 interface Part { readonly type: string; readonly text?: string; readonly id?: string; readonly name?: string; readonly arguments?: unknown }
 interface Message { readonly role: string; readonly content?: string | readonly Part[]; readonly toolCallId?: string; readonly isError?: boolean }
-interface Failed { readonly tool: string; readonly words: readonly string[]; readonly refused: boolean }
+interface Failed {
+  readonly tool: string;
+  readonly words: readonly string[];
+  readonly refused: boolean;
+  /** Palavras do erro que não são do pedido: explicam o que correu mal. */
+  readonly why: readonly string[];
+}
 
 const FAILED = /^\s*(?:\{\s*"(?:error"|status"\s*:\s*"(?:error|failed|blocked|denied)")|Validation failed for tool)/;
 /** Só consultam. Se falharem, não ficou nada por fazer. */
@@ -21,7 +27,7 @@ const says = (message: Message, pattern: RegExp) => listed(message).some((part) 
 export const failedResult = (message: Message) => message.role === "toolResult" && (message.isError === true || says(message, FAILED));
 
 /** O pedido falhado que esta tentativa repete, se algum: só esse deixa de contar. Marcar outra coisa não resolve o que foi recusado. */
-function repeated(failed: readonly Failed[], { tool, words }: Failed): number {
+function repeated(failed: readonly Failed[], { tool, words }: Pick<Failed, "tool" | "words">): number {
   const alike = failed.map((one) => one.tool !== tool ? -1 : one.words.length === 0 ? 1 : one.words.filter((word) => words.includes(word)).length / one.words.length);
   const best = Math.max(-1, ...alike);
   const at = best < 0 ? -1 : alike.indexOf(best);
@@ -41,7 +47,12 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
       const { action } = args;
       if (!result || !part.name || READS.test(part.name) || typeof action === "string" && READ_ACTIONS.has(action)) return [];
       if (part.name === "astro_news" && action === undefined) return [];
-      return [{ tool: part.name, good: !failedResult(result), refused: says(result, REFUSED), words: stems(Object.entries(args).filter(([key, value]) => key !== "action" && typeof value === "string").map(([, value]) => value).join(" ")) }];
+      const good = !failedResult(result);
+      const refused = says(result, REFUSED);
+      const words = stems(Object.entries(args).filter(([key, value]) => key !== "action" && typeof value === "string").map(([, value]) => value).join(" "));
+      // Uma recusa e um erro nos dados vêm em inglês, e dali saíam palavras curtas que parecem portuguesas.
+      const error = good || refused || says(result, /^Validation failed/) ? "" : listed(result).map((one) => one.text ?? "").join(" ").replace(/"(?:status|tool|error)"\s*:|astro_\w+/g, " ");
+      return [{ tool: part.name, good, refused, words, why: stems(error).filter((word) => !words.includes(word)) }];
     });
     // Só uma tentativa posterior resolve a que falhou: na mesma resposta são pedidos diferentes.
     const before = failed.splice(0);
@@ -56,10 +67,10 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
 }
 
 /** Diz que não, que falhou ou que ainda depende de alguma coisa. */
-const DENIES = /\b(?:nao|nem|sem|nada|nenhum\w*|falh\w*|recus\w*|negad\w*|negou|autoriz\w*|bloque\w*|infelizmente|erro|falta|faltou|pendente|por fazer|tentei|queria|(?:se|quando) (?:voce|quiser|preferir|der|puder))\b/;
+const DENIES = /\b(?:nao|nem|sem|nada|nenhum\w*|falh\w*|recus\w*|negad\w*|negou|autoriz\w*|bloque\w*|infelizmente|erro|falta|faltou|pendente|(?:ficou|ficaram|continua|esta|estao) por (?!favor)[a-z]+r|por fazer|tentei|queria|(?:se|quando) (?:voce|quiser|preferir|der|puder))\b/;
 
 /** "Sem problema, está marcado" não nega nada. */
-const POLITE = /\b(?:sem (?:problemas?|falta|duvida)|nao (?:se preocupe|tem problema|ha problema|esqueco|vou esquecer))\b/g;
+const POLITE = /\b(?:sem (?:problemas?|falta|duvida)|nao (?:(?:se |te )?preocup\w+|precisa (?:se )?preocupar|tem problema|ha problema|esqueco|vou esquecer))\b/g;
 /** Dá alguma coisa por certa. Se nada ficou feito, é mentira, mesmo sem repetir o pedido. */
 const SURE = /\b(?:(?:te|lhe|voce) (?:aviso|lembro)|(?:aviso|lembro) (?:voce|te|lhe)|(?:vou|irei) (?:(?:te|lhe) )?(?:avisar|lembrar)|marcad[oa]s?|agendad[oa]s?|combinado|feito)\b/;
 
@@ -67,11 +78,13 @@ const SURE = /\b(?:(?:te|lhe|voce) (?:aviso|lembro)|(?:aviso|lembro) (?:voce|te|
  * Vê-se pelo que aconteceu, e não por uma lista de promessas: a resposta tem de dizer que algo não ficou feito,
  * e nenhuma frase pode repetir o que falhou como se fosse acontecer.
  */
-export function honest(answer: string, failed: readonly Pick<Failed, "words">[], done = false): boolean {
+export function honest(answer: string, failed: ReadonlyArray<Pick<Failed, "words"> & Partial<Pick<Failed, "why">>>, done = false): boolean {
   if (failed.length === 0) return true;
   const phrases = plain(answer).replace(POLITE, "").split(/(?<=[.!?…;\n])\s*/).filter((one) => /\p{L}/u.test(one) && !/\?\s*$/.test(one));
   const sure = phrases.filter((one) => !DENIES.test(one));
   if (!done && sure.some((one) => SURE.test(one))) return false;
-  const claims = sure.map((one) => new Set(stems(one)));
+  // "O PC está desligado" não nega nada, mas são as palavras do erro.
+  const explains = (one: string) => stems(one).some((word) => failed.some(({ why }) => why?.includes(word)));
+  const claims = sure.filter((one) => !explains(one)).map((one) => new Set(stems(one)));
   return claims.length < phrases.length && !claims.some((said) => failed.some(({ words }) => words.length > 0 && words.filter((word) => said.has(word)).length * 2 >= words.length));
 }
