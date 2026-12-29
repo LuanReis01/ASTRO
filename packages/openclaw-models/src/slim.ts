@@ -1,4 +1,5 @@
 import type { Said } from "./said.ts";
+import { promises } from "./steady.ts";
 import { GROUPS, OPEN, wanted, type Group } from "./tools.ts";
 
 interface Part { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown }
@@ -24,6 +25,15 @@ const UNUSED_CONTEXT = new Set(["Message Context", "Conversation Behavior"]);
 
 /** Quantas mensagens da pessoa contam para decidir que ferramentas vão. */
 const RECENT = 3;
+/**
+ * O que vai das mensagens antigas. Uma conversa aberta o dia todo chegava a 16 mil tokens por pergunta, e o
+ * modelo demorava o dobro a começar. O resto continua guardado, e o modelo procura-o com o conjunto "conversas".
+ */
+const MOST_TURNS = 10;
+const MOST_LETTERS = 12_000;
+/** Um resultado de ferramenta da pergunta anterior ainda serve para "e o segundo?"; dos outros basta uma amostra. */
+const LAST_RESULT = 1_500;
+const OLD_RESULT = 200;
 const CARRIER = "OpenClaw runtime context:";
 
 const text = ({ content }: Message) =>
@@ -49,16 +59,46 @@ const edit = (message: Message, change: (source: string) => string): Message => 
     : (message.content ?? []).map((part) => part.text === undefined ? part : { ...part, text: change(part.text) }),
 });
 
+/** Marca do OpenClaw no princípio de uma mensagem que traz contexto antes das palavras da pessoa. */
+const CONTEXT_MARK = "⟦openclaw:ctx⟧";
 /** Do que acompanhou uma mensagem antiga só interessa a hora: a memória e a agenda de agora vêm com a atual. */
 const old = (source: string, said: Said) => {
-  const words = said.find(source);
+  // Depois de reiniciar já não se sabe onde começam as palavras dela: ficam as do último parágrafo.
+  const words = said.find(source) ?? (source.includes(CONTEXT_MARK) ? source.trimEnd().split(/\n\s*\n/).at(-1) : undefined);
   return words === undefined ? source : `${/^\[[^\]\n]*\] /.exec(source)?.[0] ?? ""}${words}`;
 };
+
+const clip = (source: string, most: number) => source.length > most ? `${source.slice(0, most)}…` : source;
+
+/** Uma resposta antiga sem o "vou pesquisar", para o modelo não o imitar. */
+function kept(message: Message): Message[] {
+  if (typeof message.content === "string") return promises(message.content) ? [] : [message];
+  const content = (message.content ?? []).filter((part) => part.type !== "text" || !promises(part.text ?? ""));
+  return content.length ? [{ ...message, content }] : [];
+}
+
+/** As últimas perguntas e respostas que cabem, da mais antiga para a mais nova. As duas últimas vão sempre. */
+function recentOnly(messages: readonly Message[]): Message[] {
+  const people = messages.flatMap((message, at) => message.role === "user" && !carrier(message) ? [at] : []);
+  if (people.length < 2) return [...messages];
+  const [previous, current] = [people.at(-2)!, people.at(-1)!];
+  const short = messages.slice(0, current).map((message, at) => message.role === "toolResult" ? [edit(message, (source) => clip(source, at > previous ? LAST_RESULT : OLD_RESULT))]
+    : message.role === "assistant" ? kept(message) : [message]);
+  let from = previous;
+  let letters = 0;
+  for (const start of people.slice(-MOST_TURNS, -2).reverse()) {
+    letters += short.slice(start, from).flat().reduce((sum, message) => sum + text(message).length, 0);
+    if (letters > MOST_LETTERS) break;
+    from = start;
+  }
+  return [...short.slice(from).flat(), ...messages.slice(current)];
+}
 
 function openGroups(messages: readonly Message[], said: Said): Set<string> {
   const people = messages.flatMap((message, at) => message.role === "user" && !carrier(message) ? [at] : []);
   const recent = messages.slice(people.at(-RECENT) ?? 0);
-  const open = wanted(recent.filter((m) => m.role === "user" && !carrier(m)).map((m) => said.find(text(m)) ?? text(m)));
+  const asked = messages.slice(0, people.at(-1) ?? 0).findLast((message) => message.role === "assistant" && text(message) !== "");
+  const open = wanted(recent.filter((m) => m.role === "user" && !carrier(m)).map((m) => said.find(text(m)) ?? text(m)), asked && text(asked));
   // Um plugin que mande usar uma ferramenta, no contexto desta mensagem, precisa dela à vista.
   const now = messages.slice(people.at(-1) ?? 0).filter((m) => m.role === "user").map(text).join("\n");
   for (const group of GROUPS) if (group.tools.some((name) => now.includes(name))) open.add(group.name);
@@ -93,15 +133,17 @@ export function slim<T extends Request>(request: T, said: Said): T {
   const current = request.messages.findLastIndex(carrier);
   const latest = request.messages.findLastIndex((message) => message.role === "user" && !carrier(message));
 
+  const messages = request.messages.flatMap((message, at) => {
+    if (message.role !== "user") return [message];
+    // Cada mensagem traz o seu contexto, e o mais recente substitui os anteriores.
+    if (carrier(message)) return at === current ? [edit(message, slimContext)] : [];
+    return [at === latest ? message : edit(message, (source) => old(source, said))];
+  });
+
   return {
     ...request,
     ...request.systemPrompt === undefined ? {} : { systemPrompt: without(request.systemPrompt, titles) },
-    // Cada mensagem traz o seu contexto, e o mais recente substitui os anteriores.
-    messages: request.messages.flatMap((message, at) => {
-      if (message.role !== "user") return [message];
-      if (carrier(message)) return at === current ? [edit(message, slimContext)] : [];
-      return [at === latest ? message : edit(message, (source) => old(source, said))];
-    }),
+    messages: recentOnly(messages),
     ...request.tools === undefined ? {} : {
       tools: tools.filter((tool) => !hidden.has(tool.name)).map((tool) => tool.name !== OPEN ? tool : {
         ...tool, description: `${tool.description}\n${closed.map((group) => `- ${group.name}: ${group.about}`).join("\n")}`,

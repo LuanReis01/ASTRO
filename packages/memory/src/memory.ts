@@ -78,7 +78,7 @@ type Clean = Omit<NewFact, "confidence"> & { readonly confidence: number };
 const MAX_LENGTH = 2000;
 const INDEX_BATCH = 32;
 /** Factos que o modelo de reordenação lê em cada pesquisa. O tempo cresce com este número. */
-const RERANKED = 12;
+export const RERANKED = 12;
 const TRUST: Readonly<Record<SourceType, number>> = { external: 0, assistant: 1, user: 2 };
 
 const day = (date: Date) =>
@@ -223,16 +223,17 @@ export class Memory {
   /** Procura por texto e, se houver modelo, também por significado. Só devolve factos ativos. */
   async search(
     query: string,
-    options: { limit?: number | undefined; includeExternal?: boolean | undefined } = {},
+    options: { limit?: number | undefined; includeExternal?: boolean | undefined; /** false: mais depressa, pela ordem da pesquisa. */ rerank?: boolean | undefined } = {},
   ): Promise<SearchReply> {
     const limit = options.limit ?? 5;
-    const candidates = this.#reranker ? Math.max(limit, RERANKED) : limit;
+    const rerank = this.#reranker !== undefined && options.rerank !== false;
+    const candidates = rerank ? Math.max(limit, RERANKED) : limit;
     const external = options.includeExternal ?? true;
     const vector = await this.#embed([query], "query");
     const { rows } = vector
       ? await this.#pool.query<Row>(HYBRID_SEARCH, [query, candidates, external, this.#embedder!.id, JSON.stringify(vector[0])])
       : await this.#pool.query<Row>(TEXT_SEARCH, [query, candidates, external]);
-    const best = (await this.#rerank(query, rows)).slice(0, limit);
+    const best = (rerank ? await this.#rerank(query, rows) : rows).slice(0, limit);
     return { mode: vector ? "hybrid" : "text", results: best.map((row) => ({ fact: toFact(row) })) };
   }
 

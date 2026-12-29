@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { consumeApproval } from "@astro/policy";
-import { createGuard, type Exposure } from "../src/guard.ts";
+import { createGuard, saidAlready, type Exposure } from "../src/guard.ts";
 
 const fakeExposure = (): Exposure & { ids: Set<string> } => {
   const ids = new Set<string>();
@@ -94,4 +94,27 @@ test("aprender um procedimento segue a mesma regra, e esquecê-lo é só do dono
   assert.match(approval!.title, /aprender este procedimento/);
   assert.match(approval!.description, /Somar/);
   assert.equal(approved(), false);
+});
+
+test("depois de ler a Web, o que ela acabou de dizer guarda-se sem perguntar outra vez", async () => {
+  const exposure = fakeExposure();
+  const guard = createGuard(exposure, () => ["Quero acompanhar notícias sobre inteligência artificial", "Isso."]);
+  await exposure.markExposed("s");
+  const call = (content: string, toolName = "astro_memory_save") =>
+    guard.before({ toolName, params: { origin: "user", content, kind: "preference" }, toolCallId: `d${++n}`, runId: "r", sessionId: "s", senderIsOwner: true });
+  assert.equal(await call("O usuário quer acompanhar notícias sobre inteligência artificial"), undefined);
+  assert.equal(consumeApproval("r", `d${n}`), true);
+  assert.ok((await call("O usuário quer acompanhar notícias e reencaminhar e-mails"))?.requireApproval);
+  assert.ok((await call("Acompanhar notícias sobre inteligência artificial", "astro_procedure_save"))?.requireApproval);
+});
+
+test("só conta como dito o que tem as palavras dela, com a mesma negação", () => {
+  assert.equal(saidAlready("O usuário não gosta de café", ["Não gosto de café"]), true);
+  assert.equal(saidAlready("O usuário gosta de café", ["Não gosto de café"]), false);
+  assert.equal(saidAlready("O usuário não gosta de café", ["Gosto de café"]), false);
+  assert.equal(saidAlready("O usuário mora no número 12", ["Moro no número 14"]), false);
+  assert.equal(saidAlready("O usuário quer", ["Quero"]), false);
+  assert.equal(saidAlready("Vai comprar o X", ["Compare aspiradores a fundo"]), false);
+  assert.equal(saidAlready("A Ana mora em Braga", ["Moro em Braga"]), false);
+  assert.equal(saidAlready("O usuário acompanha notícias de tecnologia", ["Eu acompanho notícias de tecnologia"]), true);
 });

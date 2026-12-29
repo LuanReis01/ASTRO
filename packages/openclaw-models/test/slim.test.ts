@@ -123,6 +123,28 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.equal(result.messages[0]!.content, before);
   });
 
+  test("depois de reiniciar, o contexto antigo que o OpenClaw marcou não volta a ir", () => {
+    const result = slim({ messages: [{ role: "user", content: `[Mon 2026-12-28 00:35 GMT+0] ⟦openclaw:ctx⟧ x\n\n${KNOWN}\n\nTrês` }, reply("Sim"), { role: "user", content: "Quatro" }] }, new Said());
+    assert.equal(result.messages[0]!.content, "[Mon 2026-12-28 00:35 GMT+0] Três");
+  });
+
+  test("uma conversa de um dia inteiro não faz crescer o pedido", () => {
+    const result = (text: string) => ({ role: "toolResult", content: [{ type: "text", text }] });
+    const day = Array.from({ length: 85 }, (_, i) => [user(`Pergunta ${i}`), call("web_search"), result("r".repeat(15_000)), reply(`Resposta ${i}. ${"a".repeat(300)}`)]).flat();
+    const { messages } = run([...day, user("E agora?")]);
+    assert.ok(JSON.stringify(messages).length < 14_000, String(JSON.stringify(messages).length));
+    assert.match(JSON.stringify(messages), /Pergunta 84.*Resposta 84.*E agora/s);
+    assert.equal(messages[0]!.role, "user");
+    // Uma ferramenta sem o seu resultado faria o modelo recusar o pedido.
+    assert.equal(messages.filter((m) => m.role === "toolResult").length, messages.filter((m) => m.role === "assistant").length / 2);
+  });
+
+  test("um resultado longo da pergunta atual vai inteiro, e um antigo \"vou pesquisar\" não vai", () => {
+    const { messages } = run([user("Notícias?"), reply("Vou pesquisar as notícias."), user("E então?"), call("web_search"), { role: "toolResult", content: [{ type: "text", text: "r".repeat(9_000) }] }]);
+    assert.doesNotMatch(JSON.stringify(messages), /Vou pesquisar/);
+    assert.match(JSON.stringify(messages), /r{9000}/);
+  });
+
   test("não altera o pedido original", () => {
     const messages = [user("Olá"), context("x")];
     const copy = structuredClone(messages);
@@ -146,10 +168,12 @@ describe("conjuntos que cada pedido abre logo", () => {
     ["Abre o Spotify", "pc"], ["Desfaz isso", "pc"], ["Minimiza o Spotify", "pc"], ["Vai chover amanhã?", "tempo"], ["Moro em Braga", "tempo"], ["Me avise quando baixar de 200 euros", "tempo"], ["Quais são as notícias de hoje?", "noticias"], ["Faz uma pesquisa de 10 minutos sobre baterias", "agentes"], ["Quais são os e-mails que precisam de mim?", "google"], ["O meu computador está ligado?", "pc"],
     ["Adiciona pão à lista", "tarefas"], ["Já paguei a renda", "tarefas"], ["O que falta fazer na mudança?", "tarefas"], ["Me ajuda a planejar a viagem", "tarefas"],
     ["Pesquisa o melhor aspirador até 200 euros", "agentes"], ["Lê https://example.com e resume", "agentes"], ["Compara estes dois contratos", "agentes"],
-    ["Aprovo a segunda melhoria", "melhorias"], ["Tens novidades sobre ti?", "melhorias"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
+    ["Aprovo a segunda melhoria", "melhorias"], ["Há novidades?", "melhorias"], ["Me atualize sobre a situação de Cuba", "noticias"], ["Tens novidades sobre ti?", "melhorias"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
     ["O que é que falamos ontem?", "conversas"], ["O que eu te disse sobre o carro?", "conversas"],
   ];
   for (const [text, group] of cases) test(`${text} → ${group}`, () => assert.ok(wanted([text]).has(group)));
+
+  test("Há novidades? não abre as notícias", () => assert.ok(!wanted(["Há novidades?"]).has("noticias")));
 
   for (const text of ["Olá, tudo bem?", "Que horas são?", "Qual é a capital da Austrália?", "Conta uma piada", "Quanto é 15% de 80?", "Obrigado!", "Quem escreveu Os Maias?"]) {
     test(`${text} → ${text.includes("escreveu") ? "só google" : "nenhum"}`, () =>

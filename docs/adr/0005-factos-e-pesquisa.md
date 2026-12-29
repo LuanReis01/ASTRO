@@ -13,7 +13,7 @@ O ADR 2 escolheu PostgreSQL com pgvector. Faltava decidir como se corrige, se es
 - **Escritas uma de cada vez:** com um só utilizador não há custo, e evita que uma correção escape a um pedido de esquecimento simultâneo.
 - **Texto:** o PostgreSQL reduz as palavras em português. A função `memory.fold` acrescenta plurais que ele não reduz, como reuniões/reunião, e ignora acentos.
 - **Significado:** modelo `multilingual-e5-base` em 8 bits (licença MIT), a correr no servidor com ONNX Runtime. Versão e checksums fixos.
-- **Reordenação** (2026-12-27): o modelo `bge-reranker-v2-m3` em 8 bits (licença Apache 2.0) lê a pergunta com cada um dos 12 melhores candidatos e escolhe a ordem final. Se falhar, fica a ordem anterior.
+- **Reordenação** (2026-12-27): o modelo `bge-reranker-v2-m3` em 8 bits (licença Apache 2.0) lê a pergunta com cada um dos 12 melhores candidatos e escolhe a ordem final. Se falhar, fica a ordem anterior. Desde 2026-12-28, só na pesquisa pedida pelo modelo. Antes de cada resposta vão os 12 candidatos sem os ordenar: ordenar demorava 0,6 a 0,8 s, e o facto certo está lá em 28 das 30 perguntas, tal como antes.
 - **Sem índice aproximado:** compara todos os vetores, o que é exato.
 
 ## Medições

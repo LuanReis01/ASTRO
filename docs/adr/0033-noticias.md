@@ -10,8 +10,9 @@ O dono quer notícias dos temas que escolher, na parte da manhã, sem pagar nada
 
 - **RSS, sem modelo.** Cada tema procura-se no feed do Google Notícias para Portugal, gratuito, sem conta e para uso pessoal. Também serve o feed de um site que a pessoa indique.
 - **Todas as manhãs, entre as 6h30 e o meio-dia**, os três primeiros títulos do último dia de cada tema ficam na conversa, com a fonte e a ligação. Até 8 temas. Não toca no telemóvel.
-- **Os títulos são texto de estranhos.** Por isso aparecem como aviso, e o modelo só sabe quantos são e de que temas. Se a pessoa perguntar o que dizem, `astro_news` lê-os e a conversa passa a contar como tendo lido conteúdo externo. Assim, o resumo da manhã não obriga a mais autorizações durante o dia.
-- **O tema sai para o Google.** Sem perguntar, só segue um que a pessoa acabou de escrever, numa conversa que não leu conteúdo externo. O resto mostra-se antes, como nas [vigias](0029-tempo-e-vigias.md).
+- **Os títulos são texto de estranhos.** Por isso aparecem como aviso, e o modelo só sabe quantos são e de que temas. Quando a pessoa as pede, `astro_news` lê-os e a conversa passa a contar como tendo lido conteúdo externo. Assim, o resumo da manhã não obriga a mais autorizações durante o dia.
+- **O tema sai para o Google.** Sem perguntar, só segue um que a pessoa disse nas últimas mensagens. O resto, e qualquer endereço numa conversa que leu conteúdo externo, mostra-se antes, como nas [vigias](0029-tempo-e-vigias.md). Para ler, cada palavra do tema tem de ser dela.
+- **Pedir notícias dá as notícias (2026-12-28).** "Me atualize sobre X" ou "quero notícias de X" lê as de agora enquanto a resposta se prepara, e o modelo responde à primeira volta. Antes, "quero notícias de X" só seguia o tema, e um tema por seguir dava erro. Sem tema, vêm os que ela segue ou as principais do dia. Seguir fica para "segue X", "quero acompanhar X" ou "todo dia", e também conta logo as de agora.
 - **Lê-se logo ao juntar o tema**, para não prometer uma fonte que não responde.
 
 ## Alternativas

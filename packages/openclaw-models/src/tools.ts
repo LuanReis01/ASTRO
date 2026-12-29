@@ -25,7 +25,7 @@ export const GROUPS: readonly Group[] = [
     about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails, e os que precisam de resposta",
     tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage"],
     words: words(
-      "e-?mails?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
+      "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
       "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "convite", "convid",
       "horario", "livre", "ocupad", "disponib", "encontro", "aniversario", "viage", "voo", "reserva", "medic", "dentista",
       "(?:meu|o) dia", "(?:tenho|tem|temos|ha) (?:algo|alguma coisa|algum|alguma|o que|para|pra|hoje|amanha)",
@@ -49,7 +49,7 @@ export const GROUPS: readonly Group[] = [
     tools: ["astro_tasks", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
-      "termin", "acabei", "conclu", "desisti", "ja (?:fiz|paguei|comprei|liguei|enviei|tratei|resolvi)", "(?:tenho|falta|preciso)(?: de| que)? (?:para |pra )?(?:fazer|tratar|resolver)",
+      "termin", "acabei", "conclu", "desisti", "ja (?:fiz|paguei|comprei|liguei|enviei|tratei|resolvi)", "(?:tenho|falta|preciso)(?: de| que)? (?:eu )?(?:para |pra )?(?:fazer|tratar|resolver)",
       "a fazer", "por fazer",
     ),
     sections: ["Lista de tarefas"],
@@ -101,7 +101,7 @@ export const GROUPS: readonly Group[] = [
     about: "previsão do tempo de qualquer cidade, e vigiar uma página ou um preço para avisar quando mudar",
     tools: ["astro_weather", "astro_watch"],
     words: words(
-      "tempo", "chov", "chuv", "previs", "clima", "graus", "temperatura", "frio", "calor", "sol(?![a-z])", "vento", "neve", "nevar", "guarda-chuva", "casaco", "mor[ao](?![a-z])",
+      "tempo", "chov", "chuv", "xov", "xuv", "previs", "clima", "graus", "temperatura", "frio", "calor", "sol(?![a-z])", "vento", "neve", "nevar", "guarda-chuva", "casaco", "mor[ao](?![a-z])",
       "vigi", "avis", "preco", "baix(?:ar|e|ou)", "quando (?:voltar|abrir|mudar)", "https?:",
     ),
     sections: ["Tempo e vigias"],
@@ -110,7 +110,7 @@ export const GROUPS: readonly Group[] = [
     name: "noticias",
     about: "notícias do dia e temas que a pessoa segue",
     tools: ["astro_news"],
-    words: words("notici", "manchete", "jorna", "segu(?:e|ir) o tema", "tema", "novidade", "aconteceu"),
+    words: words("notici", "manchete", "jorna", "segu(?:e|ir) o tema", "tema", "novidades? (?:sobre|d[aeo])", "acontec", "atualiz", "inform[ae]", "situac", "acompanh", "tudo o que sair"),
     sections: ["Notícias"],
   },
   {
@@ -149,8 +149,10 @@ export const GROUPS: readonly Group[] = [
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** Os conjuntos de que estas mensagens da pessoa parecem precisar. */
-export function wanted(messages: readonly string[]): Set<string> {
-  const text = plain(messages.join("\n"));
+const YES = /^(?:astro[, ]+)?(?:isso(?: mesmo)?|sim|quero|pode(?: ser)?|claro|ok|okay|ta(?: bom)?|esta bem|por favor|exato|certo|faz(?: isso)?|bora|vai)(?:[ ,]+(?:isso|sim|quero|por favor|pode))*[\s.!]*$/;
+
+/** Os conjuntos de que estas mensagens da pessoa parecem precisar. Um "sim" fala do que o ASTRO acabou de perguntar. */
+export function wanted(messages: readonly string[], asked = ""): Set<string> {
+  const text = plain([...messages, YES.test(plain(messages.at(-1) ?? "")) ? asked : ""].join("\n"));
   return new Set(GROUPS.filter((group) => group.words.test(text)).map((group) => group.name));
 }
