@@ -8,6 +8,9 @@ const PATTERNS: Readonly<Record<string, RegExp>> = {
   "chave Tailscale": /\btskey-[a-z]+-[A-Za-z0-9-]{16,}/,
   "chave AWS": /\bAKIA[0-9A-Z]{16}\b/,
   "chave Google": /\bAIza[0-9A-Za-z_-]{35}\b/,
+  "segredo do acesso ao Google": /\bGOCSPX-[0-9A-Za-z_-]{20,}/,
+  "acesso ao Google": /\b1\/\/0[0-9A-Za-z_-]{40,}/,
+  "chave das cópias": /\bAGE-SECRET-KEY-1[0-9A-Z]{50,}/,
 };
 
 const history = execFileSync("git", ["log", "--all", "-p", "--no-color", "--format=commit %H"], {

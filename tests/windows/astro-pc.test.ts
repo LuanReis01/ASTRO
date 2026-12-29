@@ -91,6 +91,13 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     assert.equal((await act("run", { target: "dizer ola" }))["output"], "olá da tarefa");
     await assert.rejects(act("run", { target: "Falhar" }), /A tarefa falhou/);
   });
+  test("abre a pasta, e não um programa ao lado com o mesmo nome", async () => {
+    mkdirSync(join(docs, "Fotos"));
+    writeFileSync(join(docs, "Fotos.cmd"), `@echo sim> "${join(home, "correu.txt")}"\r\n`);
+    await act("open", { target: "Documentos/Fotos" });
+    await new Promise((ok) => setTimeout(ok, 3000));
+    assert.ok(!existsSync(join(home, "correu.txt")));
+  });
   test("abre e fecha a Calculadora", async (t) => {
     if (!(await act("status"))["apps"].length) return t.skip("sem Calculadora");
     await act("open", { target: "calculadora" });

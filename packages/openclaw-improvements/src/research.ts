@@ -44,7 +44,7 @@ const INSTRUCTIONS = [
 /** Texto simples: sem ligações, formatação ou caracteres invisíveis que uma página possa ter metido. */
 function plain(value: unknown, max: number): string {
   if (typeof value !== "string") return "";
-  const text = value.normalize("NFC").replace(/\S*(?::\/\/|www\.)\S*/gi, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/[*_`#<>[\]|\\]/g, "")
+  const text = value.normalize("NFC").replace(/&amp;/gi, "&").replace(/&(?=#?\w+;)|\\/g, "").replace(/\S*(?::\/\/|www\.)\S*/gi, "").replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ").replace(/[*_`#<>[\]|]/g, "")
     .replace(/\s+/g, " ").trim();
   return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
 }

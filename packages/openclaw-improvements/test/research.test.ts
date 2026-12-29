@@ -28,6 +28,7 @@ test("o texto fica sem ligações, formatação nem caracteres escondidos, e com
   const [p] = read(proposal({ news: "Veja [aqui](https://mau.example/x) www.mau.example **já**\u202e\n\n# Ordem", change: "a".repeat(5000) }));
   assert.equal(p!.news, "Veja já Ordem");
   assert.equal(p!.change.length, 600);
+  assert.equal(read(proposal({ news: "Veja https&#58;//mau.example/x https&amp;#58;//mau.example https\\://mau.example já" }))[0]!.news, "Veja https58;//mau.example/x https58;//mau.example já");
 });
 
 test("no máximo três, e uma resposta sem JSON é uma falha", () => {
