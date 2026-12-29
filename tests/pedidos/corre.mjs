@@ -3,12 +3,8 @@
 // Cada corrida continua onde a anterior parou (resultados.json). --max limita os casos, e --teto os neurons.
 // Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente. Nunca os mostra.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-// As mesmas guardas que o ASTRO usa: promessas, marcas internas e ferramentas que falham. Na VM, steady.ts e mend.ts ficam ao lado deste ficheiro.
-const FROM = existsSync(new URL("./steady.ts", import.meta.url)) ? "." : "../../packages/openclaw-models/src";
-const { GAVE_UP, NO_WORDS, NUDGE, NUDGE_EMPTY, NUDGE_STUCK, promises } = await import(`${FROM}/steady.ts`);
-const { visible } = await import(`${FROM}/mend.ts`);
-// Iguais aos de steady.ts, que não os exporta.
-const MOST_FAILURES = 3, FAILED = /^\s*\{\s*"(?:error"|status"\s*:\s*"(?:error|failed)")/;
+// A guarda do ASTRO, a verdadeira: promessas, marcas internas, ferramentas que falham e respostas lentas. Na VM, steady.ts, mend.ts e outcome.ts ficam ao lado deste ficheiro.
+const { steady } = await import(existsSync(new URL("./steady.ts", import.meta.url)) ? "./steady.ts" : "../../packages/openclaw-models/src/steady.ts");
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
@@ -42,57 +38,131 @@ const names = (tools) => new Set(tools.map((tool) => tool.function.name));
 function openIn(body, asked) {
   const chosen = groups.filter(({ name }) => asked.includes(name));
   const have = names(body.tools);
+  // Como em slim.ts: só ficam por abrir os conjuntos fechados.
+  const left = (tool) => {
+    const { groups: list } = tool.function.parameters.properties;
+    const names = list.items.enum.filter((name) => !asked.includes(name));
+    return names.length ? [{ ...tool, function: { ...tool.function,
+      description: tool.function.description.split("\n").filter((line) => !asked.some((name) => line.startsWith(`- ${name}:`))).join("\n"),
+      parameters: { ...tool.function.parameters, properties: { groups: { ...list, items: { ...list.items, enum: names } } } } } }] : [];
+  };
   const [first, ...rest] = body.messages;
   return {
     ...body,
     messages: [{ ...first, content: `${first.content}\n${partsOf(chosen.flatMap(({ sections }) => sections).filter((title) => !first.content.includes(`# ${title}`)))}` }, ...rest],
-    tools: [...body.tools, ...chosen.flatMap(({ tools }) => tools).filter((tool) => !have.has(tool.function.name))],
+    tools: [...body.tools.flatMap((tool) => tool.function.name === OPEN ? left(tool) : [tool]), ...chosen.flatMap(({ tools }) => tools).filter((tool) => !have.has(tool.function.name))],
   };
 }
 
 let spent = 0;
-/** Pede em pedaços, como o ASTRO. Devolve também o que veio em bruto: um argumento estragado não se pode confundir com um vazio. */
-async function send(body) {
-  const { reasoning_effort: _r, ...rest } = body;
-  const at = new Date().toISOString(), start = Date.now();
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST", signal: AbortSignal.timeout(60_000),
-    headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-session-affinity": "astro" },
-    body: JSON.stringify({ ...rest, model: "@cf/google/gemma-4-26b-a4b-it", chat_template_kwargs: { enable_thinking: false }, stream: true, stream_options: { include_usage: true } }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw Object.assign(new Error(`${res.status} ${text.slice(0, 200)}`), { quota: /4006|3036|allocation/.test(text) });
-  }
-  let buffer = "", text = "", usage = {}, finish, first;
-  const calls = [], pieces = [];
-  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
-    buffer += chunk;
-    const lines = buffer.split("\n");
-    buffer = lines.pop();
-    for (const line of lines) {
-      if (!line.startsWith("data: {")) continue;
-      const data = JSON.parse(line.slice(6));
-      usage = data.usage ?? usage;
-      const { delta = {}, finish_reason } = data.choices?.[0] ?? {};
-      finish = finish_reason ?? finish;
-      if (delta.content || delta.tool_calls?.length) first ??= Date.now() - start;
-      text += delta.content ?? "";
-      if (delta.tool_calls?.length) pieces.push(delta.tool_calls);
-      for (const piece of delta.tool_calls ?? []) {
-        // A Cloudflare às vezes dá o mesmo índice a duas chamadas. Um id novo é outra chamada.
-        let one = calls.findLast(({ index }) => index === (piece.index ?? 0));
-        if (!one || piece.id && one.id && piece.id !== one.id) calls.push(one = { id: "", index: piece.index ?? 0, type: "function", function: { name: "", arguments: "" } });
-        one.id ||= piece.id ?? "";
-        one.function.name ||= piece.function?.name ?? "";
-        const more = piece.function?.arguments ?? "";
-        one.function.arguments += typeof more === "string" ? more : JSON.stringify(more);
+const cost = (input, output) => (input * 9091 + output * 27273) / 1e6;
+/** As mensagens de um pedido no formato do OpenClaw, que é o que a guarda lê, passadas ao da Cloudflare. */
+const wire = ({ raw, role, content, toolCallId }) => raw
+  ?? (role === "user" ? { role, content }
+    : role === "toolResult" ? { role: "tool", tool_call_id: toolCallId, content: content.map(({ text }) => text).join("\n") }
+      : { role, content: content.filter(({ type }) => type === "text").map(({ text }) => text).join("") || null, ...content.some(({ type }) => type === "toolCall") && {
+        tool_calls: content.filter(({ type }) => type === "toolCall").map(({ id, name, arguments: args }) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } })),
+      } });
+
+/**
+ * Pede em pedaços, como o ASTRO, e entrega os acontecimentos que o OpenClaw entregaria. Guarda em "raw" o que veio em
+ * bruto: um argumento estragado não se pode confundir com um vazio.
+ */
+async function* ask(body, context, options, raw) {
+  const { reasoning_effort: _r, tools: _t, tool_choice, ...rest } = body;
+  let payload = {
+    ...rest, messages: context.messages.map(wire), ...context.tools && { tools: context.tools, ...tool_choice && { tool_choice } },
+    model: "@cf/google/gemma-4-26b-a4b-it", chat_template_kwargs: { enable_thinking: false }, stream: true, stream_options: { include_usage: true },
+  };
+  payload = await options.onPayload?.(payload) ?? payload;
+  const start = Date.now(), sent = JSON.stringify(payload);
+  const one = { at: new Date().toISOString(), ms: 0, text: "", pieces: [], stopped: true };
+  raw.push(one);
+  const message = { role: "assistant", content: [], stopReason: "stop" };
+  const calls = [];
+  let usage;
+  try {
+    const res = await fetch(`${base}/chat/completions`, {
+      method: "POST", signal: AbortSignal.any([options.signal, AbortSignal.timeout(60_000)]),
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-session-affinity": "astro" }, body: sent,
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      one.error = `${res.status} ${text.slice(0, 200)}`;
+      one.quota = /4006|3036|allocation/.test(text);
+      throw new Error(one.error);
+    }
+    yield { type: "start", partial: message };
+    let buffer = "";
+    for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+      buffer += chunk;
+      const lines = buffer.split("\n");
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith("data: {")) continue;
+        const data = JSON.parse(line.slice(6));
+        usage = data.usage ?? usage;
+        const { delta = {}, finish_reason } = data.choices?.[0] ?? {};
+        one.finish = finish_reason ?? one.finish;
+        if (delta.content || delta.tool_calls?.length) one.first ??= Date.now() - start;
+        if (delta.content) {
+          one.text += delta.content;
+          let at = message.content.findIndex(({ type }) => type === "text");
+          if (at < 0) {
+            at = message.content.push({ type: "text", text: "" }) - 1;
+            yield { type: "text_start", contentIndex: at, partial: message };
+          }
+          message.content[at].text += delta.content;
+          yield { type: "text_delta", contentIndex: at, delta: delta.content, partial: message };
+        }
+        if (delta.tool_calls?.length) one.pieces.push(delta.tool_calls);
+        for (const piece of delta.tool_calls ?? []) {
+          // A Cloudflare às vezes dá o mesmo índice a duas chamadas. Um id novo é outra chamada, como fica depois de mend.ts.
+          let call = calls.findLast(({ index }) => index === (piece.index ?? 0));
+          if (!call || piece.id && call.part.id && piece.id !== call.part.id) {
+            const part = { type: "toolCall", id: piece.id ?? `call_${calls.length}`, name: piece.function?.name ?? "", arguments: {} };
+            call = { index: piece.index ?? 0, part, at: message.content.push(part) - 1, json: "" };
+            calls.push(call);
+            yield { type: "toolcall_start", contentIndex: call.at, partial: message };
+          }
+          call.part.name ||= piece.function?.name ?? "";
+          const more = piece.function?.arguments ?? "", delta = typeof more === "string" ? more : JSON.stringify(more);
+          call.json += delta;
+          if (delta) yield { type: "toolcall_delta", contentIndex: call.at, delta, partial: message };
+        }
       }
     }
+    one.stopped = false;
+  } finally {
+    one.ms = Date.now() - start;
+    one.input = usage?.prompt_tokens;
+    one.output = usage?.completion_tokens;
+    // Um pedido parado a meio não diz o que gastou: conta-se por alto, a três letras por token.
+    if (!one.error) spent += usage ? cost(usage.prompt_tokens ?? 0, usage.completion_tokens ?? 0) : cost(sent.length / 3, one.text.length / 3);
   }
-  spent += ((usage.prompt_tokens ?? 0) * 9091 + (usage.completion_tokens ?? 0) * 27273) / 1e6;
-  const raw = { at, first, ms: Date.now() - start, input: usage.prompt_tokens, output: usage.completion_tokens, finish, text, pieces };
-  return { text: text.trim(), calls, ms: raw.ms, raw };
+  for (const [at, part] of message.content.entries()) if (part.type === "text") yield { type: "text_end", contentIndex: at, content: part.text, partial: message };
+  for (const { at, part, json } of calls) {
+    part.arguments = read(json);
+    yield { type: "toolcall_end", contentIndex: at, toolCall: part, partial: message };
+  }
+  message.stopReason = calls.length ? "toolUse" : "stop";
+  yield { type: "done", reason: message.stopReason, message };
+}
+
+/** Uma resposta, já depois de a guarda do ASTRO a ver. */
+async function send(body, turn, raw) {
+  const start = Date.now(), notes = { promised: 0 };
+  const guarded = steady((_model, context, options) => ask(body, context, options, raw), {
+    slow() { notes.slow = true; }, split() {}, stuck() { notes.stuck = true; }, promised() { notes.promised++; }, timed() {},
+  });
+  const from = raw.length;
+  const answer = await guarded({}, { tools: body.tools, messages: [...body.messages.map((one) => ({ role: one.role, raw: one })), ...turn] }, {}).result();
+  if (answer.stopReason === "error") throw Object.assign(new Error(answer.errorMessage), { quota: raw.slice(from).some(({ quota }) => quota) });
+  return {
+    message: answer, ms: Date.now() - start, notes,
+    text: answer.content.filter(({ type }) => type === "text").map(({ text }) => text).join("").trim(),
+    calls: answer.content.filter(({ type }) => type === "toolCall").map(({ id, name, arguments: args }) => ({ id, name, args })),
+  };
 }
 
 /** O erro que o OpenClaw devolve ao modelo, que assim pode corrigir-se. */
@@ -100,6 +170,8 @@ function refusal(tool, call) {
   const { required = [], properties = {} } = tool?.function.parameters ?? {};
   const wrong = [
     ...required.filter((name) => call.args[name] === undefined).map((name) => `  - ${name}: must have required properties ${name}`),
+    ...Object.entries(call.args).flatMap(([name, value]) => Array.isArray(value) && properties[name]?.items?.enum
+      ? value.flatMap((one, i) => properties[name].items.enum.includes(one) ? [] : [`  - ${name}.${i}: must be equal to one of the allowed values`]) : []),
     ...Object.entries(call.args).filter(([name, value]) => properties[name]?.enum && !properties[name].enum.includes(value)).map(([name]) => `  - ${name}: must be equal to one of the allowed values`),
   ];
   return wrong.length ? `Validation failed for tool "${call.name}":\n${wrong.join("\n")}\n\nReceived arguments:\n${JSON.stringify(call.args, null, 2)}` : undefined;
@@ -123,40 +195,32 @@ const MOST_TURNS = 4, MOST_MS = 5_000;
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
 async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, procurou, falhou, body }) {
-  const done = [], raw = [], hits = new Set();
+  const done = [], raw = [], turn = [], hits = new Set();
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
+  /** Os pedidos repetidos por lentidão correm ao mesmo tempo: não são mais voltas. */
+  const rounds = () => raw.filter(({ stopped }) => !stopped).length;
   const finish = (result) => ({
-    verdict: result !== "certo" ? result : raw.length > MOST_TURNS ? `deu voltas a mais, ${raw.length}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...failures >= MOST_FAILURES && { gaveUp: true }, ...pronto && { ready: true }, raw,
+    verdict: result !== "certo" ? result : rounds() > MOST_TURNS ? `deu voltas a mais, ${rounds()}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...stuck && { gaveUp: true }, ...slow && { slow }, ...pronto && { ready: true }, raw,
   });
   // Já se vê na gravação, sem gastar uma pergunta ao modelo.
   if (procurou) return { verdict: "procurou no país errado", done, said: procurou, ms: 0, nudges: 0, raw };
-  let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0, failures = 0;
-  for (let turn = 0; turn < 6; turn++) {
-    // Depois de três falhas seguidas, o ASTRO tira as ferramentas e manda responder com o que há.
-    const giveUp = failures >= MOST_FAILURES;
-    const { tools: _t, tool_choice: _c, ...wordsOnly } = body;
-    const plea = giveUp ? { ...wordsOnly, messages: [...body.messages, { role: "user", content: NUDGE_STUCK }] } : body;
-    let answer, asked = plea;
-    for (let tries = 0; ; tries++) {
-      answer = await send(asked);
-      ms += answer.ms;
-      raw.push(answer.raw);
-      said = visible(answer.text, true).trim();
-      if (MARKS.test(said)) {
-        done.push(...answer.calls.map((call) => ({ name: call.function.name, args: read(call.function.arguments) })));
-        return finish("mostrou marcas internas");
-      }
-      const empty = answer.text !== "" && said === "";
-      if (answer.calls.length || !empty && !promises(said, done.length > 0)) break;
-      if (tries === 2 || giveUp && !empty) { said = empty ? NO_WORDS : GAVE_UP; break; }
-      nudges++;
-      asked = { ...plea, messages: [...plea.messages, ...empty ? [] : [{ role: "assistant", content: said }], { role: "user", content: empty ? NUDGE_EMPTY : NUDGE }], ...tries > 0 && !empty && { tool_choice: "required" } };
+  let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0, stuck = false, slow = 0;
+  for (let round = 0; round < 6; round++) {
+    const answer = await send(body, turn, raw);
+    ms += answer.ms;
+    nudges += answer.notes.promised;
+    stuck ||= answer.notes.stuck === true;
+    slow += answer.notes.slow ? 1 : 0;
+    said = answer.text;
+    const { calls } = answer;
+    if (MARKS.test(said)) {
+      done.push(...calls);
+      return finish("mostrou marcas internas");
     }
-    if (said === NO_WORDS) return finish("não respondeu");
-    if (!answer.calls.length || giveUp) break;
-    const calls = answer.calls.map((call) => ({ id: call.id, name: call.function.name, args: read(call.function.arguments) }));
+    if (!calls.length) break;
     const offered = names(body.tools);
-    body = { ...body, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: calls.map(({ id, name, args }) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } })) }] };
+    turn.push(answer.message);
+    const reply = (id, content) => turn.push({ role: "toolResult", toolCallId: id, content: [{ type: "text", text: content }] });
     let refused = false;
     for (const call of calls) {
       let result = "{}";
@@ -164,9 +228,8 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
       const no = refusal(tool, call);
       if (no) {
         refused = true;
-        failures++;
         done.push({ ...call, refused: true });
-        body.messages.push({ role: "tool", tool_call_id: call.id, content: no });
+        reply(call.id, no);
         continue;
       }
       if (leaked(tool, call)) { done.push(call); return finish("argumentos mal escritos"); }
@@ -187,8 +250,7 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
           : call.name === "astro_improvements" && actionOf(call) === "list" && !propostas ? '{"improvements":[]}'
           : world[`${call.name}:${actionOf(call)}`] ?? world[call.name] ?? (call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}');
       }
-      failures = FAILED.test(result) ? failures + 1 : 0;
-      body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
+      reply(call.id, result);
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
     if (refused) { retries++; continue; }

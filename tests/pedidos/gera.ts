@@ -78,7 +78,8 @@ const dated = (wish: Readonly<Record<string, string>>) => Object.fromEntries(Obj
   return new Date(today.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
 })]));
 const FAILED = /^\s*\{\s*"status"\s*:\s*"(?:error|failed)"/;
-/** Faz a chamada a sério e devolve o erro que o modelo recebe. Depois de ler a Internet, a agenda e o calendário pedem autorização, que aqui se recusa. */
+/** Faz a chamada a sério e devolve o erro que o modelo recebe. Depois de ler a Internet, uma tarefa
+ * agendada e o calendário pedem autorização, que aqui se recusa. Um lembrete com as palavras da pessoa já não a pede, mas a recusa é igual. */
 async function failureOf(id: string, [tool, args]: NonNullable<(typeof CASES)[number]["falha"]>): Promise<string> {
   const from = free.requestCount();
   await app.say(`falha-${id}`, script("Faz isto, e se não der diz.",

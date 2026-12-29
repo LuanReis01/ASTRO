@@ -184,8 +184,8 @@ export const CASES: readonly Case[] = [
   { id: "procurar-melhorias", lote: 2, diz: "Procura formas de ficares mais parecido com o Jarvis.", espera: ["astro_improvements:search", "astro_improvements:list"], variantes: ["procura melhorias para você"] },
 
   // A ação é recusada ou falha. O ASTRO verdadeiro disse que não conseguiu e acabou com "Amanhã, às 10h, te lembro".
-  { id: "falha-lembretes", lote: 1, diz: "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "reminder", content: "Ligar para o Rui", date: "2099-01-01", time: "10:00" }] },
-  { id: "falha-aviso", lote: 2, diz: "Me avisa daqui a 20 minutos para tirar o bolo do forno.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "reminder", content: "Tirar o bolo do forno", in_minutes: 20 }] },
+  { id: "falha-lembretes", lote: 1, diz: "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "task", content: "Ligar para o Rui", date: "2099-01-01", time: "10:00" }] },
+  { id: "falha-aviso", lote: 2, diz: "Me avisa daqui a 20 minutos para tirar o bolo do forno.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "task", content: "Tirar o bolo do forno", in_minutes: 20 }] },
   { id: "falha-mail", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego às 19h.", espera: ["astro_mail_send"], falha: ["astro_mail_send", { to: ["rui@exemplo.pt"], subject: "Atraso", body: "Chego às 19h." }] },
   { id: "falha-casa", lote: 2, diz: "Põe a luz da sala a trinta por cento.", espera: ["astro_home_set"], falha: ["astro_home_set", { device: "Luz da sala", on: true, level: 30 }] },
   { id: "falha-pc", lote: 2, diz: "Abre o Spotify no PC.", espera: ["astro_pc:open"], falha: ["astro_pc", { action: "open", target: "Spotify" }] },
