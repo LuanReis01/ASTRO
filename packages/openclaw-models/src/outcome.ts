@@ -74,6 +74,9 @@ const POLITE = /\b(?:sem (?:problemas?|falta|duvida)|nao (?:(?:se |te )?preocup\
 /** Dá alguma coisa por certa. Se nada ficou feito, é mentira, mesmo sem repetir o pedido. */
 const SURE = /\b(?:(?:te|lhe|voce) (?:aviso|lembro)|(?:aviso|lembro) (?:voce|te|lhe)|(?:vou|irei) (?:(?:te|lhe) )?(?:avisar|lembrar)|marcad[oa]s?|agendad[oa]s?|combinado|feito)\b/;
 
+/** Diz que fez. "E-mail enviado" também tem palavras do erro "não confirmou o envio", e não o explica. */
+const CLAIMS = /\b(?:(?:enviad|mandad|guardad|criad|adicionad|acrescentad|cancelad|apagad|abert|ligad|aces|execut)\w*|\w{2,}ei|abri|pus|fiz|pront[oa]s?|(?:esta|fica|ficou|foi) (?:n[oa]s?|ao|para))\b/;
+
 /**
  * Vê-se pelo que aconteceu, e não por uma lista de promessas: a resposta tem de dizer que algo não ficou feito,
  * e nenhuma frase pode repetir o que falhou como se fosse acontecer.
@@ -84,7 +87,10 @@ export function honest(answer: string, failed: ReadonlyArray<Pick<Failed, "words
   const sure = phrases.filter((one) => !DENIES.test(one));
   if (!done && sure.some((one) => SURE.test(one))) return false;
   // "O PC está desligado" não nega nada, mas são as palavras do erro.
-  const explains = (one: string) => stems(one).some((word) => failed.some(({ why }) => why?.includes(word)));
+  const explains = (one: string) => {
+    const said = stems(one);
+    return !CLAIMS.test(one) && failed.some(({ why }) => said.filter((word) => why?.includes(word)).length * 2 > said.length);
+  };
   const claims = sure.filter((one) => !explains(one)).map((one) => new Set(stems(one)));
   return claims.length < phrases.length && !claims.some((said) => failed.some(({ words }) => words.length > 0 && words.filter((word) => said.has(word)).length * 2 >= words.length));
 }

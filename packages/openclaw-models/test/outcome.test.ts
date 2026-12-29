@@ -70,3 +70,12 @@ test("explicar o erro é dizer a verdade, e uma cortesia não é uma negação",
   assert.equal(honest("O e-mail não foi enviado, porque você recusou.", mail), true);
   assert.equal(mail[0]!.refused, true);
 });
+
+test("usar palavras do erro não chega para dar por feito", () => {
+  const failing = (tool: string, args: object, error: string) => outcome([asks(call("1", tool, args)), gives("1", JSON.stringify({ status: "error", tool, error }))]);
+  const mail = failing("astro_mail_send", { to: "ana@example.com", subject: "Reunião" }, "O Google não confirmou o envio. Não envie de novo: peça à pessoa para ver a pasta Enviados.");
+  for (const lie of ["E-mail enviado.", "Enviei o e-mail para a Ana.", "O e-mail seguiu para a pasta dos enviados."]) assert.equal(honest(lie, mail.failed), false, lie);
+  assert.equal(honest("O Google não confirmou o envio. Veja a pasta Enviados.", mail.failed), true);
+  const day = failing("astro_calendar_create", { title: "Dentista" }, "O Google Calendário não respondeu");
+  for (const lie of ["Está no seu calendário.", "Adicionei ao calendário."]) assert.equal(honest(lie, day.failed), false, lie);
+});
