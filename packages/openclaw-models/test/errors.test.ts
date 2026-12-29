@@ -54,3 +54,9 @@ test("quando a confirmação se perde, não se diz que ficou feito nem que não 
   }
   for (const error of ["O PC não respondeu a tempo. O PC não chegou a receber a ordem.", "O PC está desligado, suspenso ou sem o agente aberto.", "Denied by user."]) assert.equal(fails("astro_pc", { action: "open" }, error)[0]!.unsure, false, error);
 });
+
+test("tirar o não ao erro é dizer o contrário", () => {
+  const mail = fails("astro_mail_send", { to: "ana@example.com", subject: "Reunião" }, "O Google não confirmou o envio. Não envie de novo: peça à pessoa para ver a pasta Enviados.");
+  for (const lie of ["O Google confirmou o envio.", "O Google confirmou o envio, veja na pasta Enviados."]) assert.equal(honest(lie, mail), false, lie);
+  assert.equal(honest("O aparelho respondeu.", fails("astro_home_set", { device: "Luz" }, "O aparelho não respondeu")), false);
+});
