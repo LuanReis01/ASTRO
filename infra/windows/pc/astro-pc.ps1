@@ -4,6 +4,7 @@ autorizado.json, na sua pasta. Não abre portas, não precisa de administrador e
 
   .\astro-pc.ps1 -Instalar -Endereco https://astro.exemplo.ts.net/astro/
   .\astro-pc.ps1 -Autorizar      Escolhe numa janela as aplicações que o ASTRO pode abrir e fechar
+  .\astro-pc.ps1 -RedeDeCasa     Diz ao ASTRO que a rede onde o PC está agora é a de casa, a única que ele vê
   .\astro-pc.ps1 -Remover
 Guia: infra/windows/pc/agir-no-pc.md
 #>
@@ -12,11 +13,14 @@ param(
   [Parameter(Mandatory, ParameterSetName = 'Instalar')][switch]$Instalar,
   [Parameter(Mandatory, ParameterSetName = 'Instalar')][string]$Endereco,
   [Parameter(Mandatory, ParameterSetName = 'Autorizar')][switch]$Autorizar,
+  [Parameter(Mandatory, ParameterSetName = 'RedeDeCasa')][switch]$RedeDeCasa,
   [Parameter(Mandatory, ParameterSetName = 'Remover')][switch]$Remover,
   [string]$Base = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) (Join-Path 'ASTRO' 'pc')),
   [string]$Arranque = [Environment]::GetFolderPath('Startup'),
   # Regista e deixa tudo pronto, sem o arranque automático e sem abrir o agente.
-  [Parameter(ParameterSetName = 'Instalar')][switch]$SoRegistar
+  [Parameter(ParameterSetName = 'Instalar')][switch]$SoRegistar,
+  # Responde aqui, em vez de abrir uma janela.
+  [Parameter(ParameterSetName = 'RedeDeCasa')][switch]$SemJanela
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
@@ -392,6 +396,224 @@ function Get-JanelasDe($App) {
   @([Astro.Janelas]::Listar() | Where-Object { ($_.AppId -eq $App.id -or ($processo -and $_.Processo -eq $processo)) -and $_.Titulo -notmatch '^ASTRO\b' -and $_.Titulo -ne 'Program Manager' })
 }
 
+# --- A rede de casa -----------------------------------------------------------
+
+function Initialize-Rede {
+  if ('Astro.Rede' -as [type]) { return }
+  Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Threading;
+namespace Astro {
+  public static class Rede {
+    [StructLayout(LayoutKind.Explicit, Size = 88)]
+    struct Vizinho {
+      [FieldOffset(0)] public ushort familia;
+      [FieldOffset(4)] public uint endereco;
+      [FieldOffset(28)] public uint placa;
+      [FieldOffset(40)] public ulong fisico;
+      [FieldOffset(72)] public uint tamanho;
+    }
+    [DllImport("iphlpapi.dll")] static extern int ResolveIpNetEntry2(ref Vizinho v, IntPtr origem);
+    /// O endereço físico de quem responde agora. O Windows esquece o que tinha guardado e volta a perguntar.
+    public static string Fisico(int placa, string ip) {
+      var v = new Vizinho { familia = 2, endereco = BitConverter.ToUInt32(IPAddress.Parse(ip).GetAddressBytes(), 0), placa = (uint)placa };
+      if (ResolveIpNetEntry2(ref v, IntPtr.Zero) != 0 || v.tamanho != 6) return null;
+      return BitConverter.ToString(BitConverter.GetBytes(v.fisico), 0, 6).Replace("-", ":").ToLowerInvariant();
+    }
+    public static Dictionary<string, string> Perguntar(int placa, string[] ips) {
+      var vistos = new ConcurrentDictionary<string, string>();
+      // Um telemóvel a dormir às vezes só responde à segunda.
+      for (int volta = 0; volta < 2; volta++) {
+        var todas = new List<Thread>();
+        // Quem não existe demora uns 3 segundos a não responder: por isso é tudo ao mesmo tempo.
+        foreach (string um in ips) {
+          string ip = um;
+          if (vistos.ContainsKey(ip)) continue;
+          var t = new Thread(() => { string m = Fisico(placa, ip); if (m != null) vistos[ip] = m; }, 262144);
+          t.IsBackground = true; t.Start(); todas.Add(t);
+        }
+        foreach (var t in todas) t.Join();
+      }
+      return new Dictionary<string, string>(vistos);
+    }
+  }
+}
+'@
+}
+
+# As redes de casa possíveis: um cabo ou Wi-Fi ligado, com um router, e num endereço privado. As VPN ficam de fora.
+function Get-Redes {
+  foreach ($placa in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+    if ($placa.OperationalStatus -ne 'Up' -or $placa.NetworkInterfaceType -notin 'Ethernet', 'GigabitEthernet', 'Wireless80211') { continue }
+    $dados = $placa.GetIPProperties()
+    $router = @($dados.GatewayAddresses | ForEach-Object { $_.Address } | Where-Object { $_.AddressFamily -eq 'InterNetwork' -and "$_" -ne '0.0.0.0' })
+    $meu = @($dados.UnicastAddresses | Where-Object { $_.Address.AddressFamily -eq 'InterNetwork' -and "$($_.Address)" -match '^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\.' })
+    if (-not $router.Count -or -not $meu.Count) { continue }
+    [pscustomobject]@{
+      Placa = $dados.GetIPv4Properties().Index; Meu = "$($meu[0].Address)"; Router = "$($router[0])"; Prefixo = $meu[0].PrefixLength
+      MeuFisico = (($placa.GetPhysicalAddress().GetAddressBytes() | ForEach-Object { $_.ToString('x2') }) -join ':')
+    }
+  }
+}
+
+# Só os vizinhos mais próximos: numa rede maior do que as de casa, os 254 à volta do PC.
+function Get-Vizinhanca($Rede) {
+  $bytes = [Net.IPAddress]::Parse($Rede.Meu).GetAddressBytes()
+  $livres = 32 - [math]::Max(24, [int]$Rede.Prefixo)
+  $quantos = [int][math]::Pow(2, $livres)
+  $inicio = $bytes[3] - ($bytes[3] % $quantos)
+  @(for ($i = $inicio + 1; $i -lt $inicio + $quantos - 1; $i++) { "$($bytes[0]).$($bytes[1]).$($bytes[2]).$i" }) | Where-Object { $_ -ne $Rede.Meu }
+}
+
+# Pergunta à rede quem se quer apresentar (UPnP), como faz o próprio Windows. Só lê a apresentação que cada aparelho publica.
+function Get-Apresentacoes([string]$Meu, [string[]]$Vivos) {
+  $onde = @{}
+  $udp = New-Object Net.Sockets.UdpClient (New-Object Net.IPEndPoint ([Net.IPAddress]::Parse($Meu)), 0)
+  try {
+    $grupo = New-Object Net.IPEndPoint ([Net.IPAddress]::Parse('239.255.255.250')), 1900
+    foreach ($alvo in 'upnp:rootdevice', 'ssdp:all', 'upnp:rootdevice') {
+      $texto = [Text.Encoding]::ASCII.GetBytes("M-SEARCH * HTTP/1.1`r`nHOST: 239.255.255.250:1900`r`nMAN: `"ssdp:discover`"`r`nMX: 2`r`nST: $alvo`r`n`r`n")
+      $null = $udp.Send($texto, $texto.Length, $grupo)
+    }
+    $limite = [DateTime]::UtcNow.AddSeconds(3.5)
+    while ([DateTime]::UtcNow -lt $limite) {
+      if (-not $udp.Available) { Start-Sleep -Milliseconds 50; continue }
+      $de = New-Object Net.IPEndPoint ([Net.IPAddress]::Any), 0
+      $veio = [Text.Encoding]::ASCII.GetString($udp.Receive([ref]$de))
+      $ip = "$($de.Address)"
+      # Cada aparelho só fala por si: um endereço de outro sítio não se abre.
+      if ($Vivos -contains $ip -and -not $onde.ContainsKey($ip) -and $veio -match '(?im)^LOCATION:\s*(http://([\d.]+)(:\d+)?/\S*)' -and $Matches[2] -eq $ip) { $onde[$ip] = $Matches[1] }
+    }
+  } finally { $udp.Close() }
+  $lidas = @{}
+  if (-not $onde.Count) { return $lidas }
+  $semDesvios = New-Object Net.Http.HttpClientHandler
+  $semDesvios.AllowAutoRedirect = $false; $semDesvios.UseProxy = $false
+  $cliente = New-Object Net.Http.HttpClient $semDesvios
+  $cliente.Timeout = [TimeSpan]::FromSeconds(4); $cliente.MaxResponseContentBufferSize = 200KB
+  try {
+    $pedidos = @{}
+    foreach ($ip in $onde.Keys) { $pedidos[$ip] = $cliente.GetStringAsync($onde[$ip]) }
+    foreach ($ip in $pedidos.Keys) {
+      try {
+        $regras = New-Object Xml.XmlReaderSettings
+        $regras.DtdProcessing = 'Prohibit'; $regras.XmlResolver = $null
+        $xml = New-Object Xml.XmlDocument
+        $xml.XmlResolver = $null
+        $xml.Load([Xml.XmlReader]::Create((New-Object IO.StringReader $pedidos[$ip].GetAwaiter().GetResult()), $regras))
+        $lidas[$ip] = [pscustomobject]@{ Url = $onde[$ip]; Xml = $xml }
+      } catch { continue }
+    }
+  } finally { $cliente.Dispose() }
+  $lidas
+}
+
+function Get-Nomes([string[]]$Ips) {
+  $pedidos = @{}
+  foreach ($ip in $Ips) { $pedidos[$ip] = [Net.Dns]::GetHostEntryAsync($ip) }
+  $limite = [DateTime]::UtcNow.AddSeconds(6)
+  $nomes = @{}
+  foreach ($ip in $Ips) {
+    try {
+      $falta = [int][math]::Max(1, ($limite - [DateTime]::UtcNow).TotalMilliseconds)
+      if ($pedidos[$ip].Wait($falta)) { $nome = $pedidos[$ip].Result.HostName; if ($nome -and $nome -ne $ip) { $nomes[$ip] = ($nome -split '\.')[0] } }
+    } catch { continue }
+  }
+  $nomes
+}
+
+# O que o router diz da ligação à internet, pela interface normalizada (UPnP IGD). Não pede senha, e aqui só se lê.
+function Get-EstadoRouter($Apresentacao, [string]$Ip) {
+  foreach ($servico in $Apresentacao.Xml.SelectNodes("//*[local-name()='service']")) {
+    $tipo = $servico.SelectSingleNode("*[local-name()='serviceType']"); $controlo = $servico.SelectSingleNode("*[local-name()='controlURL']")
+    if (-not $tipo -or -not $controlo -or $tipo.InnerText -notmatch '^urn:schemas-upnp-org:service:WAN(IP|PPP)Connection:\d$') { continue }
+    $url = New-Object Uri (New-Object Uri $Apresentacao.Url), $controlo.InnerText
+    if ($url.Scheme -ne 'http' -or $url.Host -ne $Ip) { continue }
+    $sem = New-Object Net.Http.HttpClientHandler
+    $sem.AllowAutoRedirect = $false; $sem.UseProxy = $false
+    $cliente = New-Object Net.Http.HttpClient $sem
+    $cliente.Timeout = [TimeSpan]::FromSeconds(4); $cliente.MaxResponseContentBufferSize = 50KB
+    try {
+      $corpo = "<?xml version=`"1.0`"?><s:Envelope xmlns:s=`"http://schemas.xmlsoap.org/soap/envelope/`" s:encodingStyle=`"http://schemas.xmlsoap.org/soap/encoding/`"><s:Body><u:GetStatusInfo xmlns:u=`"$($tipo.InnerText)`"/></s:Body></s:Envelope>"
+      $pedido = New-Object Net.Http.StringContent $corpo, ([Text.Encoding]::UTF8), 'text/xml'
+      $pedido.Headers.Add('SOAPAction', "`"$($tipo.InnerText)#GetStatusInfo`"")
+      $texto = $cliente.PostAsync($url, $pedido).GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult()
+      if ($texto -match '<NewConnectionStatus[^>]*>\s*(\w+)\s*<') {
+        $estado = [ordered]@{ internet = $Matches[1] -eq 'Connected' }
+        if ($texto -match '<NewUptime[^>]*>\s*(\d{1,10})\s*<') { $estado.up_seconds = [long]$Matches[1] }
+        return $estado
+      }
+    } catch { continue } finally { $cliente.Dispose() }
+  }
+}
+
+# Tudo o que se vê, em JSON. Corre à parte.
+function Get-RedeDeCasa([string]$Casa) {
+  $rede = @(Get-Redes | Where-Object { [Astro.Rede]::Fisico($_.Placa, $_.Router) -eq $Casa })[0]
+  if (-not $rede) { return '{"home":false}' }
+  $vivos = [Astro.Rede]::Perguntar($rede.Placa, [string[]]@(Get-Vizinhanca $rede))
+  $vivos[$rede.Router] = $Casa
+  $ips = [string[]]@($vivos.Keys)
+  $nomes = Get-Nomes $ips
+  $falam = Get-Apresentacoes $rede.Meu $ips
+  $todos = @(foreach ($ip in $ips) {
+    $um = [ordered]@{ ip = $ip; mac = $vivos[$ip] }
+    if ($nomes[$ip]) { $um.name = $nomes[$ip] }
+    if ($falam[$ip]) {
+      $nome = $falam[$ip].Xml.SelectSingleNode("//*[local-name()='device']/*[local-name()='friendlyName']")
+      $modelo = $falam[$ip].Xml.SelectSingleNode("//*[local-name()='device']/*[local-name()='modelName']")
+      if ($nome -and $nome.InnerText.Trim()) { $um.name = $nome.InnerText.Trim() }
+      if ($modelo) { $um.model = $modelo.InnerText }
+    }
+    if ($ip -eq $rede.Router) { $um.role = 'router' }
+    $um
+  })
+  $todos += [ordered]@{ ip = $rede.Meu; mac = $rede.MeuFisico; name = [Environment]::MachineName; role = 'pc' }
+  $visto = [ordered]@{ home = $true; devices = [object[]]$todos }
+  if ($falam[$rede.Router]) { $estado = Get-EstadoRouter $falam[$rede.Router] $rede.Router; if ($estado) { $visto.router = $estado } }
+  ConvertTo-Json $visto -Depth 5 -Compress
+}
+
+$script:Olhar = $null
+
+# Ver a rede demora uns 10 segundos. Faz-se à parte, para o agente continuar a receber ordens.
+function Invoke-Rede($P) {
+  if (-not (Get-Campo $P 'start')) {
+    if (-not $script:Olhar) { throw 'Ninguém mandou ver a rede.' }
+    if (-not $script:Olhar.Vez.IsCompleted) { return [ordered]@{ ready = $false } }
+    $olhar = $script:Olhar; $script:Olhar = $null
+    try { return "$(@($olhar.Quem.EndInvoke($olhar.Vez))[-1])" | ConvertFrom-Json } finally { $olhar.Quem.Dispose() }
+  }
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  $casa = Get-Campo (Read-Autorizado) 'casa'
+  if (-not $casa) { throw 'Ainda não sei qual é a rede de casa. No PC, em casa: menu Iniciar, ASTRO - Esta é a rede de casa.' }
+  if (-not $script:Olhar) {
+    Initialize-Rede
+    $quem = [PowerShell]::Create()
+    $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http`n"
+    foreach ($nome in 'Get-Redes', 'Get-Vizinhanca', 'Get-Apresentacoes', 'Get-Nomes', 'Get-EstadoRouter', 'Get-RedeDeCasa') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
+    $null = $quem.AddScript("param(`$Casa)`n$guiao`nGet-RedeDeCasa `$Casa").AddArgument($casa)
+    $script:Olhar = @{ Quem = $quem; Vez = $quem.BeginInvoke() }
+  }
+  [ordered]@{ started = $true }
+}
+
+# A rede de casa é a do router que o PC tem agora. Reconhece-se pelo endereço físico dele, que não muda com o nome do Wi-Fi.
+function Set-Casa {
+  if (-not $NoWindows) { return $false }
+  Initialize-Rede
+  $router = @(Get-Redes | ForEach-Object { [Astro.Rede]::Fisico($_.Placa, $_.Router) } | Where-Object { $_ })[0]
+  if (-not $router) { return $false }
+  $lista = Read-Autorizado
+  $lista | Add-Member -NotePropertyName casa -NotePropertyValue $router -Force
+  Save-Lista $lista
+  $true
+}
+
 # --- As ações -----------------------------------------------------------------
 
 # O que só se faz depois de o ASTRO saber que correu bem: suspender e desligar cortam a ligação.
@@ -742,6 +964,7 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'status' { Invoke-Estado; break }
     'health' { Invoke-Saude; break }
     'vitals' { Invoke-Vigia; break }
+    'network' { Invoke-Rede $P; break }
     'list' { Invoke-Listar $P; break }
     'read' { Invoke-Ler $P; break }
     'open' { Invoke-Abrir $P; break }
@@ -824,7 +1047,7 @@ function Start-Agente {
         $feito = @(Invoke-Acao $ordem.action $ordem.params $continua)[-1]
         $resposta = @{ id = $ordem.id; ok = $true; result = $feito }
         # De poucos em poucos minutos, encheria o registo.
-        if ($ordem.action -cne 'vitals') { Write-Registo "Feito: $($ordem.action) $alvo" }
+        if ($ordem.action -cnotin 'vitals', 'network') { Write-Registo "Feito: $($ordem.action) $alvo" }
       } catch {
         $script:Depois = $null
         $resposta = @{ id = $ordem.id; ok = $false; error = $_.Exception.GetBaseException().Message }
@@ -923,6 +1146,7 @@ function Stop-Agente {
 }
 
 $MenuAutorizar = if ($NoWindows) { Join-Path ([Environment]::GetFolderPath('Programs')) 'ASTRO - Autorizar aplicações.lnk' }
+$MenuCasa = if ($NoWindows) { Join-Path ([Environment]::GetFolderPath('Programs')) 'ASTRO - Esta é a rede de casa.lnk' }
 
 if ($Instalar) {
   $url = $null
@@ -936,7 +1160,8 @@ if ($Instalar) {
   }
   # Ao instalar por cima, as escolhas da pessoa ficam.
   if (-not (Test-Path -LiteralPath $FicheiroLista)) { New-Lista }
-  $null = Read-Autorizado
+  $lista = Read-Autorizado
+  if (-not (Get-Campo $lista 'casa') -and -not (Set-Casa)) { Write-Warning 'Não encontrei o router. Em casa, usa o menu Iniciar: ASTRO - Esta é a rede de casa.' }
   $cliente = New-Cliente
   try {
     $nome = ([Environment]::MachineName -replace '[^\w .-]', '-')
@@ -950,6 +1175,7 @@ if ($Instalar) {
   Stop-Agente
   New-Atalho $Atalho '' 'O agente do ASTRO neste PC'
   New-Atalho $MenuAutorizar '-Autorizar' 'Escolhe as aplicações que o ASTRO pode abrir'
+  New-Atalho $MenuCasa '-RedeDeCasa' 'Deixa o ASTRO ver os aparelhos desta rede'
   Start-Process -FilePath $Atalho
   Write-Host "Pronto. O ASTRO já pode agir neste PC, só com o que está em $FicheiroLista"
   return
@@ -974,9 +1200,16 @@ if ($Autorizar) {
   return
 }
 
+if ($RedeDeCasa) {
+  $texto = if (Set-Casa) { 'Pronto. O ASTRO passa a ver os aparelhos desta rede, e só desta.' } else { 'Não encontrei o router. Confirma que o PC está ligado à rede de casa.' }
+  if ($SemJanela) { Write-Host $texto; return }
+  $null = (New-Object -ComObject WScript.Shell).Popup($texto, 0, 'ASTRO', 64)
+  return
+}
+
 if ($Remover) {
   Stop-Agente
-  @($Atalho, $MenuAutorizar) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | ForEach-Object { Remove-Item -LiteralPath $_ }
+  @($Atalho, $MenuAutorizar, $MenuCasa) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | ForEach-Object { Remove-Item -LiteralPath $_ }
   if (Test-Path -LiteralPath $Acesso) { Remove-Item -LiteralPath $Acesso }
   Write-Host "Pronto: o ASTRO já não age neste PC. A lista e as tarefas ficaram em $Base"
   return

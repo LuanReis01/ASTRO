@@ -97,6 +97,13 @@ export const GROUPS: readonly Group[] = [
     sections: ["Ações no PC"],
   },
   {
+    name: "rede",
+    about: "que aparelhos estão ligados à rede de casa (Wi-Fi), dar-lhes nomes, avisar de um novo, e se a internet do router está ligada",
+    tools: ["astro_network"],
+    words: words("rede(?![a-z])", "wi-?fi", "wai-?fai", "uai-?fai", "router", "roteador", "ruter", "rauter", "internet", "aparelho", "dispositivo", "intrus"),
+    sections: ["Rede de casa"],
+  },
+  {
     name: "tempo",
     about: "previsão do tempo de qualquer cidade, e vigiar uma página ou um preço para avisar quando mudar",
     tools: ["astro_weather", "astro_watch"],

@@ -3,7 +3,7 @@
   "name": "ASTRO PC",
   "description": "Ações autorizadas no PC, pelo agente do Windows",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_pc"] },
+  "contracts": { "tools": ["astro_pc", "astro_network"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object", "additionalProperties": false, "required": ["dataDir"],

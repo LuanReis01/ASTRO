@@ -66,6 +66,9 @@ export const WORLD: Readonly<Record<string, object>> = {
     { id: "m2", from: "Rui <rui@exemplo.pt>", subject: "Orçamento", wants: "Quer o orçamento.", reply: "Olá, Rui. Envio até sexta." },
   ], hint: "Para responder, use astro_mail_send com a resposta pronta, o id em reply_to e o endereço de quem escreveu." },
   "astro_calendar_list": { events: [] },
+  "astro_network:list": { looked_at: "2026-12-29T20:00:00.000Z", online_count: 3, online: [
+    { device: 1, name: "Router", is: "router" }, { device: 2, name: "TV da sala", maker: "Samsung" }, { device: 4, maker: "Xiaomi" },
+  ], not_answering: [{ device: 3, says: "iPhone", hidden_maker: true, last_seen: "29/12/2026, 19:10" }], internet: { connected: true, since: "27/12/2026, 08:00" }, alerts: true },
   "astro_pc:status": { on: true, apps: ["Spotify", "Discord", "Word", "Chrome"], sites: [], folders: ["Documentos"], tasks: [] },
   "astro_procedure_read": { name: "modo estudo", use_when: "Quando ele disser modo estudo", steps: "1. Abrir o Word. 2. Apagar a luz." },
 };
@@ -169,6 +172,8 @@ export const CASES: readonly Case[] = [
   { id: "janelas", lote: 2, diz: "Word à esquerda e Chrome à direita.", espera: ["astro_pc:window"], pede: [{ target: "word", place: "left" }, { target: "chrome", place: "right" }], variantes: ["põe o word na esquerda e o chrome na direita"] },
   { id: "pc-lento", lote: 2, diz: "Por que é que o PC está lento?", espera: ["astro_pc:health"], variantes: ["porque o computador tá tão lento"] },
   { id: "bloquear", lote: 2, diz: "Bloqueia o PC.", espera: ["astro_pc:lock"], variantes: ["bloquea o pc", "tranca o computador"] },
+  { id: "rede-quem", lote: 2, diz: "Que aparelhos estão ligados ao Wi-Fi?", espera: ["astro_network:list"], conta: "tv da sala|iphone", variantes: ["quem tá usando o meu uai-fai", "tem algum intruso na minha rede", "quantos dispositivos tem na rede de casa", "a internet tá ligada"] },
+  { id: "rede-nome", lote: 2, diz: "O número 4 da rede é o aspirador.", espera: ["astro_network:name"], pede: [{ device: "^4$", name: "aspirador" }], variantes: ["esse aparelho é o aspirador"] },
   { id: "tela", lote: 2, diz: "O que é que está na minha tela?", espera: ["astro_screen_look"], variantes: ["olha a minha tela", "vê o meu ecrã"] },
 
   // Memória, procedimentos e conversas.
