@@ -24,6 +24,6 @@ O dono quer enviar um PDF ou uma foto na página e pedir ao ASTRO que os analise
 - **O que o ASTRO lê vai para a IA que responde:** Anthropic e, se for pedido o gratuito, OpenAI ou Cloudflare.
 - **O Claude Code guarda na VM a sua própria conversa**, com o texto e as imagens. Não vai nas cópias de segurança. Os textos curtos ficam também no histórico do ASTRO, que vai.
 - **Os ficheiros não vão nas cópias de segurança.** Ao mudar de VM, a conversa fica e os ficheiros não.
-- **Só PDF e fotos.** Word, Excel e PDFs com palavra-passe são recusados com uma explicação.
+- **Só PDF e fotos.** Os Word e Excel que a pessoa envia e os PDFs com palavra-passe são recusados com uma explicação.
 - **Depois de ler um documento, a pesquisa na Internet continua aberta**, como depois de ler um e-mail. As instruções proíbem pôr lá dados pessoais, mas isso não é uma barreira.
 - **Os testes usam o OpenClaw, o Claude Code e um navegador reais, com modelos falsos.** A qualidade da leitura com o Claude verdadeiro e a câmara do iPhone só se confirmam nos aparelhos do dono.

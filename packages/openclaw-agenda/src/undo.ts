@@ -44,7 +44,7 @@ export class Undo {
     const chosen = this.#chosen;
     return {
       name: UNDO, label: "Desfazer", catalogMode: "direct-only" as const,
-      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, lista de tarefas, vigias e temas de notícias. "
+      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, lista de tarefas, vigias, temas de notícias e documentos feitos. "
         + "Use quando a pessoa disser \"desfaz isso\" ou \"volta como estava\".",
       parameters: {
         type: "object", additionalProperties: false, required: ["what"],

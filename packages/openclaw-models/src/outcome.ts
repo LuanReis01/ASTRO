@@ -14,7 +14,7 @@ interface Failed {
 
 const FAILED = /^\s*(?:\{\s*"(?:error"|status"\s*:\s*"(?:error|failed|blocked|denied)")|Validation failed for tool)/;
 /** Só consultam. Se falharem, não ficou nada por fazer. */
-const READS = /^(?:web_|session|memory_|get_|astro_(?:weather|tools_open|screen_look|agent_|calendar_list|mail_(?:search|read|triage)|document_|home_list|agenda_list|memory_search|procedure_read))/;
+const READS = /^(?:web_|session|memory_|get_|astro_(?:weather|tools_open|screen_look|agent_|calendar_list|mail_(?:search|read|triage)|document_(?:read|pages)|home_list|agenda_list|memory_search|procedure_read))/;
 /** A pessoa ou as regras disseram que não. O resto são erros nos dados, que uma nova tentativa corrige com outras palavras. */
 const REFUSED = /approv|denied|blocked|ASTRO:|autoriza/i;
 const UNSURE = /não confirmou|pode tê-la cumprido|^(?!.*não chegou a receber).*não respondeu/is;

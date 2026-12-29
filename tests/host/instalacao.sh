@@ -281,6 +281,16 @@ abrir_pdf() {
       .on("message", (answer) => console.log(JSON.stringify(answer)));' | grep -F '"pages":1'
 }
 teste "documentos: o programa instalado abre um PDF" abrir_pdf
+fazer_documentos() {
+  setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node -e '
+    const { Worker } = require("node:worker_threads");
+    for (const format of ["word", "excel", "pdf"]) {
+      const workerData = { format, title: "Teste", source: "| O que | Valor |\n|---|---|\n| Renda | 750 € |\n| Total | =SUM() |" };
+      new Worker("/opt/astro/packages/openclaw-documents/dist/make.worker.js", { workerData, env: {} })
+        .on("message", ({ ok, bytes, totals }) => console.log(ok && bytes.length > 1000 && totals.B3 === "750,00 €" ? "feito" : "falhou"));
+    }' | grep -c feito | grep -qx 3
+}
+teste "documentos: o programa instalado faz Word, Excel e PDF" fazer_documentos
 
 # Google: o serviço é falso, e aceita o pedido como a pessoa aceitaria no browser.
 google_falso=$aqui/fake-google.ts

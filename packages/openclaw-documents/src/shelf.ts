@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DocumentInfo } from "./bridge.ts";
+import type { MadeFormat } from "./make.ts";
 import { openPdf } from "./pdf.ts";
 
 export const MAX_PDF = 20 * 1024 * 1024;
@@ -13,6 +14,8 @@ const DAY = 86_400_000;
 const KEEP_MS = 30 * DAY;
 /** O que se escolheu e não se chegou a enviar. */
 const KEEP_UNSENT_MS = DAY;
+/** O que o ASTRO fez é trabalho da pessoa, e ocupa pouco. */
+const KEEP_MADE_MS = 365 * DAY;
 
 export type Refusal = "type" | "size" | "password" | "damaged";
 export class RefusedFile extends Error {
@@ -33,7 +36,37 @@ export interface Stored extends DocumentInfo {
   readonly sentAt?: number;
   /** Lugar entre os documentos da mesma mensagem. */
   readonly place?: number;
+  /** Só nos que o ASTRO fez. */
+  readonly made?: {
+    /** A resposta em que foi feito. */
+    readonly runId?: string;
+    readonly version: number;
+    /** O id da primeira versão. */
+    readonly root: string;
+  };
 }
+
+export interface NewFile {
+  readonly title: string;
+  readonly format: MadeFormat;
+  readonly bytes: Uint8Array;
+  /** O Markdown de que saiu. É o que se lê e o que se altera. */
+  readonly source: string;
+  /** O mesmo com as contas feitas, para a página mostrar. */
+  readonly shown: string;
+  readonly sessionKey: string;
+  readonly runId?: string | undefined;
+  /** O documento de que este é a versão seguinte. */
+  readonly previous?: Stored | undefined;
+}
+
+const OFFICE = "application/vnd.openxmlformats-officedocument";
+const FORMATS: Readonly<Record<MadeFormat, readonly [extension: string, mimeType: string]>> = {
+  word: ["docx", `${OFFICE}.wordprocessingml.document`],
+  excel: ["xlsx", `${OFFICE}.spreadsheetml.sheet`],
+  pdf: ["pdf", "application/pdf"],
+};
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
 const starts = (bytes: Buffer, ...head: number[]) => head.every((byte, i) => bytes[i] === byte);
 
@@ -97,6 +130,44 @@ export class Shelf {
     return stored;
   }
 
+  /** Cada alteração é um ficheiro novo, para a pessoa poder voltar ao anterior. */
+  addMade({ title, format, bytes, source, shown, sessionKey, runId, previous }: NewFile): Stored {
+    const id = randomBytes(6).toString("hex");
+    const [extension, mimeType] = FORMATS[format];
+    const now = this.#now();
+    const stored: Stored = {
+      id, name: cleanName(`${title.replace(/\.(?:docx?|xlsx?|pdf)$/i, "")}.${extension}`), kind: format, pages: 1, mimeType, size: bytes.length, at: now, sessionKey, sentAt: now,
+      made: { ...(runId !== undefined && { runId }), version: (previous?.made?.version ?? 0) + 1, root: previous?.made?.root ?? id },
+    };
+    const dir = join(this.#dir, id);
+    mkdirSync(dir, { mode: 0o700 });
+    writeFileSync(join(dir, "ficheiro"), bytes, { mode: 0o600 });
+    writeFileSync(join(dir, "fonte.md"), source, { mode: 0o600 });
+    writeFileSync(join(dir, "mostra.md"), shown, { mode: 0o600 });
+    this.#save(stored);
+    this.tidy();
+    return stored;
+  }
+  /** O texto de um documento feito pelo ASTRO. */
+  source(id: string): Promise<string> { return readFile(join(this.#dir, id, "fonte.md"), "utf8"); }
+  shown(id: string): Promise<string> { return readFile(join(this.#dir, id, "mostra.md"), "utf8"); }
+
+  /** Os que o ASTRO fez, só na última versão, do mais recente para o mais antigo. */
+  made(): Stored[] {
+    const last = new Map<string, Stored>();
+    for (const doc of this.#all.values()) if (doc.made && doc.made.version > (last.get(doc.made.root)?.made?.version ?? 0)) last.set(doc.made.root, doc);
+    return [...last.values()].sort((a, b) => b.at - a.at);
+  }
+  /** Pelo id ou por parte do nome, em qualquer conversa: "a planilha das despesas de ontem". Uma versão antiga leva à última. */
+  findMade(wanted: string): Stored | undefined {
+    const root = this.#all.get(wanted)?.made?.root;
+    const text = plain(wanted).trim();
+    const made = this.made();
+    return made.find((doc) => doc.made!.root === root) ?? (text.length < 3 ? undefined : made.find((doc) => plain(doc.name).includes(text)));
+  }
+  /** Desfazer: a versão anterior volta a ser a última. */
+  undo(id: string): void { if (this.#all.get(id)?.made) this.#remove(id); }
+
   get(id: string): Stored | undefined { return this.#all.get(id); }
   bytes(id: string): Promise<Buffer> { return readFile(join(this.#dir, id, "ficheiro")); }
 
@@ -111,14 +182,14 @@ export class Shelf {
   /** Prende documentos à mensagem que os leva. Um que já foi noutra mensagem não muda de conversa. */
   attach(ids: readonly string[], sessionKey: string, sendId: string): boolean {
     const docs = ids.map((id) => this.#all.get(id));
-    if (docs.some((doc) => !doc || (doc.sendId !== undefined && (doc.sendId !== sendId || doc.sessionKey !== sessionKey)))) return false;
+    if (docs.some((doc) => !doc || doc.made || (doc.sendId !== undefined && (doc.sendId !== sendId || doc.sessionKey !== sessionKey)))) return false;
     const sentAt = docs[0]?.sentAt ?? this.#now();
     docs.forEach((doc, place) => this.#save({ ...doc!, sessionKey, sendId, sentAt, place }));
     return true;
   }
 
   /** Só o que ainda não foi enviado. */
-  discard(id: string): void { if (this.#all.get(id)?.sendId === undefined) this.#remove(id); }
+  discard(id: string): void { const doc = this.#all.get(id); if (doc && doc.sendId === undefined && !doc.made) this.#remove(id); }
 
   /** Apaga o que passou do prazo e, se ainda assim ocupar demais, os mais antigos. */
   tidy(): void {
@@ -126,7 +197,7 @@ export class Shelf {
     let total = 0;
     for (const doc of [...this.#all.values()].sort((a, b) => b.at - a.at)) {
       total += doc.size;
-      if (now - doc.at > (doc.sendId === undefined ? KEEP_UNSENT_MS : KEEP_MS) || total > MAX_TOTAL) this.#remove(doc.id);
+      if (now - doc.at > (doc.made ? KEEP_MADE_MS : doc.sendId === undefined ? KEEP_UNSENT_MS : KEEP_MS) || total > MAX_TOTAL) this.#remove(doc.id);
     }
   }
 

@@ -115,11 +115,14 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "documentos",
-    about: "ler um PDF ou uma foto que a pessoa enviou nesta conversa",
-    tools: ["astro_document_read"],
+    about: "ler um PDF ou uma foto que a pessoa enviou; criar ou mudar um documento Word, uma planilha Excel ou um PDF",
+    tools: ["astro_document_read", "astro_document_write"],
     // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
-    words: words("documento", "pdf", "arquivo", "ficheiro", "foto", "imagem", "anex", "pagina"),
-    sections: ["Documentos e fotos"],
+    words: words(
+      "documento", "pdf", "arquivo", "ficheiro", "foto", "imagem", "anex", "pagina",
+      "planilha", "folha", "excel", "word(?![a-z])", "tabela", "carta(?![a-z])", "cartas", "curriculo", "contrato", "relatorio", "declarac", "requerimento", "minuta", "orcamento", "fatura", "recibo", "formulario", "imprim", "texto",
+    ),
+    sections: ["Documentos e fotos", "Documentos que você faz"],
   },
   {
     name: "procedimentos",

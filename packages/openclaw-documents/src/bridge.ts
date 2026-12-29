@@ -7,8 +7,9 @@ const KEY = Symbol.for("astro.documents");
 export interface DocumentInfo {
   readonly id: string;
   readonly name: string;
-  readonly kind: "pdf" | "photo";
-  /** Uma foto tem uma página. */
+  /** `word` e `excel` são só os que o ASTRO fez: os enviados são recusados. */
+  readonly kind: "pdf" | "photo" | "word" | "excel";
+  /** Uma foto e o que o ASTRO fez têm uma página. */
   readonly pages: number;
 }
 

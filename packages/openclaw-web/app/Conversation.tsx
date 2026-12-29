@@ -1,27 +1,17 @@
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Markdown, { type Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Approvals } from "./Approvals.tsx";
 import { Sent } from "./Documents.tsx";
 import type { Doc } from "./files.ts";
 import { HomeLinkCard } from "./HomeLink.tsx";
 import { Mark } from "./Logo.tsx";
+import { byTurn } from "./made-by.ts";
+import { Made } from "./Made.tsx";
+import { Rich } from "./Rich.tsx";
 import type { State, Store } from "./store.ts";
 import type { Entry } from "./transcript.ts";
 
 /** A esta distância do fim, considera-se que a pessoa está a acompanhar a resposta. */
 const NEAR_END = 80;
-
-const COMPONENTS: Components = {
-  a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>,
-  // Uma imagem de fora podia levar dados da conversa no endereço, por isso só se mostra a ligação.
-  img: ({ src, alt }) => <a href={typeof src === "string" ? src : undefined} target="_blank" rel="noopener noreferrer">{alt || "imagem"}</a>,
-  table: ({ children }) => <div className="wide"><table>{children}</table></div>,
-};
-
-const Rich = memo(({ text }: { text: string }) => (
-  <div className="rich"><Markdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>{text}</Markdown></div>
-));
 
 /** Sem `cards`, os pedidos à pessoa estão a ser mostrados noutro sítio. */
 export function Conversation({ store, state, cards }: { store: Store; state: State; cards: boolean }) {
@@ -31,6 +21,7 @@ export function Conversation({ store, state, cards }: { store: Store; state: Sta
     for (const doc of documents) if (doc.sendId) bySend.set(doc.sendId, [...bySend.get(doc.sendId) ?? [], doc]);
     return bySend;
   }, [documents]);
+  const made = useMemo(() => byTurn(entries, documents), [entries, documents]);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
@@ -91,7 +82,12 @@ export function Conversation({ store, state, cards }: { store: Store; state: Sta
           </div>
         )}
         <div role="log" aria-label="Mensagens">
-          {entries.map((entry) => <Message key={entry.id} entry={entry} store={store} docs={entry.sendId === undefined ? undefined : sent.get(entry.sendId)} />)}
+          {entries.map((entry) => (
+            <Fragment key={entry.id}>
+              <Message entry={entry} store={store} docs={entry.sendId === undefined ? undefined : sent.get(entry.sendId)} />
+              {made.get(entry.id)?.map((doc) => <Made key={doc.id} store={store} doc={doc} />)}
+            </Fragment>
+          ))}
           {outgoing.map(({ id, text, docs, failed }) => (
             <Said key={id}>
               <Sent store={store} docs={docs} />
