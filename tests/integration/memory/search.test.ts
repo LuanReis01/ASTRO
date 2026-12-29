@@ -57,7 +57,7 @@ describe("pesquisa na Internet com o OpenClaw real", () => {
       agenda("reminder", "Ligar para o Rui"), agenda("reminder", "Reencaminhar os e-mails"), agenda("reminder", "Ligar para o Rui e reencaminhar os e-mails"), agenda("task", "Ligar para o Rui")));
     assert.deepEqual((await db.pool.query("select kind, content from memory.agenda")).rows, [{ kind: "reminder", content: "Ligar para o Rui" }]);
     // Os outros três esperam pela autorização dela, e o modelo sabe que não ficaram feitos.
-    assert.equal(model.lastRequest().match(/no approval route/g)?.length, 3);
+    assert.equal(model.lastRequest().match(/Plugin approval unavailable/g)?.length, 3);
   });
 
   test("o modelo recebe os resultados, marcados como conteúdo externo", async () => {
