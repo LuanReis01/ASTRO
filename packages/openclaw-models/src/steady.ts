@@ -8,7 +8,7 @@ type Answer = Extract<Event, { type: "done" }>["message"];
 type Context = Parameters<StreamFn>[1];
 type Options = Parameters<StreamFn>[2];
 
-/** Sem nada do modelo neste tempo, faz-se o mesmo pedido outra vez e fica-se com o que responder primeiro. */
+/** Sem uma primeira frase, ou uma ferramenta, neste tempo, faz-se o mesmo pedido outra vez e fica-se com o que lá chegar primeiro. */
 export const SLOW_MS = 3_000;
 /** Quantas vezes se lhe pede que faça o que prometeu. */
 const MOST_RETRIES = 2;
@@ -51,6 +51,7 @@ class Relay implements AsyncIterable<Event> {
   readonly #events: Event[] = [];
   #more: (() => void) | undefined;
   #ended = false;
+  #broken: unknown;
   #finish!: (answer: Answer) => void;
   readonly #answer = new Promise<Answer>((ok) => { this.#finish = ok; });
 
@@ -63,9 +64,17 @@ class Relay implements AsyncIterable<Event> {
     this.#more?.();
   }
 
+  /** Não vem mais nada: acabou a meio ou falhou. */
+  close(error?: unknown): void {
+    this.#ended = true;
+    this.#broken = error;
+    this.#more?.();
+  }
+
   async *[Symbol.asyncIterator](): AsyncGenerator<Event> {
     for (let at = 0; ; at++) {
       while (at >= this.#events.length) {
+        if (this.#broken !== undefined) throw this.#broken;
         if (this.#ended) return;
         await new Promise<void>((ok) => { this.#more = ok; });
       }
@@ -76,39 +85,54 @@ class Relay implements AsyncIterable<Event> {
   result(): Promise<Answer> { return this.#answer; }
 }
 
-interface Call { readonly events: AsyncIterator<Event>; readonly stop: () => void }
+/** Já se pode começar a falar: há uma frase inteira ou bastante texto. */
+const SENTENCE = /[\p{L}\p{N}]["”»)*]*[.!?…:]["”»)*]*(?:\s|$)/u;
+const ENOUGH = 80;
 
-/** Faz o pedido e, se o modelo demorar a começar, faz outro igual. O que começar primeiro fica, e o outro pára. */
-async function quickest(start: (signal: AbortSignal) => Promise<Call>, signal: AbortSignal | undefined, slowMs: number, onSlow: () => void): Promise<{ first: Event[]; events: AsyncIterator<Event> }> {
-  const open = async () => {
-    const stop = new AbortController();
-    const call = await start(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal);
-    const first: Event[] = [];
-    for (;;) {
-      const { done, value } = await call.events.next();
-      if (done) break;
-      first.push(value);
-      // "start" só diz que a ligação abriu.
-      if (value.type !== "start") break;
+interface Race { readonly events: Relay; readonly ready: Promise<boolean>; readonly stop: AbortController }
+
+/** Um pedido ao modelo. `ready` diz quando já serve, ou falso se falhou. */
+function run(start: (signal: AbortSignal) => ReturnType<StreamFn>, signal: AbortSignal | undefined): Race {
+  const stop = new AbortController();
+  const events = new Relay();
+  let tell!: (good: boolean) => void;
+  const ready = new Promise<boolean>((ok) => { tell = ok; });
+  void (async () => {
+    let said = "";
+    for await (const event of await start(signal ? AbortSignal.any([signal, stop.signal]) : stop.signal)) {
+      events.push(event);
+      if (event.type === "text_delta") said += event.delta;
+      // Começar não chega: o modelo já abriu o texto logo e demorou 13 segundos a escrevê-lo.
+      if (event.type === "error") tell(false);
+      else if (event.type === "done" || event.type === "toolcall_end" || said.length >= ENOUGH || SENTENCE.test(said)) tell(true);
     }
-    return { first, events: call.events, stop };
-  };
-  const stops: Array<ReturnType<typeof open>> = [open()];
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((ok) => { timer = setTimeout(() => ok(undefined), slowMs); });
-  let won = await Promise.race([stops[0]!, late]).finally(() => clearTimeout(timer));
-  if (!won && !signal?.aborted) {
-    onSlow();
-    stops.push(open());
-    const good = stops.map((one) => one.then((call) => call.first.at(-1)?.type === "error" ? Promise.reject(new Error("falhou")) : call));
-    won = await Promise.any(good).catch(() => undefined);
-  }
-  won ??= await stops[0]!;
-  for (const one of stops) void one.then((call) => { if (call !== won) call.stop.abort(); }, () => undefined);
-  return won;
+    events.close();
+    tell(false);
+  })().catch((error: unknown) => { events.close(error ?? new Error("o pedido ao modelo falhou")); tell(false); });
+  return { events, ready, stop };
 }
 
-export interface Notes { readonly slow: () => void; readonly promised: (again: boolean) => void }
+/** Faz o pedido e, se o modelo demorar, faz outro igual. Fica o que servir primeiro, e o outro pára. */
+async function quickest(start: (signal: AbortSignal) => ReturnType<StreamFn>, signal: AbortSignal | undefined, slowMs: number, onSlow: () => void): Promise<Relay> {
+  const first = run(start, signal);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<"late">((ok) => { timer = setTimeout(() => ok("late"), slowMs); });
+  const early = await Promise.race([first.ready, late]).finally(() => clearTimeout(timer));
+  if (early !== "late" || signal?.aborted) return first.events;
+  onSlow();
+  const second = run(start, signal);
+  const good = (race: Race) => race.ready.then((ok) => ok ? race : Promise.reject(new Error("falhou")));
+  const won = await Promise.any([good(first), good(second)]).catch(() => first);
+  (won === first ? second : first).stop.abort();
+  return won.events;
+}
+
+export interface Notes {
+  readonly slow: () => void;
+  readonly promised: (again: boolean) => void;
+  /** Quanto demorou até haver uma frase ou uma ferramenta, e até ao fim. */
+  readonly timed: (firstMs: number, allMs: number) => void;
+}
 
 /**
  * O modelo gratuito diz às vezes "vou pesquisar" e pára aí. Isto segura o princípio da resposta até se
@@ -122,10 +146,9 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
       let asked: Context = context;
       let sending: Options = options;
       for (let tries = 0; ; tries++) {
-        const { first, events } = await quickest(async (signal) => {
-          const stream = await streamFn(model, asked, { ...sending, signal });
-          return { events: stream[Symbol.asyncIterator]() as AsyncIterator<Event>, stop: () => undefined };
-        }, options?.signal, slowMs, notes.slow);
+        const began = Date.now();
+        const events = await quickest(async (signal) => streamFn(model, asked, { ...sending, signal }), options?.signal, slowMs, notes.slow);
+        const firstMs = Date.now() - began;
         const held: Event[] = [];
         let said = "";
         let state: "holding" | "open" | "acting" = "holding";
@@ -149,12 +172,8 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
             for (const one of held) out.push(one);
           }
         };
-        for (const event of first) take(event);
-        for (;;) {
-          const { done, value } = await events.next();
-          if (done) break;
-          take(value);
-        }
+        for await (const event of events) take(event);
+        notes.timed(firstMs, Date.now() - began);
         if (state !== "holding") return;
         if (!ended) throw new Error("a resposta do modelo acabou a meio");
         const kept = context.tools?.length && !calls(ended) && promises(textOf(ended), acted);

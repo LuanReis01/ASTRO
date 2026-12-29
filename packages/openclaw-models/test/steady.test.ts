@@ -8,10 +8,10 @@ const tool = (name: string): Part => ({ type: "toolCall", id: "1", name, argumen
 const message = (content: Part[]) => ({ role: "assistant", content, stopReason: content.some((p) => p.type === "toolCall") ? "toolUse" : "stop" });
 
 /** Um modelo que responde, por ordem, com cada uma destas respostas, depois de esperar. */
-function model(...answers: Array<{ parts: Part[]; wait?: number }>) {
+function model(...answers: Array<{ parts: Part[]; wait?: number; pause?: number }>) {
   const requests: Array<{ messages: Array<{ role: string; content: unknown }>; payload: unknown; signal: AbortSignal }> = [];
   const stream = (async (_model: unknown, context: { messages: [] }, options: { signal: AbortSignal; onPayload?: (p: unknown, m: unknown) => unknown }) => {
-    const { parts, wait = 0 } = answers[requests.length]!;
+    const { parts, wait = 0, pause = 0 } = answers[requests.length]!;
     requests.push({ messages: context.messages, payload: await options.onPayload?.({ tool_choice: "auto" }, {}), signal: options.signal });
     return {
       async *[Symbol.asyncIterator]() {
@@ -21,7 +21,10 @@ function model(...answers: Array<{ parts: Part[]; wait?: number }>) {
           const partial = message(parts.slice(0, contentIndex + 1));
           if (part.type === "text") {
             yield { type: "text_start", contentIndex, partial };
-            for (const delta of part.text.match(/\S+\s*/g)!) yield { type: "text_delta", contentIndex, delta };
+            for (const delta of part.text.match(/\S+\s*/g)!) {
+              if (pause) await new Promise((ok) => setTimeout(ok, pause));
+              yield { type: "text_delta", contentIndex, delta };
+            }
             yield { type: "text_end", contentIndex, content: part.text, partial };
           } else {
             yield { type: "toolcall_start", contentIndex, partial };
@@ -39,7 +42,7 @@ function model(...answers: Array<{ parts: Part[]; wait?: number }>) {
 async function run(answers: Parameters<typeof model>, slowMs = 1_000) {
   const fake = model(...answers);
   const notes: string[] = [];
-  const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu") }, slowMs)(
+  const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu"), timed: () => undefined }, slowMs)(
     { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }], tools: [{ name: "web_search" }] } as never, {});
   const events = [];
   for await (const event of out) events.push(event);
@@ -106,5 +109,16 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.equal(requests[1]!.signal.aborted, false);
     await new Promise((ok) => setTimeout(ok, 450));
     assert.equal(requests[0]!.signal.aborted, true);
+  });
+
+  test("quando começa logo mas escreve devagar, também se pede outra vez, e não se repete nada", async () => {
+    const { said, notes } = await run([{ parts: [text("Segundo a RTP, houve hoje novidades. E mais.")], pause: 60 }, { parts: [text("Hoje houve acordo. É tudo.")] }], 100);
+    assert.equal(said, "Hoje houve acordo. É tudo.");
+    assert.deepEqual(notes, ["lento"]);
+  });
+
+  test("se o segundo pedido falhar, espera-se pelo primeiro", async () => {
+    const { said } = await run([{ parts: [text("Resposta lenta.")], wait: 200 }], 50);
+    assert.equal(said, "Resposta lenta.");
   });
 });

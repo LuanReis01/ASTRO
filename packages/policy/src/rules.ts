@@ -2,7 +2,7 @@ import type { Agent } from "./agents.ts";
 import type { Level } from "./decide.ts";
 
 /** Um nível para a ferramenta toda, ou um por valor do parâmetro `action`. `only` reserva-a a um agente. */
-export type ToolRule = Level | { readonly actions: Readonly<Record<string, Level>> } | { readonly only: Agent; readonly level: Level };
+export type ToolRule = Level | { readonly actions: Readonly<Record<string, Level>>; /** A ação de quem não diz nenhuma. Sem isto, recusa-se. */ readonly omitted?: string } | { readonly only: Agent; readonly level: Level };
 export type Rules = Readonly<Record<string, ToolRule>>;
 
 /**
@@ -83,7 +83,7 @@ export const RULES: Rules = {
   // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
   astro_weather: 1,
   astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
-  astro_news: { actions: { list: 1, read: 1, follow: 1, unfollow: 1 } },
+  astro_news: { actions: { list: 1, read: 1, follow: 1, unfollow: 1 }, omitted: "read" },
 
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
