@@ -1,5 +1,5 @@
 import { createExposure } from "@astro/memory/exposure";
-import { isStopped } from "@astro/policy";
+import { isStopped, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
@@ -85,7 +85,7 @@ export default definePluginEntry({
       const { sessionKey, sessionId, runId, toolAuthority } = context;
       if (!sessionKey || !runId || !toolAuthority?.allows("astro_agenda_list")) return undefined;
       if (sessionId) {
-        const heard = [...said.get(sessionId) ?? [], event.currentUserMessage ?? event.prompt].slice(-MOST_SAID);
+        const heard = [...said.get(sessionId) ?? [], personSaid(event, context)].slice(-MOST_SAID);
         said.delete(sessionId);
         said.set(sessionId, heard);
         if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);

@@ -2,7 +2,7 @@ import { askRecall } from "@astro/memory/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { offerSigns } from "@astro/openclaw-watch/signs";
-import { isStopped } from "@astro/policy";
+import { isStopped, isTalk } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
@@ -109,7 +109,7 @@ export default definePluginEntry({
 
     api.on("before_prompt_build", async (_event, { sessionKey, runId, toolAuthority }) => {
       // Só as conversas do dono têm esta ferramenta.
-      if (!account || !sessionKey || !runId || !toolAuthority?.allows(TRIAGE)) return undefined;
+      if (!account || !isTalk(sessionKey) || !runId || !toolAuthority?.allows(TRIAGE)) return undefined;
       try {
         await desk.follow(sessionKey);
         const items = await desk.unmentioned(runId);

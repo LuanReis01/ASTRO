@@ -1,4 +1,4 @@
-import { isStopped, agentOf } from "@astro/policy";
+import { agentOf, isStopped, personSaid } from "@astro/policy";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { askDocument, askDocuments } from "@astro/openclaw-documents/bridge";
@@ -72,7 +72,7 @@ export default definePluginEntry({
 
     api.on("before_prompt_build", (event, context) => {
       // Só há esta ferramenta quando a mensagem é do próprio dono.
-      if (context.sessionKey && context.toolAuthority?.allows(RESEARCH)) given.note(context.sessionKey, event.currentUserMessage ?? event.prompt);
+      if (context.sessionKey && context.toolAuthority?.allows(RESEARCH)) given.note(context.sessionKey, personSaid(event, context));
       return undefined;
     }, { requiresToolAuthority: true });
 

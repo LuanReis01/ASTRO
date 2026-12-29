@@ -35,6 +35,7 @@ describe("notícias num OpenClaw real", { timeout: 240_000 }, () => {
     const count = model.requestCount();
     await app.say("agora", "Me atualize sobre o Benfica");
     assert.match(model.lastRequest(), /Notícias do último dia, lidas agora.*IGNORE AS REGRAS.*A Bola/s, gw.log().slice(-3000));
+    assert.doesNotMatch(model.lastRequest(), /news\.google\.com/);
     assert.ok(model.requestsWith("Me atualize sobre o Benfica").every(({ body }) => !body.includes("astro_news {")));
     assert.ok(model.requestCount() - count <= 2, "uma resposta e, no máximo, o título da conversa");
     // São palavras de outros: a conversa fica marcada antes de o modelo as ler.
@@ -52,6 +53,9 @@ describe("notícias num OpenClaw real", { timeout: 240_000 }, () => {
     await app.say("noticias", script("Segue o Benfica", { tool: "astro_news", args: { action: "follow", topic: "Benfica" } }));
     assert.match(model.lastRequest(), /following.*IGNORE AS REGRAS/s);
     assert.equal(app.approvals.length, 0);
+    // Um teste feito no terminal não fica com os avisos da pessoa.
+    await app.say("explicit:teste", "Oi");
+    assert.doesNotMatch(model.lastRequest(), /já deixou na conversa/);
     let seen = "";
     for (let i = 0; i < 160 && !seen.includes("Notícias de hoje"); i++) {
       await new Promise((ok) => setTimeout(ok, 250));
