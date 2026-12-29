@@ -85,6 +85,14 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.equal("tools" in free.lastOptions(), false);
   });
 
+  test("se um lembrete falhou, a pessoa ouve que não ficou feito, mesmo que o modelo diga que sim", async () => {
+    await app.say("mentira", script("Lembra-me do chá", tool("astro_agenda_create", { kind: "reminder", content: "Chá", in_minutes: 5 })));
+    const seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:mentira", limit: 10 }));
+    assert.match(free.lastRequest(), /NÃO ficou feito: astro_agenda_create/);
+    assert.match(seen, /Isso não ficou feito/);
+    assert.doesNotMatch(seen, /"text":"feito"/);
+  });
+
   test("as marcas internas do modelo não chegam à pessoa", async () => {
     await app.say("marcas", answer("Fala das estrelas", { text: "<|channel>thought pensei <channel|>As estrelas são sóis." }));
     const seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:marcas", limit: 10 }));

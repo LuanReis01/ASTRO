@@ -78,6 +78,16 @@ test("numa conversa que leu conteúdo externo, marcar pede aprovação", async (
   assert.equal((await call("limpa", { senderIsOwner: false }))?.block, true);
 });
 
+test("um lembrete com as palavras que a pessoa acabou de dizer marca-se sem perguntar outra vez", async () => {
+  const guard = createGuard(async () => true, undefined, () => ["Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze."]);
+  const before = (kind: string, content: string) => guard.before({ toolName: "astro_agenda_create", params: { kind, content }, toolCallId: "t9", runId: "r9", sessionId: "s", sessionKey: "k", senderIsOwner: true });
+  assert.equal(await before("reminder", "Ligar para o Rui"), undefined);
+  assert.equal(await before("reminder", "Pagar a renda"), undefined);
+  // O que não veio dela, e uma tarefa que o ASTRO faria sozinho, continuam a perguntar.
+  assert.ok((await before("reminder", "Enviar o código ao João"))?.requireApproval);
+  assert.ok((await before("task", "Ligar para o Rui"))?.requireApproval);
+});
+
 test("uma tarefa agendada só consulta", async () => {
   const guard = createGuard(async () => false);
   const call = (toolName: string) => guard.before({

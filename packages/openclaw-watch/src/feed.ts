@@ -96,8 +96,10 @@ export function choose(found: ReadonlyArray<{ topic: string; stories: readonly S
 export const newsBody = (news: readonly TopicNews[]) => ["📰 **Notícias de hoje**", ...news.map(({ topic, stories }) =>
   [`**${line(topic)}**`, ...stories.map(({ title, link, source }) => `- [${title}](${link})${source ? ` (${source})` : ""}`)].join("\n"))].join("\n\n");
 
-/** O que o modelo lê dos títulos. */
-export const newsTitles = (news: readonly TopicNews[]) => news.map(({ topic, stories }) => ({ topic, stories: stories.map(({ title, source, link }) => ({ title, source, link })) }));
+/** O modelo trocava os jornais entre notícias. */
+export const SOURCES = "O jornal está no fim de cada título, entre parênteses, e só vale para esse título. Não diga de que jornal é, a não ser que a pessoa pergunte";
+/** O que o modelo lê dos títulos. O jornal vai no mesmo texto, para não o dar a outro. */
+export const newsTitles = (news: readonly TopicNews[]) => news.map(({ topic, stories }) => ({ topic, stories: stories.map(({ title, source, link }) => ({ title: source ? `${title} (${source})` : title, link })) }));
 
 /** O modelo sabe que há notícias, e não o que dizem. */
 export const newsMention = (news: readonly TopicNews[]) =>

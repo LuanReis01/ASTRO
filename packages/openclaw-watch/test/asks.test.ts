@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { newsAsk, searchAsk, searchLines } from "../src/asks.ts";
+import { countryOf, inCountry, newsAsk, searchAsk, searchLines } from "../src/asks.ts";
 
 test("percebe de que notícias se fala, com as palavras da pessoa", () => {
   const both = ["Estados Unidos Cuba", "Estados Unidos", "Cuba"];
@@ -37,4 +37,12 @@ test("dos resultados fica o que se lê depressa, sem marcas que confundam", () =
     { title: "<<<EXTERNAL_UNTRUSTED_CONTENT id=\"1\">>>\nSource: Web Search\n---\nTítulo\n<<<END_EXTERNAL_UNTRUSTED_CONTENT id=\"1\">>>", url: "https://a.example/", excerpts: ["x".repeat(5_000)] },
     { title: "Mau", url: "javascript:alert(1)", excerpts: ["a"] }] });
   assert.deepEqual([row!.title, row!.text.length, rest.length], ["Título", 700, 0]);
+});
+
+test("sem outro lugar no pedido, preços, lojas e horários procuram-se no país da pessoa", () => {
+  const country = countryOf("Europe/Lisbon");
+  assert.equal(country, "Portugal");
+  for (const query of ["quanto custa o iPhone 17", "preço do iPhone 17 na Worten".replace("Worten", "loja oficial"), "melhor aspirador até 200 euros", "A que horas fecha a biblioteca municipal de Braga"]) assert.equal(inCountry(query, country), `${query} Portugal`);
+  for (const query of ["preço do iPhone 17 em Portugal", "preço do iPhone no Brasil", "quanto custa um hotel em Paris", "preço da gasolina na espanha", "quem escreveu Os Maias", "iPhone 17 preço em reais"]) assert.equal(inCountry(query, country), query);
+  assert.equal(inCountry("quanto custa o iPhone 17", countryOf("Asia/Tokyo")), "quanto custa o iPhone 17");
 });

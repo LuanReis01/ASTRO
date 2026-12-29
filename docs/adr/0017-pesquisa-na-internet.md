@@ -12,6 +12,7 @@ A pesquisa estava desligada até se escolher um fornecedor. O dono não quer pag
 - **O fornecedor fica escrito na configuração.** Sem ele, os modelos da OpenAI usam a sua própria pesquisa, que não passa pelos plugins.
 - **O plugin instala-se com o OpenClaw**, na mesma versão e com soma de verificação.
 - **Um pedido simples pesquisa-se logo (2026-12-28).** "Pesquise X" ou "quanto custa X" procura-se com as palavras da pessoa enquanto a resposta se prepara, em até 2,5 segundos, e poupa uma volta ao modelo. Não se faz se a mensagem fala de coisas pessoais, tem um número comprido ou pede algo a fundo: aí decide o modelo. Dos resultados vão os 5 primeiros, com 700 letras cada.
+- **Preços, lojas e horários procuram-se no país da pessoa (2026-12-29).** O ASTRO fala português do Brasil e trazia preços em reais. O país vem do fuso horário configurado e junta-se à pesquisa, também às que o modelo escreve, se o pedido não disser outro lugar.
 - **Só pesquisa.** Abrir páginas escolhidas pelo modelo continua fechado (ADR 4).
 - **Depois de uma pesquisa, a conversa fica exposta:** guardar algo em nome do dono pede aprovação (ADR 7).
 

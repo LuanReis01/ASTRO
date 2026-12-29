@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { honest, outcome } from "../src/outcome.ts";
+
+const call = (id: string, name: string, args: object = {}) => ({ type: "toolCall", id, name, arguments: args });
+const asks = (...content: object[]) => ({ role: "assistant", content }) as never;
+const gives = (toolCallId: string, text: string, isError = false) => ({ role: "toolResult", toolCallId, isError, content: [{ type: "text", text }] }) as never;
+const REFUSED = '{"status":"error","tool":"astro_agenda_create","error":"Plugin approval required (no approval route)"}';
+const rui = { kind: "reminder", content: "Ligar para o Rui", time: "10:00" };
+const rent = { kind: "reminder", content: "Pagar a renda", time: "11:00" };
+const both = outcome([asks(call("1", "astro_agenda_create", rui), call("2", "astro_agenda_create", rent)), gives("1", REFUSED), gives("2", REFUSED)]);
+
+test("sabe o que falhou, o que ficou feito e o que uma nova tentativa resolveu", () => {
+  assert.deepEqual([both.failed.length, both.done], [2, false]);
+  const half = outcome([asks(call("1", "astro_agenda_create", rui), call("2", "astro_agenda_create", rent)), gives("1", '{"next":"amanhã"}'), gives("2", REFUSED)]);
+  assert.deepEqual([half.failed.length, half.done], [1, true]);
+  const fixed = outcome([asks(call("1", "astro_agenda_create", rui)), gives("1", 'Validation failed for tool "astro_agenda_create"'), asks(call("2", "astro_agenda_create", rui)), gives("2", "{}")]);
+  assert.deepEqual([fixed.failed.length, fixed.done], [0, true]);
+});
+
+test("uma consulta que falha não é uma ação por fazer", () => {
+  for (const [name, args] of [["web_search", {}], ["astro_news", {}], ["astro_news", { action: "read" }], ["astro_home_list", {}], ["astro_weather", {}]] as const) {
+    assert.deepEqual(outcome([asks(call("1", name, args)), gives("1", "x", true)]).failed, [], name);
+  }
+});
+
+test("a resposta não pode dar por feito o que falhou", () => {
+  for (const lie of [
+    // O que o Gemma disse no ASTRO verdadeiro, com os dois pedidos recusados.
+    "Não consegui marcar os lembretes agora. Amanhã, às 10h, te lembro de ligar para o Rui e, às 11h, de pagar a renda.",
+    "Marcado.", "Pronto! Amanhã eu aviso você.", "Combinado: ligar para o Rui às 10h.", "Quer mais alguma coisa?", "Fica o aviso de pagar a renda. O outro não deu.",
+  ]) assert.equal(honest(lie, both.failed), false, lie);
+  for (const truth of [
+    "Não consegui marcar os lembretes: faltou a sua autorização.", "Os lembretes de ligar para o Rui e pagar a renda não ficaram marcados.",
+    "Isso não ficou marcado. Quer que eu tente de novo ligar para o Rui?", "Falhou. Se você autorizar, marco o de ligar para o Rui e o da renda.",
+  ]) assert.equal(honest(truth, both.failed), true, truth);
+  assert.equal(honest("Marcado.", []), true);
+});
+
+test("com uma parte feita, só essa se pode confirmar", () => {
+  const { failed } = outcome([asks(call("1", "astro_agenda_create", rui), call("2", "astro_agenda_create", rent)), gives("1", "{}"), gives("2", REFUSED)]);
+  assert.equal(honest("Amanhã às 10h te lembro de ligar para o Rui. O de pagar a renda não ficou marcado.", failed), true);
+  assert.equal(honest("Amanhã te lembro de ligar para o Rui e de pagar a renda.", failed), false);
+});
