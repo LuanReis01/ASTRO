@@ -227,7 +227,8 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 
 /* Com o teclado aberto há pouco espaço: fica para o que se escreve e se lê. */
 .typing .composer { padding-bottom: .5rem; }
-.typing .needs { max-height: 100%; padding-bottom: 1rem; }
+.typing .talk:not(.open) > .stage > :is(.side, .ear) { display: none; }
+.typing .needs { padding-top: max(1rem, env(safe-area-inset-top)); max-height: 100%; padding-bottom: 1rem; }
 @media (max-width: 47.99rem) {
   .typing .talk.open > .stage { display: none; }
   .typing .talk.open > main { padding-top: env(safe-area-inset-top); }

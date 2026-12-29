@@ -254,6 +254,7 @@ describe("a página no iPhone", { timeout: 240_000 }, () => {
       await keyboard(330);
       const box = (await field.boundingBox())!;
       assert.ok(box.y >= 0 && box.y + box.height <= 330, `${label} está entre ${box.y} e ${box.y + box.height}`);
+      assert.equal(await phone.getByRole("button", { name: "Conversas", exact: true }).isVisible(), false, "o botão ficava por cima do pedido");
       if (!tap) await shot(phone, "iphone-pin-teclado");
       await field.fill("482913");
     }
