@@ -11,9 +11,9 @@ describe("um modelo que recusou", () => {
   const chain = (...models: string[]) => { time = 0; return createChain(models, () => time); };
 
   test("sem recusas segue a configuração", () => assert.equal(chain(GEMMA, HAIKU).route(), undefined));
-  test("fica de fora 10 minutos, e depois o dobro, até 2 horas", () => {
+  test("fica de fora 10 minutos, e depois o dobro, até meia hora", () => {
     const models = chain(GEMMA, HAIKU);
-    for (const minutes of [10, 20, 40, 80, 120, 120]) {
+    for (const minutes of [10, 20, 30, 30]) {
       models.refused(GEMMA);
       time += minutes * MIN - 1;
       assert.deepEqual(models.route(), { providerOverride: "anthropic", modelOverride: "claude-haiku-5-5", fallbacksOverride: [] });

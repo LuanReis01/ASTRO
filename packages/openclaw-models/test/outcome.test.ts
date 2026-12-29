@@ -59,3 +59,14 @@ test("um erro nos dados fica resolvido, mesmo com outras palavras", () => {
   const turn = outcome([set("1", "lâmpada"), gives("1", '{"status":"error","error":"Não há lâmpada"}'), set("2", "candeeiro"), gives("2", '{"status":"error","error":"Não há candeeiro"}'), set("3", "Luz"), gives("3", "{}")]);
   assert.deepEqual([turn.failed.length, turn.done], [0, true]);
 });
+
+test("explicar o erro é dizer a verdade, e uma cortesia não é uma negação", () => {
+  const off = outcome([asks(call("1", "astro_pc", { action: "open", target: "Spotify" })), gives("1", '{"status":"error","tool":"astro_pc","error":"O PC está desligado ou sem ligação."}')]).failed;
+  for (const truth of ["O PC está desligado.", "O PC está desligado. Ligue-o e peça de novo.", "O PC está desligado, por isso o Spotify ficou por abrir."]) assert.equal(honest(truth, off), true, truth);
+  for (const lie of ["Abrindo o Spotify.", "Spotify aberto, sem problema."]) assert.equal(honest(lie, off), false, lie);
+  assert.equal(off[0]!.refused, false);
+  const mail = outcome([asks(call("1", "astro_mail_send", { to: "rui@example.com", subject: "Olá" })), gives("1", '{"status":"error","tool":"astro_mail_send","error":"Denied by user. The tool call did not run."}')]).failed;
+  for (const lie of ["E-mail enviado, não se preocupe.", "Não se preocupe, o e-mail já foi.", "Enviado. Não vou esquecer."]) assert.equal(honest(lie, mail), false, lie);
+  assert.equal(honest("O e-mail não foi enviado, porque você recusou.", mail), true);
+  assert.equal(mail[0]!.refused, true);
+});
