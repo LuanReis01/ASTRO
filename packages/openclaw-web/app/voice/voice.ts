@@ -1,3 +1,4 @@
+import { isHidden, isPhone } from "../phone.ts";
 import type { Approval, Reply, Store } from "../store.ts";
 import { decision, MAIL, readAloud } from "./consent.ts";
 import { openMicrophone, reason, type Microphone } from "./microphone.ts";
@@ -89,6 +90,10 @@ export class Voice {
   readonly #windows = new BroadcastChannel("astro-voz");
   #state: VoiceState = { mode: "off", problem: undefined, asks: false };
   #session: AbortController | undefined;
+  /** Deixa outra janela ouvir. Só existe enquanto é a vez desta. */
+  #yield: (() => void) | undefined;
+  /** Num telemóvel, volta a ligar-se quando a página estiver outra vez à vista. */
+  #again = false;
   #context: AudioContext | undefined;
   #mouth: Mouth | undefined;
   #analyser: AnalyserNode | undefined;
@@ -133,6 +138,7 @@ export class Voice {
       void this.#store.readPersonal();
       this.restore();
     };
+    if (isPhone()) document.addEventListener("visibilitychange", () => void this.#seen());
     store.follow((reply) => this.#reply(reply));
     store.watch(() => { this.#moved(); this.#learn(); this.#decided(); });
   }
@@ -183,11 +189,29 @@ export class Voice {
   }
 
   #suspend(): void {
+    this.#again = false;
     this.#close();
     this.#set({ mode: "off", problem: undefined });
   }
 
+  /** Um separador esquecido no telemóvel não ouve, e não pode impedir o que está à vista de ouvir. */
+  async #seen(): Promise<void> {
+    if (isHidden()) {
+      this.#yield?.();
+      this.#yield = undefined;
+      if (this.#state.mode !== "elsewhere") return;
+      this.#suspend();
+      this.#again = true;
+      return;
+    }
+    if (this.#again) return void this.start();
+    const signal = this.#session?.signal;
+    if (!signal || this.#yield) return;
+    if (!await this.#claim(signal) && !signal.aborted) void this.start();
+  }
+
   async start(): Promise<void> {
+    this.#again = false;
     this.#close();
     const session = (this.#session = new AbortController());
     const { signal } = session;
@@ -200,7 +224,9 @@ export class Voice {
       if (signal.aborted) return;
       console.error(error);
       this.#close();
-      this.#set({ mode: "off", problem: reason(error) ?? "Não consegui ligar a voz neste navegador." });
+      // Se a página se escondeu a meio, não foi a pessoa que recusou o microfone.
+      this.#again = isPhone() && isHidden();
+      this.#set({ mode: "off", problem: this.#again ? undefined : reason(error) ?? "Não consegui ligar a voz neste navegador." });
     }
   }
 
@@ -215,6 +241,7 @@ export class Voice {
     this.#endConversation();
     this.#session?.abort();
     this.#session = undefined;
+    this.#yield = undefined;
     this.#forget();
     this.#mouth?.quiet();
     this.#mouth = undefined;
@@ -236,19 +263,30 @@ export class Voice {
 
   /** Duas janelas a ouvir responderiam as duas. Fica a primeira, e a outra espera pela vez. */
   async #onlyHere(signal: AbortSignal): Promise<void> {
-    const hold = () => new Promise<void>((free) => signal.addEventListener("abort", () => free(), { once: true }));
-    const first = await new Promise<boolean>((ok) => {
-      void navigator.locks.request("astro-voz", { ifAvailable: true }, (lock) => {
-        ok(lock !== null);
-        return lock ? hold() : undefined;
-      });
-    });
-    if (first || signal.aborted) return;
+    if (await this.#claim(signal) || signal.aborted) return;
     this.#set({ mode: "elsewhere" });
     await new Promise<void>((ok, fail) => {
-      navigator.locks.request("astro-voz", { signal }, () => { ok(); return hold(); }).catch(fail);
+      navigator.locks.request("astro-voz", { signal }, () => { ok(); return this.#hold(signal); }).catch(fail);
     });
     this.#set({ mode: "starting" });
+  }
+
+  /** Fica com a vez, se nenhuma outra janela a tiver. */
+  #claim(signal: AbortSignal): Promise<boolean> {
+    return new Promise((ok) => {
+      void navigator.locks.request("astro-voz", { ifAvailable: true }, (lock) => {
+        ok(lock !== null);
+        return lock ? this.#hold(signal) : undefined;
+      });
+    });
+  }
+
+  #hold(signal: AbortSignal): Promise<void> {
+    return new Promise((free) => {
+      if (signal.aborted) return free();
+      this.#yield = free;
+      signal.addEventListener("abort", () => free(), { once: true });
+    });
   }
 
   async #open(signal: AbortSignal): Promise<void> {

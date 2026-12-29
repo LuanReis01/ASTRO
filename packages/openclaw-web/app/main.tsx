@@ -1,13 +1,16 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Alerts } from "./alerts.ts";
-import { App } from "./App.tsx";
+import { App, openFromAlert } from "./App.tsx";
 import { Fresh, nothingTyped } from "./fresh.ts";
 import { Store } from "./store.ts";
+import { fitKeyboard } from "./viewport.ts";
 import { Training } from "./voice/training.ts";
 import { Voice } from "./voice/voice.ts";
 import "./app.css";
 
+openFromAlert();
+fitKeyboard();
 const store = new Store();
 const voice = new Voice(store);
 const training = new Training(store);

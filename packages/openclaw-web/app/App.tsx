@@ -18,6 +18,15 @@ import { when } from "./words.ts";
 /** Guardado só nesta janela: ao recarregar fica como estava, e uma janela nova abre só com o ASTRO. */
 const OPEN = "astro.conversas";
 
+/** Com "?ler" no endereço, tocou-se num aviso com a página fechada: abre com o texto à vista. */
+export function openFromAlert(): void {
+  const address = new URL(location.href);
+  if (!address.searchParams.has("ler")) return;
+  address.searchParams.delete("ler");
+  history.replaceState(null, "", address);
+  sessionStorage.setItem(OPEN, "1");
+}
+
 interface Parts {
   readonly store: Store;
   readonly voice: Voice;
@@ -74,6 +83,11 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
     store.open(key);
     setListOpen(false);
   };
+
+  useEffect(() => {
+    alerts.onOpen = () => { setLesson(false); setSafetyOpen(false); show(true); };
+    return () => { alerts.onOpen = undefined; };
+  });
 
   // Fechar a página a meio não pode deixar as outras janelas caladas.
   useEffect(() => {
