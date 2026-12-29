@@ -92,7 +92,7 @@ export async function readForecast(get: Get, place: Place, now = Date.now(), sig
 }
 
 /** Códigos da Organização Meteorológica Mundial. */
-function sky(code: number): string {
+export function sky(code: number): string {
   if (code === 0) return "céu limpo";
   if (code <= 2) return "sol com algumas nuvens";
   if (code === 3) return "nublado";
@@ -106,13 +106,13 @@ function sky(code: number): string {
   return "tempo incerto";
 }
 
-const wet = ({ chance, rain }: Hour) => chance >= 50 && rain >= 0.2;
+export const wet = ({ chance, rain }: Hour) => chance >= 50 && rain >= 0.2;
 const hourIn = (time: number, zone: string) =>
   `${Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: zone }).format(time))}h`;
-const dayIn = (time: number, zone: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: zone }).format(time);
+export const dayIn = (time: number, zone: string) => new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone: zone }).format(time);
 
 /** "das 15h às 18h", no que falta desse dia. */
-function wetTimes({ hours, place: { zone } }: Forecast, day: string, now: number): string[] {
+export function wetTimes({ hours, place: { zone } }: Forecast, day: string, now: number): string[] {
   const spans: Array<{ from: number; to: number }> = [];
   for (const hour of hours) {
     if (!wet(hour) || hour.start + HOUR <= now || dayIn(hour.start, zone) !== day) continue;

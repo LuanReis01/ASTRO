@@ -18,6 +18,7 @@ O dono quer dizer "lembra-me às 18h" ou "todos os dias às 8h faz isto", e rece
 - **O resumo da manhã vai com a primeira mensagem do dia**, que começa às 4h, e não gasta um pedido a mais. Sem nada marcado, não há resumo.
 - **O modelo recebe as horas em cada mensagem.** O OpenClaw só lhe diz a data, e "daqui a 20 minutos" falhava.
 - **Se o ASTRO esteve parado**, cada entrada avisa uma vez ao voltar e diz para quando era.
+- **Perguntar só pelos compromissos de um dia responde-se sem o modelo (2026-12-29):** [ADR 42](0042-respostas-prontas.md).
 
 ## Limitações
 

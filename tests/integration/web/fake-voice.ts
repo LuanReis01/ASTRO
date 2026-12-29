@@ -35,7 +35,7 @@ export function readWav(file: Buffer): Float32Array {
 export async function startFakeVoice() {
   const dir = mkdtempSync(join(tmpdir(), "astro-voz-"));
   const socket = join(dir, "voz.sock");
-  const transcripts: string[] = [];
+  const transcripts: Array<string | { readonly text: string; readonly voice: readonly number[] }> = [];
   const heard: Float32Array[] = [];
   const spoken: string[] = [];
   let seconds = 1;
@@ -43,9 +43,11 @@ export async function startFakeVoice() {
     const chunks: Buffer[] = [];
     req.on("data", (d: Buffer) => chunks.push(d)).on("end", () => {
       const body = Buffer.concat(chunks);
-      if (req.url === "/transcrever?chamada") {
+      if (req.url?.startsWith("/transcrever?chamada")) {
         heard.push(readWav(body));
-        res.end(transcripts.shift() ?? "");
+        const next = transcripts.shift() ?? "";
+        const { text, voice } = typeof next === "string" ? { text: next } : next;
+        res.end(req.url.endsWith("&voz") ? JSON.stringify({ text, voice: voice && Buffer.from(Float32Array.from(voice).buffer).toString("base64") }) : text);
       } else {
         spoken.push(body.toString("utf8"));
         res.end(wav(Float32Array.from({ length: seconds * RATE }, (_, i) => 0.2 * Math.sin(i / 8))));
@@ -55,8 +57,8 @@ export async function startFakeVoice() {
   await new Promise<void>((ok) => server.listen(socket, ok));
   return {
     socket,
-    /** O que vai devolver nas próximas transcrições, por ordem. */
-    expect: (...texts: string[]) => { transcripts.push(...texts); },
+    /** O que vai devolver nas próximas transcrições, por ordem, e com que voz. */
+    expect: (...texts: typeof transcripts) => { transcripts.push(...texts); },
     /** Quanto dura cada fala a partir de agora. */
     speakFor: (value: number) => { seconds = value; },
     heard, spoken,

@@ -22,7 +22,7 @@ function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, li
   return wav(out);
 }
 
-describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }, () => {
+describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   const browsers: Browser[] = [];
   const errors: string[] = [];
@@ -266,6 +266,27 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     assert.equal(voice.heard.length, heard + 2, "transcreveu na pausa e no fim");
     await talk.locator(".said", { hasText: "Às dez." }).waitFor({ state: "attached" });
     assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Me lembra amanhã de regar as plantas.", "Liga a música.", "Às dez."]);
+    await browser.close();
+  });
+
+  test("numa conversa aberta só ouve quem chamou, e o nome deixa entrar outra pessoa", async () => {
+    const file = join(dir, "pessoas.wav");
+    writeFileSync(file, scene(50, [10, QUESTION], [19, OVER], [26, QUESTION]));
+    const [owner, other] = [[1, 0.2, 0], [0, 0.2, 1]];
+    voice.expect({ text: "Astro, que horas é a reunião?", voice: owner }, { text: "Passa o sal, por favor.", voice: other }, { text: "Astro, e amanhã, será que vai chover?", voice: other });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    await listen(talk);
+    await talk.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor({ state: "attached", timeout: 45_000 });
+    assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Que horas é a reunião?", "E amanhã, será que vai chover?"]);
+    assert.match(gw.log(), /numa conversa aberta: outra-voz/);
     await browser.close();
   });
 

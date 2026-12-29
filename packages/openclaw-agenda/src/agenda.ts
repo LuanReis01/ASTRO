@@ -35,6 +35,13 @@ export interface Notice {
   readonly sessionKey: string;
 }
 
+/** Um lembrete num certo dia. */
+export interface Coming {
+  readonly content: string;
+  /** Hora local, "HH:MM". */
+  readonly at: string;
+}
+
 export interface Told {
   readonly body: string;
   readonly dueAt: Date;
@@ -180,6 +187,15 @@ export class Agenda {
       `insert into memory.briefings (day, run_id) values (${DAY}, $3)
        on conflict (day) do update set day = excluded.day returning run_id`, [now, this.#zone, runId]);
     return day!.run_id === runId;
+  }
+
+  /** Os lembretes de um dia, AAAA-MM-DD, incluindo os que se repetem e tocam antes disso. */
+  async on(date: string, now = new Date()): Promise<Coming[]> {
+    return (await this.#pool.query<Coming>(
+      `select a.content, to_char(upcoming.at at time zone $2, 'HH24:MI') as at from memory.agenda a,
+         lateral (select ${next("a", "greatest($3::timestamptz, ($1::date::timestamp at time zone $2) - interval '1 second')")} as at) upcoming
+       where a.kind = 'reminder' and a.next_at is not null and upcoming.at < ($1::date + 1)::timestamp at time zone $2 order by upcoming.at`,
+      [date, this.#zone, now])).rows;
   }
 
   /** O que falta até ao fim do dia de hoje. */

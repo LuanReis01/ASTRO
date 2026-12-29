@@ -1,9 +1,10 @@
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sherpa from "sherpa-onnx-node";
 import { decode, encode, InputError, RATE, split, type Format } from "./audio.ts";
-import { VOICES, type VoiceId } from "./models.ts";
+import { SPEAKER, VOICES, type VoiceId } from "./models.ts";
 import { Pocket } from "./pocket.ts";
 import { speakable } from "./text.ts";
 
@@ -11,6 +12,8 @@ export interface Engine {
   readonly voice: VoiceId;
   /** Texto dito no áudio. Vazio quando não há fala. `called`: deve começar pelo nome do ASTRO. Não chega a começar se `signal` já tiver sido cancelado. */
   transcribe(audio: Uint8Array, called?: boolean, signal?: AbortSignal): Promise<string>;
+  /** Números que dizem como é a voz de quem falou, para comparar com outra. Nada, se falou pouco. */
+  voiceprint(audio: Uint8Array): Promise<Float32Array | undefined>;
   speak(text: string, format: Format): Promise<Buffer>;
   /** O mesmo, num WAV que chega à medida que é dito. */
   stream(text: string, signal: AbortSignal): AsyncIterable<Uint8Array>;
@@ -18,6 +21,8 @@ export interface Engine {
 
 export const MAX_TEXT = 5_000;
 const THREADS = 2;
+/** Com menos som do que isto, duas vozes da mesma pessoa já não se parecem. */
+const ENOUGH = 1.5 * RATE;
 
 /**
  * "Oi, Astro.", na voz do ASTRO. Ouvido antes da gravação, diz ao Parakeet a língua e o nome que aí vêm. Sem isto,
@@ -143,6 +148,9 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     },
   });
   const speaker = await createSpeaker(dir, voice);
+  // Uma instalação antiga pode ainda não o ter: sem ele, ouve-se toda a gente.
+  const people = join(dir, SPEAKER.name);
+  const speakers = existsSync(people) ? new sherpa.SpeakerEmbeddingExtractor({ model: people, numThreads: 1, provider: "cpu" }) : undefined;
   const greeting = await decode(await readFile(GREETING));
 
   const read = async (samples: Float32Array): Promise<{ text: string; tokens: string[]; timestamps: number[] }> => {
@@ -192,6 +200,13 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
         }
         return texts.filter(Boolean).join(" ");
       });
+    },
+    async voiceprint(audio) {
+      const samples = await decode(audio);
+      if (!speakers || samples.length < ENOUGH) return undefined;
+      const stream = speakers.createStream();
+      stream.acceptWaveform({ samples, sampleRate: RATE });
+      return speakers.compute(stream, false);
     },
     async speak(text, format) {
       const spoken = prepare(text);

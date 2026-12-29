@@ -1,5 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { allowedByPolicy, keepUndo } from "@astro/policy";
+import { allowedByPolicy, isMine, keepUndo } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -107,12 +107,8 @@ export default definePluginEntry({
       const saved = await routines.get(name);
       return saved && allowed() ? perform(saved, runId) : undefined;
     });
-    // O OpenClaw não diz a este hook quem escreveu: a página do dono, que tem este acesso, marca o pedido antes de o enviar.
-    api.registerGatewayMethod("astro.home.mine", async ({ params, respond }) => {
-      shortcut.expect(params["runId"]);
-      respond(true, {});
-    }, { scope: "operator.admin" });
     api.on("before_agent_reply", async (event, { runId }) => {
+      if (isMine(runId)) shortcut.expect(runId);
       const text = await shortcut.reply(event.cleanedBody, runId);
       if (text === undefined) return undefined;
       // O modelo não chega a ver esta ordem, por isso conta-se aqui. Não se espera: a luz já respondeu.

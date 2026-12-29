@@ -97,18 +97,36 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
 
   test("um dispositivo com acesso limitado não vê nem envia nada", async () => {
     const asked = google.asked.length;
-    // De minuto a minuto o ASTRO lê sozinho os próximos compromissos, e isso não é a visita.
-    const byItself = (one: string) => /^GET .*[?&]maxResults=20(?:&|$)/.test(one);
+    // O ASTRO lê sozinho os próximos compromissos e os dias de hoje e de amanhã, e isso não é a visita: ela pede março.
+    const hers = (one: string) => !/^GET \/calendar\//.test(one) || one.includes("2027-03");
     const guest = await pair(gw, { limited: true, answer: "allow-once" });
     app.close();
     try {
-      await guest.say("visita", script("O que há?", list(today), read, send("Olá"), create));
+      await guest.say("visita", script("O que há?", list("2027-03-01"), read, send("Olá"), create));
       assert.doesNotMatch(JSON.stringify(model.lastTools()), /astro_(mail|calendar)/);
-      assert.deepEqual(google.asked.slice(asked).filter((one) => !byItself(one)), []);
+      assert.deepEqual(google.asked.slice(asked).filter(hers), []);
+      // Nem o que o dono ouviria sem o modelo: a visita não pode marcar o pedido como dele.
+      await assert.rejects(guest.request("astro.mine", { runId: guest.nextId("visita") }));
     } finally {
       guest.close();
       app = await pair(gw, { answer: "deny" });
     }
+  });
+
+  test("“o que eu tenho hoje?” responde-se sem o modelo, e o modelo fica a saber", async () => {
+    const asked = model.requestCount();
+    await app.request("astro.mine", { runId: app.nextId("direta") });
+    await app.say("direta", "O que eu tenho hoje?");
+    assert.equal(model.requestCount(), asked);
+    // O histórico grava-se um instante depois de a resposta acabar.
+    const reply = /Hoje você tem uma coisa: o dia todo, Reunião com o contador\./;
+    const history = async () => JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:direta", limit: 10 }));
+    for (let i = 0; i < 50 && !reply.test(await history()); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(await history(), reply);
+    await app.say("direta", "A que horas é a reunião?");
+    assert.match(model.lastRequest(), /Você já respondeu, antes desta mensagem: à pergunta sobre o que ele tem marcado hoje.*Não repita/);
+    assert.match(model.lastRequest(), /hoje e de amanhã, já lido agora.*Reunião com o contador/s);
+    assert.equal(await exposed(), false);
   });
 
   test("a primeira conversa do dia traz o calendário de hoje", async () => {
@@ -120,8 +138,10 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
 
   test("com o Google em baixo, o ASTRO responde na mesma e diz que falta o calendário", async () => {
     google.fail(true);
-    await db.pool.query("truncate memory.briefings");
     try {
+      // Mesmo falhado, um evento novo deita fora o que se tinha lido de avanço.
+      await app.say("falha", script("Marca o dentista", create));
+      await db.pool.query("truncate memory.briefings");
       await app.say("manha2", "Bom dia outra vez");
       assert.match(model.lastRequest(), /Google Calendar não respondeu/);
     } finally {

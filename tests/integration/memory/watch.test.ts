@@ -54,6 +54,20 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     await app.say("outra2", "Conta uma piada");
     assert.doesNotMatch(model.lastRequest(), /Tempo em Lisboa/);
 
+    // O mesmo pedido, feito pela página do dono, nem chega ao modelo.
+    const asked = model.requestCount();
+    await app.request("astro.mine", { runId: app.nextId("direta") });
+    await app.say("direta", "Vai chover hoje?");
+    await app.request("astro.mine", { runId: app.nextId("direta") });
+    await app.say("direta", "E amanhã?");
+    assert.equal(model.requestCount(), asked);
+    // O histórico grava-se um instante depois de a resposta acabar.
+    const both = /hoje (?:ainda )?deve chover.*amanhã não deve chover em Lisboa/s;
+    for (let i = 0; i < 50 && !both.test(await history("direta")); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(await history("direta"), both);
+    await app.say("direta", "Obrigado");
+    assert.match(model.lastRequest(), /Você já respondeu, antes desta mensagem: à pergunta sobre o tempo.*Não repita/);
+
     await db.pool.query("truncate memory.briefings");
     await app.say("manha", "Bom dia");
     assert.match(model.lastRequest(), /Tempo em Lisboa.*primeira conversa do dia/s);

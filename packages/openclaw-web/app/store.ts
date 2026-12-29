@@ -102,6 +102,12 @@ export interface State {
   readonly safety: Safety | undefined;
 }
 
+/** O que se ouviu numa gravação, e como é a voz de quem falou, em números, se falou o bastante. */
+export interface Transcript {
+  readonly text: string;
+  readonly voice: Float32Array | undefined;
+}
+
 /** O que se sabe de uma resposta a chegar, para quem a acompanha de fora do ecrã. */
 export interface Reply {
   /** O mesmo identificador do envio. Um pedido de autorização não o traz. */
@@ -580,8 +586,8 @@ export class Store {
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
-      // Uma ordem curta pode ser para a casa, que a cumpre sem esperar pelo modelo. Sem casa ligada, este pedido não existe.
-      if (message.text.length <= 60 && !message.docs.length) this.#connection.request("astro.home.mine", { runId: message.id }).catch(() => undefined);
+      // Um pedido curto pode ter resposta sem o modelo: uma ordem para a casa, o tempo ou a agenda. Só ao dono.
+      if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.
@@ -676,13 +682,15 @@ export class Store {
   /**
    * O que se disse nesta gravação. `id` é o do envio que se segue, para o modelo saber que foi falado, e se começou pelo nome.
    * Um pedido pode vir em partes: outra gravação da mesma `part` substitui a que ainda se está a transcrever.
+   * As partes trazem também como é a voz.
    */
-  async hear(audio: string, id: string, named = true, part?: number): Promise<string> {
-    return (await this.#connection.request<{ text: string }>("astro.voice.hear", { audio, sendId: id, named, part }, 60_000)).text;
+  async hear(audio: string, id: string, named = true, part?: number): Promise<Transcript> {
+    const { text, voice } = await this.#connection.request<{ text: string; voice?: string }>("astro.voice.hear", { audio, sendId: id, named, part }, 60_000);
+    return { text, voice: voice === undefined ? undefined : new Float32Array(Uint8Array.from(atob(voice), (c) => c.charCodeAt(0)).buffer) };
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
-  note(over: "engano" | "interrompeu" | "ignorou" | "sem-nome" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
   times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }
