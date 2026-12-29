@@ -1,7 +1,10 @@
 // Pergunta ao modelo verdadeiro o que faria com cada pedido de pedidos.json. As ferramentas são simuladas: nada acontece.
-// Uso: node corre.mjs [--lote 1|2] [--max 15] [--teto 1500] [--so id,id]
+// Uso: node corre.mjs [--lote 1|2] [--max 15] [--teto 1500] [--dia 2000] [--so id,id [--repetir]]
 // Cada corrida continua onde a anterior parou (resultados.json). --max limita os casos, e --teto os neurons.
+// --dia é o máximo em 24 horas, somando todas as corridas (gasto.json), para a pessoa ficar sempre com quota.
+// --so segue a ordem da lista e salta os que já correram com esta gravação, menos com --repetir.
 // Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente. Nunca os mostra.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 // A guarda do ASTRO, a verdadeira: promessas, marcas internas, ferramentas que falham e respostas lentas. Na VM, steady.ts, mend.ts e outcome.ts ficam ao lado deste ficheiro.
 const { steady } = await import(existsSync(new URL("./steady.ts", import.meta.url)) ? "./steady.ts" : "../../packages/openclaw-models/src/steady.ts");
@@ -12,7 +15,7 @@ if (!token || !account) throw new Error("Faltam CLOUDFLARE_API_TOKEN e CLOUDFLAR
 const { open: OPEN, groups, system, world, requests } = JSON.parse(readFileSync(new URL("./pedidos.json", import.meta.url), "utf8"));
 const RESULTS = new URL("./resultados.json", import.meta.url);
 const results = existsSync(RESULTS) ? JSON.parse(readFileSync(RESULTS, "utf8")) : {};
-const batch = Number(flag("lote") ?? 0), max = Number(flag("max") ?? 15), cap = Number(flag("teto") ?? 1500), only = flag("so")?.split(",");
+const batch = Number(flag("lote") ?? 0), max = Number(flag("max") ?? 15), cap = Number(flag("teto") ?? 1500), day = Number(flag("dia") ?? 2000), only = flag("so")?.split(",");
 
 const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Diz que vai fazer, ou que já fez, uma coisa que precisa de uma ferramenta. */
@@ -269,22 +272,39 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
   return finish(done.some(({ name }) => name !== OPEN) ? "ferramenta errada" : "não agiu");
 }
 
-const chosen = requests.filter((one) => only ? only.includes(one.id) : (!batch || one.lote === batch) && !results[one.id]).filter(({ body }) => body).slice(0, max);
+const mark = ({ body }) => createHash("sha256").update(JSON.stringify(body)).digest("hex").slice(0, 12);
+const chosen = (only
+  ? only.map((id) => requests.find((one) => one.id === id) ?? (() => { throw new Error(`Não há nenhum caso ${id}`); })())
+    .filter((one) => process.argv.includes("--repetir") || results[one.id]?.gravado !== mark(one))
+  : requests.filter((one) => (!batch || one.lote === batch) && !results[one.id])).filter(({ body }) => body).slice(0, max);
+
+const DAY_MS = 24 * 3_600_000, LEDGER = new URL("./gasto.json", import.meta.url);
+// Sem registo ainda, conta o que as respostas guardadas gastaram.
+const ledger = existsSync(LEDGER) ? JSON.parse(readFileSync(LEDGER, "utf8"))
+  : Object.values(results).flatMap(({ raw = [] }) => raw.map(({ at, input = 0, output = 0 }) => ({ at, neurons: cost(input, output) })));
+const lately = () => ledger.filter(({ at }) => Date.now() - Date.parse(at) < DAY_MS).reduce((sum, { neurons }) => sum + neurons, 0);
+/** O que um caso pode ainda gastar: três voltas. */
+const ROOM = 170;
 const show = (id, one) => {
   console.log(`${one.verdict === "certo" ? "ok  " : "FALHA"} ${id}: "${one.diz}"${one.verdict === "certo" ? "" : `  -> ${one.verdict}`}`);
   console.log(`      ${one.done.map(({ name, args }) => `${name} ${JSON.stringify(args)}`).join(" | ").slice(0, 300) || "nenhuma ferramenta"} (${one.ms} ms${one.ready ? `, já tinha a pesquisa${one.done.length ? " e procurou outra vez" : ""}` : ""}${one.retries ? `, enganou-se nos argumentos ${one.retries} vez(es)` : ""}${one.nudges ? `, prometeu e foi avisado ${one.nudges} vez(es)` : ""})${one.said ? `\n      disse: ${one.said.replace(/\s+/g, " ").slice(0, 250)}` : ""}`);
 };
 for (const one of chosen) {
   if (spent >= cap) { console.log(`Parei no teto de ${cap} neurons.`); break; }
+  if (lately() + ROOM > day) { console.log(`Parei: nas últimas 24 horas as provas gastaram cerca de ${Math.round(lately())} neurons, e o máximo é ${day}.`); break; }
+  const before = spent;
   try {
-    results[one.id] = { diz: one.diz, espera: one.espera, ...await judge(one) };
+    results[one.id] = { diz: one.diz, espera: one.espera, gravado: mark(one), ...await judge(one) };
     writeFileSync(RESULTS, JSON.stringify(results, null, 1));
     show(one.id, results[one.id]);
   } catch (error) {
     console.log(`ERRO ${one.id}: ${error.message}`);
     if (error.quota) { console.log("Acabou a quota do dia. Volte a correr amanhã: continua daqui."); break; }
+  } finally {
+    ledger.push({ at: new Date().toISOString(), neurons: spent - before });
+    writeFileSync(LEDGER, JSON.stringify(ledger.filter(({ at }) => Date.now() - Date.parse(at) < DAY_MS)));
   }
 }
 const all = Object.values(results), wrong = all.filter(({ verdict }) => verdict !== "certo");
 const left = requests.filter(({ id, body }) => body && !results[id]).length;
-console.log(`\nAté agora: ${all.length - wrong.length} certos, ${wrong.length} falhas, ${left} por correr. Esta corrida gastou cerca de ${Math.round(spent)} neurons.`);
+console.log(`\nAté agora: ${all.length - wrong.length} certos, ${wrong.length} falhas, ${left} por correr. Esta corrida gastou cerca de ${Math.round(spent)} neurons, e as últimas 24 horas ${Math.round(lately())} de ${day}.`);
