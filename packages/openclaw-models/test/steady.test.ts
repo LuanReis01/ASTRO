@@ -83,7 +83,7 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.equal(fixed.said, "O lembrete não ficou marcado.");
     assert.match(String(fixed.requests[0]!.messages.at(-1)!.content), /NÃO ficou feito: astro_agenda_create/);
     const stubborn = await run([lie, lie], 1_000, turn);
-    assert.deepEqual([stubborn.said, stubborn.requests.length], [undoneText(false, true), 2]);
+    assert.deepEqual([stubborn.said, stubborn.requests.length], [undoneText(false, [{ tool: "x", refused: true, unsure: false }]), 2]);
   });
 
   test("uma resposta normal passa tal e qual, à medida que chega", async () => {
