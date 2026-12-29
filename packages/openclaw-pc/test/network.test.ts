@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { lastDone, undoAll } from "@astro/policy";
+import makers from "../data/fabricantes.json" with { type: "json" };
 import { Hub, type Order } from "../src/hub.ts";
 import { isPrivate, makerOf } from "../src/makers.ts";
 import { clean, look, Network } from "../src/network.ts";
@@ -26,6 +27,9 @@ const seen = (...devices: object[]) => ({ home: true, devices });
 test("diz o fabricante pelo endereço, menos quando o aparelho o esconde", () => {
   assert.match(makerOf(ROUTER.mac)!, /huawei/i);
   assert.match(makerOf(PLUG.mac)!, /tuya/i);
+  // O mesmo começo serve a vários fabricantes pequenos: contam os algarismos a mais.
+  assert.deepEqual([makerOf("90:11:95:00:00:05"), makerOf("8c:1f:64:dc:00:00") === makerOf("8c:1f:64:00:00:00")], ["Amazon", false]);
+  assert.ok(makers.every((line) => /^[^\t]+\t([0-9a-f]{6})*(\t([0-9a-f]{7})*(\t([0-9a-f]{9})*)?)?$/.test(line)));
   assert.deepEqual([isPrivate(PHONE.mac), makerOf(PHONE.mac), isPrivate(PLUG.mac)], [true, undefined, false]);
 });
 
