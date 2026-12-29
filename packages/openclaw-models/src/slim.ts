@@ -61,10 +61,12 @@ const edit = (message: Message, change: (source: string) => string): Message => 
 
 /** Marca do OpenClaw no princípio de uma mensagem que traz contexto antes das palavras da pessoa. */
 const CONTEXT_MARK = "⟦openclaw:ctx⟧";
+/** As palavras da pessoa. Depois de reiniciar já não se sabe onde começam: ficam as do último parágrafo. */
+const spoken = (source: string, said: Said) =>
+  said.find(source) ?? (source.includes(CONTEXT_MARK) ? source.trimEnd().split(/\n\s*\n/).at(-1) : undefined);
 /** Do que acompanhou uma mensagem antiga só interessa a hora: a memória e a agenda de agora vêm com a atual. */
 const old = (source: string, said: Said) => {
-  // Depois de reiniciar já não se sabe onde começam as palavras dela: ficam as do último parágrafo.
-  const words = said.find(source) ?? (source.includes(CONTEXT_MARK) ? source.trimEnd().split(/\n\s*\n/).at(-1) : undefined);
+  const words = spoken(source, said);
   return words === undefined ? source : `${/^\[[^\]\n]*\] /.exec(source)?.[0] ?? ""}${words}`;
 };
 
@@ -98,7 +100,7 @@ function openGroups(messages: readonly Message[], said: Said): Set<string> {
   const people = messages.flatMap((message, at) => message.role === "user" && !carrier(message) ? [at] : []);
   const recent = messages.slice(people.at(-RECENT) ?? 0);
   const asked = messages.slice(0, people.at(-1) ?? 0).findLast((message) => message.role === "assistant" && text(message) !== "");
-  const open = wanted(recent.filter((m) => m.role === "user" && !carrier(m)).map((m) => said.find(text(m)) ?? text(m)), asked && text(asked));
+  const open = wanted(recent.filter((m) => m.role === "user" && !carrier(m)).map((m) => spoken(text(m), said) ?? text(m)), asked && text(asked));
   // Um plugin que mande usar uma ferramenta, no contexto desta mensagem, precisa dela à vista.
   const now = messages.slice(people.at(-1) ?? 0).filter((m) => m.role === "user").map(text).join("\n");
   for (const group of GROUPS) if (group.tools.some((name) => now.includes(name))) open.add(group.name);

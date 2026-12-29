@@ -4,6 +4,8 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 /** Parado este tempo, o pedido seguinte demorava segundos a ser preparado. */
 export const IDLE_MS = 15 * 60_000;
 const WAIT_MS = 60_000;
+/** O Gateway ainda está a abrir: não é uma avaria, e daqui a pouco já dá. */
+const OPENING = /unavailable during gateway startup/;
 
 type Subagent = Pick<OpenClawPluginApi["runtime"]["subagent"], "run" | "waitForRun" | "deleteSession">;
 
@@ -28,7 +30,7 @@ export class Warm {
   /** Houve um pedido a sério. */
   used(): void { this.#last = this.#now(); }
 
-  /** Devolve quanto demorou, ou nada se não era preciso. */
+  /** Devolve quanto demorou, ou nada se não era preciso ou se o Gateway ainda está a abrir: aí a próxima vez tenta de novo. */
   async run(): Promise<number | undefined> {
     const start = this.#now();
     if (start - this.#last < IDLE_MS) return undefined;
@@ -39,6 +41,11 @@ export class Warm {
       const { runId } = await this.#subagent.run({ sessionKey, message: "Aquecer.", deliver: false, idempotencyKey: sessionKey });
       await this.#subagent.waitForRun({ runId, timeoutMs: WAIT_MS });
       return this.#now() - start;
+    } catch (error) {
+      if (!OPENING.test(String(error))) throw error;
+      // Se entretanto a pessoa fez um pedido, já não é preciso.
+      if (this.#last === start) this.#last = -Infinity;
+      return undefined;
     } finally {
       await this.#subagent.deleteSession({ sessionKey }).finally(() => this.#keys.delete(sessionKey));
     }
