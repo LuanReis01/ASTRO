@@ -123,20 +123,50 @@ describe("a vez de falar", () => {
     assert.deepEqual(run(turn, 1, 0.9, 1), [], "um só passo não chega");
     assert.deepEqual(run(turn, 1, 0.9, 1), [{ kind: "woke", named: true, sure: true }]);
     assert.deepEqual(run(turn, 25, 0, 1), []);
-    const [said] = run(turn, 10, 0, 0);
+    const [said] = run(turn, 20, 0, 0);
     assert.ok(said?.kind === "said" && said.named);
-    assert.equal(said.audio.length, (25 + 25 + 10) * STEP, "leva dois segundos de antes");
+    assert.equal(said.audio.length, (25 + 25 + 20) * STEP, "leva dois segundos de antes");
     assert.equal(turn.listening, false);
   });
-  test("adianta a transcrição numa pausa, e esquece-a se a pessoa continuar", () => {
+  test("transcreve em cada pausa, e o que se disse antes dela só se guarda se já for comprido", () => {
     const turn = new Turn(0.3, 0.6);
-    run(turn, 2, 1, 1);
+    turn.begin();
     run(turn, 10, 0, 1);
-    const [lull, ...more] = run(turn, 6, 0, 0, undefined, true);
-    assert.ok(lull?.kind === "lull" && more.length === 0);
-    assert.deepEqual(run(turn, 5, 0, 1, undefined, true), [{ kind: "resumed" }]);
-    const kinds = run(turn, 10, 0, 0, undefined, true).map((e) => e.kind);
-    assert.deepEqual(kinds, ["lull", "said"]);
+    const [short, ...more] = run(turn, 3, 0, 0, undefined, true);
+    assert.ok(short?.kind === "lull" && short.part === 0 && more.length === 0);
+    assert.deepEqual(run(turn, 25, 0, 1, undefined, true), [{ kind: "resumed", kept: false }]);
+    const [long] = run(turn, 3, 0, 0, undefined, true);
+    assert.ok(long?.kind === "lull" && long.part === 0);
+    assert.equal(long.audio.length, (10 + 3 + 25 + 2) * STEP, "a segunda substitui a primeira");
+    assert.deepEqual(run(turn, 5, 0, 1, undefined, true), [{ kind: "resumed", kept: true }]);
+    const [rest, said] = run(turn, 20, 0, 0, undefined, true);
+    assert.ok(rest?.kind === "lull" && rest.part === 1);
+    assert.equal(rest.audio.length, (1 + 1 + 5 + 2) * STEP, "começa na pausa, com um passo de folga");
+    assert.ok(said?.kind === "said" && said.last === rest.audio);
+  });
+  test("acaba com o silêncio que o sentido pede, ou logo que ele se saiba", () => {
+    for (const [seconds, known, wait] of [[0.4, 2, 5], [0.4, 8, 9], [1.6, 3, 20], [0.8, 3, 10]] as const) {
+      const turn = new Turn(0.3, 0.6);
+      turn.begin();
+      run(turn, 10, 0, 1);
+      const [lull] = run(turn, 2, 0, 0, undefined, true);
+      assert.ok(lull?.kind === "lull");
+      run(turn, known - 2, 0, 0);
+      turn.judge(lull.audio, seconds);
+      let steps = known;
+      while (!run(turn, 1, 0, 0).length) steps++;
+      assert.equal(steps + 1, wait, `${seconds} s, sabido ao passo ${known}`);
+    }
+  });
+  test("o que se percebeu de uma pausa já não conta quando a pessoa continua", () => {
+    const turn = new Turn(0.3, 0.6);
+    turn.begin();
+    run(turn, 10, 0, 1);
+    const [lull] = run(turn, 2, 0, 0, undefined, true);
+    assert.ok(lull?.kind === "lull");
+    run(turn, 3, 0, 1);
+    turn.judge(lull.audio, 0.4);
+    assert.deepEqual(run(turn, 10, 0, 0), []);
   });
   test("na dúvida grava, mas diz que não tem a certeza", () => {
     const turn = new Turn(0.3, 0.6);
@@ -190,16 +220,16 @@ describe("a vez de falar", () => {
     run(turn, 6, 0, 1);
     run(turn, 2, 1, 1);
     run(turn, 10, 0, 1);
-    const [said] = run(turn, 10, 0, 0);
+    const [said] = run(turn, 20, 0, 0);
     assert.ok(said?.kind === "said");
-    assert.equal(said.audio.length, (2 + 8 + 20) * STEP);
+    assert.equal(said.audio.length, (2 + 8 + 30) * STEP);
   });
   test("espera se a pessoa fizer uma pausa depois do nome", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 2, 1, 1);
     assert.deepEqual(run(turn, 40, 0, 0), []);
     run(turn, 10, 0, 1);
-    assert.equal(run(turn, 10, 0, 0)[0]?.kind, "said");
+    assert.equal(run(turn, 20, 0, 0)[0]?.kind, "said");
   });
   test("desiste se ninguém disser nada, e nunca grava sem fim", () => {
     const turn = new Turn(0.3, 0.6);
@@ -212,7 +242,7 @@ describe("a vez de falar", () => {
     const turn = new Turn(0.3, 0.6);
     assert.deepEqual(turn.begin(), { kind: "woke", named: false, sure: true });
     run(turn, 10, 0, 1);
-    const [said] = run(turn, 10, 0, 0);
+    const [said] = run(turn, 20, 0, 0);
     assert.ok(said?.kind === "said" && !said.named);
   });
   test("numa conversa aberta não é preciso o nome, e uma tosse não chega", () => {

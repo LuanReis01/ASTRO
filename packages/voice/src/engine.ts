@@ -9,8 +9,8 @@ import { speakable } from "./text.ts";
 
 export interface Engine {
   readonly voice: VoiceId;
-  /** Texto dito no áudio. Vazio quando não há fala. `called`: deve começar pelo nome do ASTRO. */
-  transcribe(audio: Uint8Array, called?: boolean): Promise<string>;
+  /** Texto dito no áudio. Vazio quando não há fala. `called`: deve começar pelo nome do ASTRO. Não chega a começar se `signal` já tiver sido cancelado. */
+  transcribe(audio: Uint8Array, called?: boolean, signal?: AbortSignal): Promise<string>;
   speak(text: string, format: Format): Promise<Buffer>;
   /** O mesmo, num WAV que chega à medida que é dito. */
   stream(text: string, signal: AbortSignal): AsyncIterable<Uint8Array>;
@@ -181,9 +181,10 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
 
   return {
     voice,
-    async transcribe(audio, called = false) {
+    async transcribe(audio, called = false, signal) {
       const samples = await decode(audio);
       return hearing(async () => {
+        signal?.throwIfAborted();
         const texts: string[] = [];
         for (const part of split(samples)) {
           if (part.length === 0) continue;

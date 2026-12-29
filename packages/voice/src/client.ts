@@ -19,4 +19,4 @@ async function read(res: IncomingMessage): Promise<Buffer> {
 }
 
 /** O mesmo, com a resposta inteira. */
-export const ask = async (socketPath: string, path: string, body?: Uint8Array): Promise<Buffer> => read(await open(socketPath, path, body));
+export const ask = async (socketPath: string, path: string, body?: Uint8Array, signal?: AbortSignal): Promise<Buffer> => read(await open(socketPath, path, body, signal));

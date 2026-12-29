@@ -18,7 +18,7 @@ const OVER = sound("e-amanha-vai-chover");
 /** Um ficheiro de som com cada fala no seu segundo e um ruído de fundo muito baixo no resto. */
 function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, line: Float32Array]>): Buffer {
   const out = Float32Array.from({ length: seconds * RATE }, () => (Math.random() - 0.5) * 0.002);
-  for (const [at, line] of lines) line.forEach((s, i) => { out[at * RATE + i]! += s; });
+  for (const [at, line] of lines) line.forEach((s, i) => { out[Math.round(at * RATE) + i]! += s; });
   return wav(out);
 }
 
@@ -240,6 +240,32 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await until("dizer as horas", () => after().some((line) => /^(?:São|É) \d+h\d*\.$/.test(line)));
     await mode(talk, "open");
     await until("responder à segunda pergunta", () => after().includes("Já são quase três da tarde."));
+    await browser.close();
+  });
+
+  test("espera por quem para a meio da frase, e ouve quem se cala e continua", async () => {
+    const file = join(dir, "pausas.wav");
+    writeFileSync(file, scene(45, [10, QUESTION], [10 + QUESTION.length / RATE + 0.9, OVER], [24, QUESTION], [24 + QUESTION.length / RATE + 0.9, OVER]));
+    // Na primeira vez a frase ficou no ar, e na segunda parecia acabada.
+    voice.expect("Astro, me lembra amanhã", "Astro, me lembra amanhã de regar as plantas.", "Astro, liga a música.", "Às dez.");
+    answer("Me lembra amanhã de regar as plantas.", { text: "Fica o lembrete." });
+    answer("Liga a música.", { text: "Já está a tocar.", pauseMs: 3_000 });
+    answer("Às dez.", { text: "Às dez, então." });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    const heard = voice.heard.length;
+    await listen(talk);
+    await talk.locator(".said", { hasText: "Me lembra amanhã de regar as plantas." }).waitFor({ state: "attached" });
+    assert.equal(voice.heard.length, heard + 2, "transcreveu na pausa e no fim");
+    await talk.locator(".said", { hasText: "Às dez." }).waitFor({ state: "attached" });
+    assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Me lembra amanhã de regar as plantas.", "Liga a música.", "Às dez."]);
     await browser.close();
   });
 

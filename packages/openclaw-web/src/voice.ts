@@ -32,15 +32,24 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
   registerSpeech(api, path, socket);
   /** Cada envio falado, e se começou pelo nome do ASTRO. */
   const spoken = new Map<string, boolean>();
+  /** O que se está a transcrever enquanto a pessoa fala, por envio e parte. */
+  const hearing = new Map<string, AbortController>();
 
   api.registerGatewayMethod("astro.voice.hear", async ({ params, respond }) => {
-    const { audio, sendId } = params;
+    const { audio, sendId, part } = params;
     if (typeof audio !== "string" || typeof sendId !== "string" || sendId.length > 100 || audio.length > MAX_BYTES * 4 / 3) {
       return respond(false, undefined, { code: "INVALID_REQUEST", message: "Áudio inválido ou longo demais." });
     }
+    const key = Number.isInteger(part) ? `${sendId} ${part}` : undefined;
+    const replaced = new AbortController();
+    if (key !== undefined) {
+      // A pessoa continuou a falar: a gravação de há pouco já não interessa.
+      hearing.get(key)?.abort();
+      hearing.set(key, replaced);
+    }
     try {
       const start = Date.now();
-      const text = (await ask(socket, "/transcrever?chamada", Buffer.from(audio, "base64"))).toString("utf8").trim();
+      const text = (await ask(socket, "/transcrever?chamada", Buffer.from(audio, "base64"), replaced.signal)).toString("utf8").trim();
       // PCM de 16 bits a 16 kHz. Regista-se quanto demorou, nunca o que foi dito.
       api.logger.info(`astro-web: transcrição em ${Date.now() - start} ms, ${(audio.length * 0.75 / 32_000).toFixed(1)} s de som, ${text.length} letras`);
       spoken.set(sendId, params["named"] !== false);
@@ -50,9 +59,12 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
       }
       respond(true, { text });
     } catch (error) {
+      if (replaced.signal.aborted) return respond(false, undefined, { code: "UNAVAILABLE", message: "Já há outra gravação do mesmo pedido." });
       // O registo não leva o que foi dito.
       api.logger.warn(`astro-web: ${error instanceof Error ? error.message : String(error)}`);
       respond(false, undefined, { code: "UNAVAILABLE", message: "O serviço de voz não respondeu." });
+    } finally {
+      if (key !== undefined && hearing.get(key) === replaced) hearing.delete(key);
     }
   }, { scope: "operator.write" });
 
