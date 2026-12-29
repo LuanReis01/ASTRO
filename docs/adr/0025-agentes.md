@@ -19,7 +19,8 @@ A fase 5 pede agentes especializados, com o ASTRO a decidir quando usar cada um.
 - **Os agentes usam sempre o Claude Pro.** São trabalhos de raciocínio. Se o plano se esgotar, o ASTRO diz, em vez de trocar por um modelo mais fraco sem avisar.
 - **Cada trabalho tem limites:** 5 minutos, 8 pesquisas e 12 páginas na pesquisa, 5 minutos e 20 leituras nos documentos, 3 minutos e 12 consultas nas tarefas, e 3 agentes ao mesmo tempo.
 - **O agente corre em nome do plugin e não da mensagem.** Assim não herda a autoridade do dono, e pára quando este interrompe a resposta.
-- **Uma página que não responda em 12 segundos troca-se por outra.** Na VM, uma só página presa gastou os 30 segundos do OpenClaw, metade de uma pesquisa.
+- **Uma página que não responda em 8 segundos troca-se por outra.** Na VM, uma só página presa gastou os 30 segundos do OpenClaw, metade de uma pesquisa.
+- **As primeiras pesquisas e páginas não esperam pelo agente.** O ASTRO escreve no pedido até 3 pesquisas. O plugin fá-las e abre as 5 melhores páginas, tudo ao mesmo tempo e em 9 segundos no máximo, e o agente começa com isso lido. Antes, cada pesquisa e cada página custava uma ida e volta ao modelo. Valem as mesmas regras: só abre o que a pessoa escreveu ou o que veio da pesquisa, nunca a rede privada, conta para os limites do trabalho, e um modelo que não pode abrir páginas também não as recebe. Estas leituras não ficam uma a uma em `audit.jsonl`: o número está na linha do registo, com o tempo que levaram ("preparado em").
 - **A conversa do agente apaga-se no fim.** Fica uma linha em `sudo astro registos` (agente, duração, ferramentas usadas, páginas lidas e sites que não abriram, sem o que se pediu) e cada ferramenta em `audit.jsonl`, com o nome do agente.
 
 ## Limitações
