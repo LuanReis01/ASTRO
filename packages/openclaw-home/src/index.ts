@@ -7,7 +7,7 @@ import pg from "pg";
 import { HOME_URL, withHome } from "./connection.ts";
 import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
-import { findDevice, findRoutine, press } from "./home.ts";
+import { findDevice, findRoutine, press, readHome } from "./home.ts";
 import { AccountsClient } from "./service.ts";
 import { Newcomers, newsOf } from "./newcomers.ts";
 import { keyOf, Routines, type Routine } from "./routines.ts";
@@ -39,8 +39,16 @@ export default definePluginEntry({
   register(api) {
     const token = takeToken();
     const url = process.env["ASTRO_HOME_URL"] ?? HOME_URL;
+    const method = (run: () => Promise<object>) => api.registerGatewayMethod("astro.home.get", async ({ respond }) => {
+      try {
+        respond(true, await run());
+      } catch (error) {
+        api.logger.warn(`astro-home: a página não leu a casa: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "A casa não respondeu." });
+      }
+    }, { scope: "operator.admin" });
     // Sem a casa instalada, o modelo nem vê as ferramentas.
-    if (!token) return;
+    if (!token) return method(async () => ({ installed: false }));
     const connectionString = process.env["ASTRO_DATABASE_URL"];
     if (!connectionString) throw new Error("astro-home: falta a variável ASTRO_DATABASE_URL");
     const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 3_000 });
@@ -82,6 +90,17 @@ export default definePluginEntry({
         });
       },
     };
+
+    // Para a página do dono. Mexer nos aparelhos passa pela política, como quando é o modelo a pedir.
+    method(async () => {
+      // Sem a base de dados, os aparelhos veem-se na mesma.
+      const [house, saved] = await Promise.all([home(readHome), routines.list().catch(() => undefined)]);
+      return {
+        installed: true, devices: house.appliances, readings: house.readings, others: house.others,
+        alexas: house.echoes.map(({ name, available }) => ({ name, available })),
+        routines: saved?.map(({ name, steps, time, days, lastAt, lastFailures }) => ({ name, steps, time, days, lastAt: lastAt?.getTime() ?? null, lastFailures })) ?? null,
+      };
+    });
 
     api.registerTool({
       contextVersion: 2,

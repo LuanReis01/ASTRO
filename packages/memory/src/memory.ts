@@ -245,6 +245,13 @@ export class Memory {
     return rows.map(toFact);
   }
 
+  /** Os factos ativos, do mais recente para o mais antigo, e quantos ficam de fora. */
+  async list(limit = 1000): Promise<{ facts: Fact[]; more: number }> {
+    const { rows } = await this.#pool.query<Row & { total: number }>(
+      "select *, count(*) over ()::int as total from memory.facts where superseded_at is null order by created_at desc, id limit $1", [limit]);
+    return { facts: rows.map(toFact), more: Math.max(0, (rows[0]?.total ?? 0) - rows.length) };
+  }
+
   /** Calcula os vetores em falta, por exemplo depois de mudar de modelo. Devolve quantos calculou. */
   async indexPending(): Promise<number> {
     if (!this.#embedder) return 0;

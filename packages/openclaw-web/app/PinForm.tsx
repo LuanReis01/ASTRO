@@ -6,10 +6,11 @@ export const PinField = ({ name, label }: { name: string; label: string }) => (
 );
 
 /** Pede o PIN para uma ação. Se ainda não houver, cria-o ali mesmo e segue com a ação. */
-export function PinForm({ store, exists, action, onPin, onRefuse }: {
+export function PinForm({ store, exists, action, refuse = "Recusar", onPin, onRefuse }: {
   store: Store;
   exists: boolean;
   action: string;
+  refuse?: string;
   /** Devolve o que correu mal, se correu. */
   onPin: (pin: string) => Promise<string | undefined>;
   onRefuse?: () => void;
@@ -36,7 +37,7 @@ export function PinForm({ store, exists, action, onPin, onRefuse }: {
       {!exists && <PinField name="again" label="Repita o PIN" />}
       {problem && <p className="problem" role="alert">{problem}</p>}
       <div className="choices">
-        {onRefuse && <button type="button" disabled={busy} onClick={onRefuse}>Recusar</button>}
+        {onRefuse && <button type="button" disabled={busy} onClick={onRefuse}>{refuse}</button>}
         <button className="primary" disabled={busy}>{action}</button>
       </div>
     </form>

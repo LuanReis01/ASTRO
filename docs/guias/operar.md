@@ -8,6 +8,10 @@
 | O ASTRO fez algo que não devia | Dizer ou escrever "ASTRO, para tudo", ou abrir **Conversas** na página e carregar em **Parar tudo**. Se a página não abrir: `sudo astro travar`. Fica parado, mesmo que a VM reinicie |
 | Voltar a ligar | Na página, **Voltar a ligar** e o PIN. Se paraste com `travar`: `sudo astro soltar` |
 | Autorizar o que ficou por responder | Na página, **Conversas**, **Segurança**, "Por autorizar". Cada pedido fica 7 dias |
+| Rever o que ele sabe sobre mim | Na página, **Conversas**, **Memória**. Dá para corrigir, e para esquecer com o PIN |
+| Ver ou mudar tarefas e lembretes | Na página, **Conversas**, **Tarefas** |
+| Acender uma luz ou correr uma rotina sem falar | Na página, **Conversas**, **Dispositivos** |
+| Ver o que avariou, o disco e a última cópia | Na página, **Conversas**, **Estado** |
 | Esqueci o PIN | `sudo astro pin apagar`, e criar outro na página, em **Conversas**, **Segurança** |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |
 | Conversar com o ASTRO | Abrir `https://NOME-DA-VM/astro/` com o Tailscale ligado. `sudo astro estado` mostra o endereço completo |

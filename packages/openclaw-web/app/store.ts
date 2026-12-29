@@ -119,6 +119,9 @@ export interface Reply {
   readonly needsApproval?: Approval;
 }
 
+/** O que aconteceu depois de carregar num botão. Sem `problem`, ficou feito. */
+export interface Acted { readonly problem?: string; readonly details?: unknown }
+
 interface HistoryPage {
   readonly messages?: unknown;
   readonly hasMore?: boolean;
@@ -173,6 +176,8 @@ const RESEND_MS = 60_000;
 const STALE_MS = 2 * 60_000;
 /** Quanto se espera pela rede para pedir outra vez uma frase de que não chegou nada. */
 const SPEAK_AGAIN_MS = 10_000;
+/** Uma rotina da casa pode ter muitos passos. */
+const ACT_MS = 60_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -813,6 +818,23 @@ export class Store {
     } catch (error) {
       console.error(error);
       return "Não consegui falar com o ASTRO. Tente de novo.";
+    }
+  }
+
+  // --- Memória, tarefas, casa e estado ---
+
+  /** O que um módulo sabe agora, para as vistas do lado. */
+  read<T>(method: string): Promise<T> { return this.#connection.request<T>(method, {}); }
+
+  /** O que a pessoa mandou fazer com um botão. Passa pelos mesmos níveis do que ela pede na conversa. */
+  async act(tool: string, args: object, pin?: string): Promise<Acted> {
+    try {
+      const answer = await this.#connection.request<{ ok: true; details?: unknown } | { ok: false } & Refusal>("astro.act", { tool, args, pin }, ACT_MS);
+      if (answer.ok) return { details: answer.details };
+      return { problem: answer.reason === "failed" ? `Não deu certo: ${answer.message}` : refusal(answer) };
+    } catch (error) {
+      console.error(error);
+      return { problem: "Não consegui falar com o ASTRO. Tente de novo." };
     }
   }
 

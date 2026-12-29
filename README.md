@@ -21,7 +21,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) e faz documentos Word, Excel e PDF ([decisões](docs/adr/0039-fazer-documentos.md)) |
 | `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) |
 | `packages/openclaw-watch` | Previsão do tempo com avisos, páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)) e [notícias dos temas escolhidos](docs/adr/0033-noticias.md). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0037-estado-do-astro.md)) |
-| `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)). [Identidade visual](docs/adr/0020-identidade-visual.md) |
+| `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)), e [memória, tarefas, dispositivos e estado](docs/adr/0043-vistas-na-pagina.md). [Identidade visual](docs/adr/0020-identidade-visual.md) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
 | `packages/wake-word` | [Treino](packages/wake-word/README.md) do modelo que reconhece a palavra "ASTRO" ([decisões](docs/adr/0011-palavra-astro.md)) |

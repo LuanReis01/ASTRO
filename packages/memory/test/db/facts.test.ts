@@ -177,3 +177,12 @@ test("corrigir o texto mantém o prazo, e null tira-o", async () => {
   const third = await memory.correct(second.fact.id, { content: "Está em Gaia em trabalho", source: luan, validUntil: null });
   assert.equal(third.fact.validUntil, null);
 });
+
+test("a lista tem só o que está ativo, do mais recente para o mais antigo, e diz quantos ficam de fora", async () => {
+  assert.deepEqual(await memory.list(), { facts: [], more: 0 });
+  const first = await memory.remember({ content: "O carro é um Clio", source: luan });
+  await memory.remember({ content: "Tem um gato", source: luan });
+  await memory.correct(first.fact.id, { content: "O carro é um Zoe", source: luan });
+  const { facts, more } = await memory.list(1);
+  assert.deepEqual([facts.map(({ content }) => content), more], [["O carro é um Zoe"], 1]);
+});

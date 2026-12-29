@@ -135,6 +135,15 @@ test("sem resposta, o pedido fica para depois, e só o que o dono autorizar corr
   assert.ok(gate.evaluate({ ...call, toolCallId: "d3" })?.requireApproval);
 });
 
+test("o que se faz com um botão da página corre uma vez, e o registo diz de onde veio", () => {
+  const { gate, audit } = setup();
+  gate.grant(send, "page");
+  assert.equal(gate.evaluate({ ...send, toolCallId: "p1" }), undefined);
+  assert.equal(consumeApproval(undefined, "p1"), true);
+  assert.match(audit(), /"outcome":"confirm:page"/);
+  assert.ok(gate.evaluate({ ...send, toolCallId: "p2" })?.requireApproval);
+});
+
 test("um nível 3 autorizado mais tarde passa também na segunda verificação", () => {
   const { gate, kept } = setup();
   gate.evaluate(forget("e1"))?.requireApproval?.onResolution("timeout");

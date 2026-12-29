@@ -1,0 +1,212 @@
+import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import type { Browser, Page } from "playwright-core";
+import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
+import { script, startFakeModel } from "../fake-model.ts";
+import { startGateway, type Gateway } from "../gateway.ts";
+import { pair as pairClient, type Paired } from "../paired.ts";
+import { IPHONE, PC, type Screen, openTalk } from "./browser.ts";
+
+const SHOTS = process.env["ASTRO_SHOTS"];
+const PIN = "570264";
+
+describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
+  let db: TestDatabase;
+  let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let gw: Gateway;
+  let app: Paired;
+  const browsers: Browser[] = [];
+  let pc: Page;
+  let phone: Page;
+
+  const open = async (screen: Screen) => {
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const context = await browser.newContext(screen.options);
+    context.setDefaultTimeout(20_000);
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${gw.port}/astro/`);
+    await page.getByRole("button", { name: "Pedir código" }).click();
+    await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
+    await openTalk(page);
+    return page;
+  };
+  const view = async (page: Page, name: string) => {
+    if (await page.getByRole("button", { name: "Lista de conversas" }).isVisible()) await page.getByRole("button", { name: "Lista de conversas" }).click();
+    await page.getByRole("group", { name: "O que o ASTRO sabe" }).getByRole("button", { name }).click();
+    await page.getByRole("heading", { name, level: 1 }).waitFor();
+  };
+  const shot = async (page: Page, name: string) => {
+    if (!SHOTS) return;
+    mkdirSync(SHOTS, { recursive: true });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(SHOTS, `${name}.png`), animations: "disabled" });
+  };
+  const audit = () => readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8");
+  const facts = async () => (await db.pool.query("select content from memory.facts where superseded_at is null order by content")).rows.map((f) => f.content);
+  const row = (page: Page, text: string) => page.locator(".panel .rows > li", { hasText: text });
+
+  before(async () => {
+    [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    app = await pairClient(gw);
+    // Tudo entra pelo ASTRO, como quando a pessoa conversa com ele.
+    const save = (content: string, kind: string, more = {}) => ({ tool: "astro_memory_save", args: { content, kind, origin: "user", ...more } });
+    await app.say("casa", script("Prefiro reuniões de manhã", save("Prefere reuniões de manhã", "preference")));
+    await app.say("casa", script("O meu carro é um Clio", save("O carro é um Renault Clio", "fact")));
+    await app.say("casa", script("Estive no Porto", save("Está no Porto a trabalho", "fact", { valid_until: "2026-01-03" })));
+    await app.say("casa", script("Aprende a fechar a semana", { tool: "astro_procedure_save", args: { name: "Fecho da semana", use_when: "Às sextas", steps: "1. Ver as tarefas\n2. Fazer o resumo" } }));
+    await app.say("casa", script("Tenho coisas a fazer", { tool: "astro_tasks", args: { action: "add", tasks: [
+      { title: "Pagar a renda", due: "2026-01-02", project: "Casa" }, { title: "Pedir orçamento", notes: "Falar com o Rui" }] } }));
+    await app.say("casa", script("Lembra-me do dentista", { tool: "astro_agenda_create", args: { kind: "reminder", content: "Ligar para o dentista", date: "2036-01-04", time: "09:00" } }));
+    // Este dispositivo recusaria as autorizações que são para a página.
+    app.close();
+    writeFileSync(gw.healthFile, JSON.stringify({ at: Date.now() / 1000, home: false, disk: 41, memory: 62, backup: Date.now() / 1000 - 9 * 3600, problems: { voz: Date.now() / 1000 - 12 * 60 } }));
+    pc = await open(PC);
+  });
+  after(async () => {
+    app?.close();
+    await Promise.all(browsers.map((b) => b.close()));
+    await gw?.stop();
+    await Promise.all([model?.stop(), db?.drop()]);
+  });
+
+  test("a memória aparece por assuntos, com a origem, e procura-se sem acentos", async () => {
+    await view(pc, "Memória");
+    await row(pc, "Prefere reuniões de manhã").getByText("Dito por você").waitFor();
+    await row(pc, "Está no Porto").getByText(/valeu até 3 de jan\./).waitFor();
+    await row(pc, "Fecho da semana").getByText("Ver os passos").click();
+    await row(pc, "Fecho da semana").getByText("2. Fazer o resumo").waitFor();
+    await shot(pc, "pc-memoria");
+    await pc.getByLabel("Procurar na memória").fill("reunioes MANHA");
+    await row(pc, "Renault Clio").waitFor({ state: "detached" });
+    assert.equal(await pc.locator(".panel .rows > li").count(), 1);
+    await pc.getByLabel("Procurar na memória").fill("");
+  });
+
+  test("corrigir guarda a versão nova, em nome da pessoa e sem perguntar outra vez", async () => {
+    await pc.getByRole("button", { name: "Corrigir: O carro é um Renault Clio" }).click();
+    await pc.getByLabel("Como é na verdade").fill("O carro é um Renault Zoe");
+    await pc.getByRole("button", { name: "Guardar" }).click();
+    await row(pc, "Renault Zoe").getByText("Dito por você").waitFor();
+    assert.deepEqual(await facts(), ["Está no Porto a trabalho", "O carro é um Renault Zoe", "Prefere reuniões de manhã"]);
+    assert.match(audit(), /"tool":"astro_memory_correct","level":1,"outcome":"confirm:page"/);
+  });
+
+  test("esquecer pede o PIN: com o errado não apaga, com o certo apaga todas as versões", async () => {
+    const card = row(pc, "Renault Zoe");
+    await card.getByRole("button", { name: /^Esquecer/ }).click();
+    await card.getByLabel("PIN novo").fill(PIN);
+    await card.getByLabel("Repita o PIN").fill(PIN);
+    await card.getByRole("button", { name: "Esquecer", exact: true }).click();
+    await pc.getByText("Esquecido, de vez.").waitFor();
+    assert.equal((await db.pool.query("select 1 from memory.facts where content like 'O carro%'")).rowCount, 0);
+
+    const other = row(pc, "Está no Porto");
+    await other.getByRole("button", { name: /^Esquecer/ }).click();
+    await other.locator('input[name="pin"]').fill("000001");
+    await other.getByRole("button", { name: "Esquecer", exact: true }).click();
+    await other.getByText("PIN errado. Restam 4 tentativas.").waitFor();
+    await shot(pc, "pc-memoria-pin");
+    assert.equal((await facts()).length, 2);
+    await other.getByRole("button", { name: "Cancelar" }).click();
+    assert.match(audit(), /"tool":"astro_memory_forget","level":3,"outcome":"confirm:page"/);
+    assert.doesNotMatch(audit(), new RegExp(PIN));
+  });
+
+  test("as tarefas juntam-se, mudam-se, concluem-se e reabrem-se, e outro aparelho vê o mesmo", async () => {
+    await view(pc, "Tarefas");
+    await pc.getByRole("region", { name: "Atrasadas" }).getByText("Pagar a renda").waitFor();
+    await pc.getByRole("region", { name: "Sem prazo" }).getByText("Falar com o Rui").waitFor();
+    await pc.getByLabel("Nova tarefa").fill("Comprar lâmpadas");
+    await pc.getByRole("button", { name: "Adicionar" }).click();
+    await row(pc, "Comprar lâmpadas").waitFor();
+    assert.equal(await pc.getByLabel("Nova tarefa").inputValue(), "");
+    await shot(pc, "pc-tarefas");
+
+    await pc.getByRole("button", { name: "Editar: Pagar a renda" }).click();
+    await pc.locator('.edit input[name="due"]').fill("2036-02-01");
+    await pc.getByRole("button", { name: "Guardar" }).click();
+    await pc.getByRole("region", { name: "Próximas" }).getByText("Pagar a renda").waitFor();
+
+    await pc.getByLabel("Concluir: Pedir orçamento").click();
+    await pc.getByLabel("Concluir: Pedir orçamento").waitFor({ state: "detached" });
+    const status = async () => (await db.pool.query("select status from memory.tasks where title = 'Pedir orçamento'")).rows[0].status;
+    assert.equal(await status(), "done");
+    await pc.getByText("Últimas concluídas").click();
+    await pc.getByRole("button", { name: "Reabrir: Pedir orçamento" }).click();
+    await pc.getByLabel("Concluir: Pedir orçamento").waitFor();
+    assert.equal(await status(), "open");
+
+    phone = await open(IPHONE);
+    await view(phone, "Tarefas");
+    await row(phone, "Comprar lâmpadas").waitFor();
+    await shot(phone, "iphone-tarefas");
+    await phone.getByRole("button", { name: "Lista de conversas" }).click();
+    await shot(phone, "iphone-lista");
+    await phone.keyboard.press("Escape");
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+
+  test("cancelar um lembrete pede um segundo toque", async () => {
+    const reminder = row(pc, "Ligar para o dentista");
+    await reminder.getByText("4 de jan. de 2036 às 09:00").waitFor();
+    await reminder.getByRole("button", { name: "Cancelar" }).click();
+    await reminder.getByRole("button", { name: "Voltar" }).click();
+    await reminder.getByRole("button", { name: "Cancelar" }).click();
+    await reminder.getByRole("button", { name: "Sim, cancelar" }).click();
+    await reminder.waitFor({ state: "detached" });
+    assert.equal((await db.pool.query("select 1 from memory.agenda where next_at is not null")).rowCount, 0);
+  });
+
+  test("o estado diz o que avariou e como está o servidor, e sem casa di-lo", async () => {
+    await view(phone, "Estado");
+    await phone.getByText("Há um problema").waitFor();
+    await phone.getByText("A voz não responde, por isso só funciono por texto.").waitFor();
+    await phone.getByText("há 12 minutos").waitFor();
+    await phone.getByText("41%").waitFor();
+    await phone.getByText("há 9 horas").waitFor();
+    await shot(phone, "iphone-estado");
+    await view(phone, "Dispositivos");
+    await phone.getByText("A casa ainda não está ligada ao ASTRO.").waitFor();
+  });
+
+  test("um pedido de autorização aparece também com uma vista aberta, e o que se escrevia não se perde", async () => {
+    await pc.getByRole("button", { name: "Fechar Tarefas" }).click();
+    await pc.getByLabel("Mensagem", { exact: true }).fill("a meio de escrever");
+    await view(pc, "Memória");
+    const { rows: [fact] } = await db.pool.query("select id from memory.facts where content like 'Prefere%'");
+    await pc.keyboard.press("Escape");
+    assert.equal(await pc.getByLabel("Mensagem", { exact: true }).inputValue(), "a meio de escrever");
+    await pc.getByLabel("Mensagem", { exact: true }).fill(script("Esqueça isto", { tool: "astro_memory_forget", args: { id: fact.id, content: "Prefere reuniões de manhã" } }));
+    await pc.getByRole("button", { name: "Enviar", exact: true }).click();
+    await view(pc, "Estado");
+    const card = pc.getByRole("alertdialog");
+    await card.waitFor();
+    assert.equal(await card.count(), 1);
+    await card.getByRole("button", { name: "Recusar" }).click();
+    await card.waitFor({ state: "detached" });
+  });
+
+  test("a página só faz o que os botões fazem, parado não faz nada, e um acesso limitado nem lê", async () => {
+    app = await pairClient(gw);
+    const act = (tool: string, args: object) => app.request("astro.act", { tool, args }) as Promise<{ ok: boolean; reason?: string }>;
+    for (const [tool, args] of [["astro_mail_send", { to: ["a@example.com"] }], ["astro_tasks", { action: "list" }], ["astro_home_routine", { action: "save" }], ["constructor", {}]] as const) {
+      assert.equal((await act(tool, args)).ok, false, tool);
+    }
+    assert.doesNotMatch(audit(), /astro_mail_send/);
+    const { rows: [fact] } = await db.pool.query("select id, content from memory.facts where superseded_at is null limit 1");
+    assert.equal((await act("astro_memory_forget", fact)).reason, "wrong");
+    await app.request("astro.safety.stop", {});
+    assert.equal((await act("astro_tasks", { action: "add", tasks: [{ title: "Não devia" }] })).reason, "stopped");
+    assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
+    const guest = await pairClient(gw, { limited: true });
+    try {
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.agenda.list", "astro.home.get", "astro.status.get"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+    } finally {
+      guest.close();
+    }
+  });
+});
