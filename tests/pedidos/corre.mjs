@@ -39,35 +39,82 @@ function openIn(body, asked) {
 }
 
 let spent = 0;
+/** Pede em pedaços, como o ASTRO. Devolve também o que veio em bruto: um argumento estragado não se pode confundir com um vazio. */
 async function send(body) {
   const { reasoning_effort: _r, ...rest } = body;
-  const start = Date.now();
+  const at = new Date().toISOString(), start = Date.now();
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST", signal: AbortSignal.timeout(60_000),
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", "x-session-affinity": "astro" },
-    body: JSON.stringify({ ...rest, model: "@cf/google/gemma-4-26b-a4b-it", chat_template_kwargs: { enable_thinking: false }, stream: false }),
+    body: JSON.stringify({ ...rest, model: "@cf/google/gemma-4-26b-a4b-it", chat_template_kwargs: { enable_thinking: false }, stream: true, stream_options: { include_usage: true } }),
   });
-  const text = await res.text();
-  if (!res.ok) throw Object.assign(new Error(`${res.status} ${text.slice(0, 200)}`), { quota: /4006|3036|allocation/.test(text) });
-  const data = JSON.parse(text);
-  const { usage = {}, choices } = data.result ?? data;
+  if (!res.ok) {
+    const text = await res.text();
+    throw Object.assign(new Error(`${res.status} ${text.slice(0, 200)}`), { quota: /4006|3036|allocation/.test(text) });
+  }
+  let buffer = "", text = "", usage = {}, finish, first;
+  const calls = [], pieces = [];
+  for await (const chunk of res.body.pipeThrough(new TextDecoderStream())) {
+    buffer += chunk;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) {
+      if (!line.startsWith("data: {")) continue;
+      const data = JSON.parse(line.slice(6));
+      usage = data.usage ?? usage;
+      const { delta = {}, finish_reason } = data.choices?.[0] ?? {};
+      finish = finish_reason ?? finish;
+      if (delta.content || delta.tool_calls?.length) first ??= Date.now() - start;
+      text += delta.content ?? "";
+      if (delta.tool_calls?.length) pieces.push(delta.tool_calls);
+      for (const piece of delta.tool_calls ?? []) {
+        const one = calls[piece.index ?? 0] ??= { id: "", type: "function", function: { name: "", arguments: "" } };
+        one.id ||= piece.id ?? "";
+        one.function.name ||= piece.function?.name ?? "";
+        const more = piece.function?.arguments ?? "";
+        one.function.arguments += typeof more === "string" ? more : JSON.stringify(more);
+      }
+    }
+  }
   spent += ((usage.prompt_tokens ?? 0) * 9091 + (usage.completion_tokens ?? 0) * 27273) / 1e6;
-  const { content, tool_calls: calls } = choices[0].message;
-  return { text: (content ?? "").trim(), calls: calls ?? [], ms: Date.now() - start };
+  const raw = { at, first, ms: Date.now() - start, input: usage.prompt_tokens, output: usage.completion_tokens, finish, text, pieces };
+  return { text: text.trim(), calls: calls.filter(Boolean), ms: raw.ms, raw };
 }
+
+/** O erro que o OpenClaw devolve ao modelo, que assim pode corrigir-se. */
+function refusal(tool, call) {
+  const { required = [], properties = {} } = tool?.function.parameters ?? {};
+  const wrong = [
+    ...required.filter((name) => call.args[name] === undefined).map((name) => `  - ${name}: must have required properties ${name}`),
+    ...Object.entries(call.args).filter(([name, value]) => properties[name]?.enum && !properties[name].enum.includes(value)).map(([name]) => `  - ${name}: must be equal to one of the allowed values`),
+  ];
+  return wrong.length ? `Validation failed for tool "${call.name}":\n${wrong.join("\n")}\n\nReceived arguments:\n${JSON.stringify(call.args, null, 2)}` : undefined;
+}
+/** "reminder: Ligar para o Rui": o nome de uma opção ficou colado ao texto. */
+function leaked(tool, { args }) {
+  const options = Object.values(tool?.function.parameters.properties ?? {}).flatMap((one) => one.enum ?? []);
+  return Object.values(args).some((value) => typeof value === "string" && options.some((option) => value.toLowerCase().startsWith(`${String(option).toLowerCase()}:`)));
+}
+
+/** A casa simulada. */
+const HOUSE = JSON.stringify({ devices: [
+  { id: "light.luz_do_quarto", name: "Luz do quarto", kind: "light", available: true, on: false, can: ["brightness"] },
+  { id: "switch.tomada_da_sala", name: "Tomada da sala", kind: "switch", available: true, on: true },
+], readings: [], alexas: [{ name: "Alexa da sala", available: true }] });
 
 const read = (args) => { try { return typeof args === "string" ? JSON.parse(args) : args ?? {}; } catch { return {}; } };
 const fits = (wish, { name, args }) => { const [tool, action] = wish.split(":"); return tool === name && (!action || args.action === action); };
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
 async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pronto, body }) {
-  const done = [], hits = new Set(), original = body.tool_choice;
+  const done = [], raw = [], hits = new Set(), original = body.tool_choice;
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
-  const finish = (verdict) => ({ verdict, done, said, ms, nudges, ...pronto && { ready: true } });
-  let ms = 0, said = "", hit = false, nudges = 0;
+  const finish = (verdict) => ({ verdict, done, said, ms, nudges, ...retries && { retries }, ...pronto && { ready: true }, raw });
+  let ms = 0, said = "", hit = false, nudges = 0, retries = 0;
   for (let turn = 0; turn < 6; turn++) {
     const answer = await send(body);
     ms += answer.ms;
+    raw.push(answer.raw);
     said = answer.text;
     if (!answer.calls.length) {
       if (nudges === 2 || !promises(said, done.some(({ name }) => name !== OPEN))) break;
@@ -77,9 +124,19 @@ async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pront
     }
     const calls = answer.calls.map((call) => ({ id: call.id, name: call.function.name, args: read(call.function.arguments) }));
     const offered = names(body.tools);
-    body = { ...body, tool_choice: original, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: answer.calls }] };
+    body = { ...body, tool_choice: original, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: calls.map(({ id, name, args }) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } })) }] };
+    let refused = false;
     for (const call of calls) {
       let result = "{}";
+      const tool = body.tools.find((one) => one.function.name === call.name);
+      const no = refusal(tool, call);
+      if (no) {
+        refused = true;
+        done.push({ ...call, refused: true });
+        body.messages.push({ role: "tool", tool_call_id: call.id, content: no });
+        continue;
+      }
+      if (leaked(tool, call)) { done.push(call); return finish("argumentos mal escritos"); }
       if (call.name === OPEN) {
         body = openIn(body, [call.args.groups].flat());
         result = "Abertas. Use-as agora para o que a pessoa pediu.";
@@ -91,11 +148,13 @@ async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pront
         // Sem nada guardado, o modelo tem de passar ao passo seguinte.
         result = hit && (devolve ?? found) ? devolve ?? found
           : call.name === "astro_improvements" && call.args.action === "list" ? JSON.stringify({ improvements: proposals.map((title, i) => ({ number: i + 1, title, status: "proposed" })) })
+          : call.name === "astro_home_list" ? HOUSE
           : call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}';
       }
       body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
+    if (refused) { retries++; continue; }
     if (hit && !devolve && !found) return finish("certo");
     if (!hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$/.test(name) && !["list", "read", "status"].includes(args.action))) return finish("ferramenta errada");
   }
@@ -112,7 +171,7 @@ async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pront
 const chosen = requests.filter((one) => only ? only.includes(one.id) : (!batch || one.lote === batch) && !results[one.id]).filter(({ body }) => body).slice(0, max);
 const show = (id, one) => {
   console.log(`${one.verdict === "certo" ? "ok  " : "FALHA"} ${id}: "${one.diz}"${one.verdict === "certo" ? "" : `  -> ${one.verdict}`}`);
-  console.log(`      ${one.done.map(({ name, args }) => `${name} ${JSON.stringify(args)}`).join(" | ").slice(0, 300) || "nenhuma ferramenta"} (${one.ms} ms${one.ready ? `, já tinha a pesquisa${one.done.length ? " e procurou outra vez" : ""}` : ""}${one.nudges ? `, prometeu e foi avisado ${one.nudges} vez(es)` : ""})${one.said ? `\n      disse: ${one.said.replace(/\s+/g, " ").slice(0, 250)}` : ""}`);
+  console.log(`      ${one.done.map(({ name, args }) => `${name} ${JSON.stringify(args)}`).join(" | ").slice(0, 300) || "nenhuma ferramenta"} (${one.ms} ms${one.ready ? `, já tinha a pesquisa${one.done.length ? " e procurou outra vez" : ""}` : ""}${one.retries ? `, enganou-se nos argumentos ${one.retries} vez(es)` : ""}${one.nudges ? `, prometeu e foi avisado ${one.nudges} vez(es)` : ""})${one.said ? `\n      disse: ${one.said.replace(/\s+/g, " ").slice(0, 250)}` : ""}`);
 };
 for (const one of chosen) {
   if (spent >= cap) { console.log(`Parei no teto de ${cap} neurons.`); break; }

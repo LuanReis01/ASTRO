@@ -70,7 +70,7 @@ export function createTools(agenda: Agenda, zone: string, session: ToolSession) 
         + "Confirme ao usuário a data e a hora devolvidas em next.",
       object({
         kind: text("reminder: só avisar. task: você mesmo faz algo na hora e entrega o resultado", { enum: ["reminder", "task"] }),
-        content: text("reminder: o que lembrar, curto (\"Ligar para a mãe\"). task: o pedido completo, que se entenda sem esta conversa"),
+        content: text("Num lembrete, o que lembrar, curto (\"Ligar para a mãe\"). Numa tarefa, o pedido completo, que se entenda sem esta conversa"),
         in_minutes: { type: "number", description: "Para \"daqui a...\". Não use junto com date e time" },
         date: text("AAAA-MM-DD. Omita se só disse a hora: fica a próxima vez que forem essas horas"),
         time: text("HH:MM, hora local. Sem hora, fica 09:00"),
@@ -84,7 +84,8 @@ export function createTools(agenda: Agenda, zone: string, session: ToolSession) 
         const days = Array.isArray(params["days"]) ? params["days"].map((day) => WEEK.indexOf(String(day)) + 1).filter(Boolean) : [];
         const entry = await agenda.create({
           kind: params["kind"] === "task" ? "task" : "reminder",
-          content: String(params["content"]),
+          // O modelo repete às vezes o tipo no princípio do texto, e a pessoa ouvia "reminder: ligar ao Rui".
+          content: String(params["content"]).replace(/^\s*(?:reminder|task)\s*:\s*(?=\S)/i, ""),
           at: momentOf(params),
           repeat: rule.repeat,
           days: rule.days ?? [...new Set(days)],
