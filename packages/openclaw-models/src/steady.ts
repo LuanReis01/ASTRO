@@ -1,4 +1,5 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import { mend } from "./mend.ts";
 
 type Wrap = NonNullable<Parameters<OpenClawPluginApi["registerProvider"]>[0]["wrapStreamFn"]>;
 export type StreamFn = NonNullable<Parameters<Wrap>[0]["streamFn"]>;
@@ -13,6 +14,12 @@ export const SLOW_MS = 3_000;
 /** Quantas vezes se lhe pede que faça o que prometeu. */
 const MOST_RETRIES = 2;
 export const NUDGE = "[Sistema, não é a pessoa] Você disse que ia fazer isso e parou, e a pessoa ficou à espera. Use agora a ferramenta certa, sem anunciar. Não diga que vai fazer.";
+/** O modelo só mandou marcas internas. O que já fez não é para repetir. */
+export const NUDGE_EMPTY = "[Sistema, não é a pessoa] A sua resposta chegou vazia. Responda agora à pessoa, em poucas palavras. Se já usou uma ferramenta, não a use outra vez: diga o resultado.";
+export const NO_WORDS = "Fiquei sem palavras agora. Pergunte de novo, por favor.";
+/** Quantas ferramentas podem falhar de seguida antes de responder com o que há. */
+const MOST_FAILURES = 3;
+export const NUDGE_STUCK = "[Sistema, não é a pessoa] As ferramentas falharam várias vezes seguidas e não vale a pena insistir. Diga agora à pessoa, numa ou duas frases, o que conseguiu e o que não deu, sem inventar nada e sem prometer que vai tentar outra vez.";
 export const GAVE_UP = "Não consegui fazer isso agora. Peça de novo daqui a pouco.";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -43,8 +50,21 @@ function undecided(text: string, acted: boolean): boolean {
 
 const textOf = (answer: Answer) => answer.content.map((part) => part.type === "text" ? part.text : "").join("").trim();
 const calls = (answer: Answer) => answer.content.some((part) => part.type === "toolCall");
+/** Só trazia marcas internas, que já se tiraram. */
+const hollow = (answer: Answer) => !calls(answer) && answer.content.some((part) => part.type === "text") && textOf(answer) === "";
 /** A mesma resposta sem o que veio antes das ferramentas. */
 const bare = (answer: Answer): Answer => ({ ...answer, content: answer.content.filter((part) => part.type !== "text") });
+
+const FAILED = /^\s*\{\s*"(?:error"|status"\s*:\s*"(?:error|failed)")/;
+/** Neste pedido, as últimas ferramentas falharam todas. Insistir só faz a pessoa esperar. */
+function stuck(turn: Context["messages"]): boolean {
+  const results = turn.filter((message) => message.role === "toolResult").slice(-MOST_FAILURES);
+  return results.length === MOST_FAILURES && results.every((one) => one.isError || one.content.some((part) => part.type === "text" && FAILED.test(part.text)));
+}
+/** O mesmo pedido, mas só para responder: sem ferramentas. */
+function answerNow({ tools: _, ...context }: Context): Context {
+  return { ...context, messages: [...context.messages, { role: "user", content: NUDGE_STUCK, timestamp: Date.now() }] };
+}
 
 /** O que se vai entregando a quem pediu a resposta. */
 class Relay implements AsyncIterable<Event> {
@@ -89,10 +109,11 @@ class Relay implements AsyncIterable<Event> {
 const SENTENCE = /[\p{L}\p{N}]["”»)*]*[.!?…:]["”»)*]*(?:\s|$)/u;
 const ENOUGH = 80;
 
+type Start = (signal: AbortSignal) => Promise<AsyncIterable<Event>>;
 interface Race { readonly events: Relay; readonly ready: Promise<boolean>; readonly stop: AbortController }
 
 /** Um pedido ao modelo. `ready` diz quando já serve, ou falso se falhou. */
-function run(start: (signal: AbortSignal) => ReturnType<StreamFn>, signal: AbortSignal | undefined): Race {
+function run(start: Start, signal: AbortSignal | undefined): Race {
   const stop = new AbortController();
   const events = new Relay();
   let tell!: (good: boolean) => void;
@@ -113,7 +134,7 @@ function run(start: (signal: AbortSignal) => ReturnType<StreamFn>, signal: Abort
 }
 
 /** Faz o pedido e, se o modelo demorar, faz outro igual. Fica o que servir primeiro, e o outro pára. */
-async function quickest(start: (signal: AbortSignal) => ReturnType<StreamFn>, signal: AbortSignal | undefined, slowMs: number, onSlow: () => void): Promise<Relay> {
+async function quickest(start: Start, signal: AbortSignal | undefined, slowMs: number, onSlow: () => void): Promise<Relay> {
   const first = run(start, signal);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<"late">((ok) => { timer = setTimeout(() => ok("late"), slowMs); });
@@ -129,6 +150,10 @@ async function quickest(start: (signal: AbortSignal) => ReturnType<StreamFn>, si
 
 export interface Notes {
   readonly slow: () => void;
+  /** Vieram duas chamadas coladas numa só e separaram-se. */
+  readonly split: () => void;
+  /** As ferramentas falharam de seguida e responde-se sem elas. */
+  readonly stuck: () => void;
   readonly promised: (again: boolean) => void;
   /** Quanto demorou até haver uma frase ou uma ferramenta, e até ao fim. */
   readonly timed: (firstMs: number, allMs: number) => void;
@@ -139,15 +164,19 @@ export interface Notes {
  * saber: se só prometeu, pede-se-lhe que faça; se prometeu e fez, a promessa não se ouve.
  */
 export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): StreamFn {
-  return (model, context, options) => {
+  return (model, given, options) => {
     const out = new Relay();
-    const acted = context.messages.slice(context.messages.findLastIndex((message) => message.role === "user")).some((message) => message.role === "toolResult");
+    const turn = given.messages.slice(given.messages.findLastIndex((message) => message.role === "user"));
+    const acted = turn.some((message) => message.role === "toolResult");
+    const giveUp = stuck(turn);
+    const context = giveUp ? answerNow(given) : given;
+    if (giveUp) notes.stuck();
     const pump = async () => {
       let asked: Context = context;
       let sending: Options = options;
       for (let tries = 0; ; tries++) {
         const began = Date.now();
-        const events = await quickest(async (signal) => streamFn(model, asked, { ...sending, signal }), options?.signal, slowMs, notes.slow);
+        const events = await quickest(async (signal) => mend(await streamFn(model, asked, { ...sending, signal }), notes.split), options?.signal, slowMs, notes.slow);
         const firstMs = Date.now() - began;
         const held: Event[] = [];
         let said = "";
@@ -176,16 +205,17 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         notes.timed(firstMs, Date.now() - began);
         if (state !== "holding") return;
         if (!ended) throw new Error("a resposta do modelo acabou a meio");
-        const kept = context.tools?.length && !calls(ended) && promises(textOf(ended), acted);
+        const empty = hollow(ended);
+        const kept = empty || (giveUp || context.tools?.length) && !calls(ended) && promises(textOf(ended), acted);
         if (!kept) {
           for (const one of held) out.push(one);
           return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
-        notes.promised(tries < MOST_RETRIES);
-        if (tries === MOST_RETRIES) return say(out, { ...ended, content: [{ type: "text", text: GAVE_UP }] });
-        asked = { ...context, messages: [...context.messages, ended, { role: "user", content: NUDGE, timestamp: Date.now() }] };
+        notes.promised(tries < MOST_RETRIES && !(giveUp && !empty));
+        if (tries === MOST_RETRIES || giveUp && !empty) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : GAVE_UP }] });
+        asked = { ...context, messages: [...context.messages, ...empty ? [] : [ended], { role: "user", content: empty ? NUDGE_EMPTY : NUDGE, timestamp: Date.now() }] };
         // Depois de falhar uma vez, já não pode responder só com palavras.
-        if (tries > 0) sending = { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
+        sending = tries === 0 || empty ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }
     };
     void pump().catch((error: unknown) => out.push(failure(model, options?.signal?.aborted === true, error)));

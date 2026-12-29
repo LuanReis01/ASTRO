@@ -78,6 +78,8 @@ export default definePluginEntry({
         const firm = steady(streamFn, {
           slow: () => api.logger.info("astro-models: o modelo demorou, fez-se outro pedido igual"),
           timed: (firstMs, allMs) => api.logger.info(`astro-models: primeira frase em ${firstMs} ms, resposta em ${allMs} ms`),
+          split: () => api.logger.info("astro-models: vieram duas chamadas coladas, separaram-se"),
+          stuck: () => api.logger.info("astro-models: as ferramentas falharam de seguida, respondeu-se com o que havia"),
           promised: (again) => api.logger.info(`astro-models: prometeu e não fez, ${again ? "pediu-se outra vez" : "desistiu-se"}`),
         });
         return Object.assign(

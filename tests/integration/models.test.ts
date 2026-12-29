@@ -66,6 +66,32 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.doesNotMatch(seen, /Vou pesquisar/);
   });
 
+  test("duas chamadas à mesma ferramenta, que a Cloudflare manda com o mesmo número, fazem-se as duas", async () => {
+    const asked = script("Abre dois grupos", { ...tool("astro_tools_open", { groups: ["casa"] }), again: { groups: ["noticias"] } });
+    await app.say("duas", asked);
+    const results = (JSON.parse(free.lastBody()) as Array<{ role: string }>).filter((m) => m.role === "tool");
+    assert.equal(results.length, 2, free.lastBody().slice(-1_500));
+    assert.equal(new Set(results.map((m) => (m as any).tool_call_id)).size, 2);
+    assert.equal(claude.requests.some(({ body }) => body.includes("Abre dois grupos")), false);
+  });
+
+  test("com três ferramentas falhadas de seguida, pára de insistir e responde", async () => {
+    // Sem base de dados neste Gateway, a memória falha sempre.
+    const failing = () => tool("astro_memory_search", { query: "notícias" });
+    await app.say("insiste", script("Insiste muito", ...Array.from({ length: 6 }, failing)));
+    assert.match(gw.log(), /falharam de seguida, respondeu-se com o que havia/);
+    const asked = free.requestsWith("Insiste muito");
+    assert.ok(asked.some(({ body, tools }) => body.includes("As ferramentas falharam várias vezes") && tools.length === 0));
+    assert.equal("tools" in free.lastOptions(), false);
+  });
+
+  test("as marcas internas do modelo não chegam à pessoa", async () => {
+    await app.say("marcas", answer("Fala das estrelas", { text: "<|channel>thought pensei <channel|>As estrelas são sóis." }));
+    const seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:marcas", limit: 10 }));
+    assert.match(seen, /As estrelas são sóis/);
+    assert.doesNotMatch(seen, /channel|pensei/);
+  });
+
   test("a auditoria não tem nada crítico, e o modelo pequeno não abre páginas", async () => {
     const out = await gw.cli("security", "audit", "--json");
     const report = JSON.parse(out.slice(out.indexOf("{"))) as { summary: { critical: number }; suppressedFindings: Array<{ finding?: { detail: string }; detail?: string }> };
