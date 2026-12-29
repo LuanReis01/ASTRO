@@ -75,6 +75,8 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     mkdirSync(join(docs, "Contas"), { recursive: true });
     writeFileSync(join(base, "tarefas", "Dizer olá.ps1"), `\uFEFF${TASK}`);
     writeFileSync(join(base, "tarefas", "Demorar.ps1"), LONG);
+    // Para o PowerShell, uma aspa curva fecha o texto tal como a direita.
+    writeFileSync(join(base, "tarefas", "Copo d’água.ps1"), "\uFEFF'olá da água'");
     writeFileSync(join(docs, "Contas", "luz.txt"), "Conta da luz: 42 euros. ç ã");
     writeFileSync(join(docs, "antigo.txt"), Buffer.from("Ol\xe1", "latin1"));
     writeFileSync(join(docs, "programa.exe"), "x");
@@ -174,6 +176,7 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.ok(!existsSync(join(home, "correu.txt")));
     assert.match(await ask(yes, { action: "run", target: "dizer ola" }), /olá da tarefa/);
     assert.ok(existsSync(join(home, "correu.txt")));
+    assert.match(await ask(yes, { action: "run", target: "Copo d’água" }), /olá da água/);
     assert.match(await ask(yes, { action: "run", target: "../astro-pc" }), /não é uma tarefa autorizada/);
   });
 
