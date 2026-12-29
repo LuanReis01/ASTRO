@@ -1,4 +1,4 @@
-# 40. Transcrever enquanto a pessoa fala e perceber quando acabou
+# 40. Transcrever enquanto a pessoa fala, perceber quando acabou e ouvir só quem chamou
 
 **Estado:** aceite (2026-12-29)
 
@@ -20,6 +20,8 @@ O utilizador acha as respostas lentas. Do fim da fala até o pedido seguir passa
   Enquanto a transcrição não chega, espera-se até 1,6 s, porque sem ela o pedido também não podia seguir.
 - **Quem se cala e continua ainda é ouvido.** Durante 1,5 segundos depois de o pedido seguir, e enquanto não houver resposta, "às dez" vale como continuação, sem o nome.
 - **Um ruído que se está a transcrever já não tapa a pergunta que vem a seguir.** Antes, entre o fim de um som e a transcrição dele, a página não ouvia sem o nome.
+- **Numa conversa aberta só se ouve quem a abriu.** A VM junta a cada parte 192 números que descrevem a voz (CAM++, do 3D-Speaker, licença Apache 2.0, 28 MB). A página compara-os com os de quem disse "ASTRO" e ignora outra pessoa ou a televisão. Quem disser o nome passa a ser quem se ouve. Os números vivem na página enquanto dura a conversa, e não ficam guardados. Na dúvida, com menos de 1,5 s de som ou com um pedido feito por cima da fala do ASTRO, ouve-se.
+- **Sem o nome, um som tem de parecer mais voz do que antes** (0,8 em vez de 0,7).
 - **Se uma parte falhar, transcreve-se a gravação inteira**, como antes.
 - **O WAV da página já não passa pelo ffmpeg.** Já vem como o Parakeet precisa.
 
@@ -36,6 +38,20 @@ Com o VAD, o corte em partes e o Parakeet reais. A demora da transcrição é a 
 | Pedidos partidos em dois | 0 | 4, em pausas de 0,8 s ou mais, que já os partiam antes |
 
 Partes a partir de 4 segundos não deram menos erros. Em 80 pedidos inteiros, a regra do fim da frase deu 78 por acabados. Em 50 cortados a meio, enganou-se em 10, quase todos mal transcritos, ou que também podiam acabar ali ("Vai chover amanhã."). Para esses há o segundo e meio de continuação.
+
+### Vozes e ruídos
+
+20 pessoas do Multilingual LibriSpeech em português, a comparar uma frase de 1,5 s com outra da mesma pessoa e com as das outras. Com a semelhança mínima usada, 0,2:
+
+| A segunda frase | Dono ignorado por engano | Outras pessoas ignoradas |
+| --- | --- | --- |
+| 1 s | 0,9% | 81% |
+| 1,5 s | 0,1% | 77% |
+| 1 s, com muito ruído nas duas | 1,6% | 81% |
+
+São leituras gravadas com o mesmo microfone, por isso o engano com o dono deve ser maior numa sala. Quando acontece, basta dizer o nome outra vez. A comparação demora cerca de 30 ms.
+
+De 400 ruídos do ESC-50 (cães, espirros, trovões, aspiradores), 30 parecem voz, contra 40 com o limiar antigo. Em 120 frases com pouco ruído não se perdeu nenhuma, e com muito ruído perdem-se 22 em vez de 20. O que passa é transcrito, sai vazio e é deitado fora.
 
 ## O que se rejeitou
 

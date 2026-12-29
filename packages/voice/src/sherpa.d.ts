@@ -17,7 +17,13 @@ declare module "sherpa-onnx-node" {
       enableExternalBuffer: boolean;
     }): Promise<{ samples: Float32Array; sampleRate: number }>;
   }
+  class SpeakerEmbeddingExtractor {
+    constructor(config: object);
+    createStream(): Stream;
+    compute(stream: Stream, enableExternalBuffer: boolean): Float32Array;
+  }
   const sherpa: {
+    SpeakerEmbeddingExtractor: typeof SpeakerEmbeddingExtractor;
     OfflineRecognizer: typeof OfflineRecognizer;
     OfflineTts: typeof OfflineTts;
   };

@@ -2,7 +2,7 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { extname } from "node:path";
 import { text } from "node:stream/consumers";
 import { ask } from "./client.ts";
-import { download, RECOGNIZER, voiceId, VOICES } from "./models.ts";
+import { download, RECOGNIZER, SPEAKER, voiceId, VOICES } from "./models.ts";
 import { createVoiceServer } from "./server.ts";
 
 const env = (name: string): string => {
@@ -20,7 +20,7 @@ const socket = () => env("ASTRO_VOICE_SOCKET");
 const COMMANDS: Readonly<Record<string, () => Promise<void>>> = {
   download: async () => {
     const id = voiceId(process.env["ASTRO_VOICE"]);
-    await download(env("ASTRO_VOICE_MODEL_DIR"), [...RECOGNIZER, ...VOICES[id].files]);
+    await download(env("ASTRO_VOICE_MODEL_DIR"), [...RECOGNIZER, SPEAKER, ...VOICES[id].files]);
     console.log(`Voz pronta: ${id}.`);
   },
   serve: async () => {

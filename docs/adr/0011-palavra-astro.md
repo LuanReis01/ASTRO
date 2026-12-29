@@ -46,6 +46,5 @@ Enganos, em fala contínua sem a palavra: cerca de 24 ativações por hora em 12
 - **No iPhone, ao desbloquear ou voltar de uma chamada, o microfone e o som nem sempre voltam sozinhos.** A página dá 2 segundos e abre-os outra vez. O iPhone pode voltar a pedir autorização para o microfone, ou um toque. Um separador escondido deixa de ter a vez de ouvir.
 - **O PC e o telemóvel à escuta na mesma sala respondem os dois.**
 - **Cada engano envia à VM alguns segundos do que se disse.** São transcritos e deitados fora, sem ficarem em lado nenhum.
-- **Não distingue pessoas.** Quem disser "ASTRO" fala com ele.
-- **Nos segundos de conversa aberta, a voz de outra pessoa perto do microfone pode ser tomada por uma pergunta.**
+- **Quem disser "ASTRO" fala com ele.** Depois disso, só ouve essa pessoa até a conversa acabar, com cerca de um engano em cada cinco vozes alheias ([decisão 40](0040-ouvir-enquanto-fala.md)).
 - O eco e a interrupção foram testados com som gravado, sem altifalante real.

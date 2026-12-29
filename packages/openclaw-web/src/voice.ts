@@ -15,7 +15,7 @@ const TICKET_MS = 30_000;
 const MAX_TICKETS = 50;
 
 const NOTES: Readonly<Record<string, string>> = {
-  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "envio de um e-mail decidido por voz", recusou: "envio de um e-mail decidido por voz",
+  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "envio de um e-mail decidido por voz", recusou: "envio de um e-mail decidido por voz",
 };
 
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
@@ -49,7 +49,10 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     }
     try {
       const start = Date.now();
-      const text = (await ask(socket, "/transcrever?chamada", Buffer.from(audio, "base64"), replaced.signal)).toString("utf8").trim();
+      // As partes de um pedido trazem também como é a voz, para numa conversa só se ouvir quem chamou. Não fica em lado nenhum.
+      const answer = (await ask(socket, `/transcrever?chamada${key === undefined ? "" : "&voz"}`, Buffer.from(audio, "base64"), replaced.signal)).toString("utf8");
+      const { text: heard, voice } = key === undefined ? { text: answer } : JSON.parse(answer) as { text: string; voice?: string };
+      const text = heard.trim();
       // PCM de 16 bits a 16 kHz. Regista-se quanto demorou, nunca o que foi dito.
       api.logger.info(`astro-web: transcrição em ${Date.now() - start} ms, ${(audio.length * 0.75 / 32_000).toFixed(1)} s de som, ${text.length} letras`);
       spoken.set(sendId, params["named"] !== false);
@@ -57,7 +60,7 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
         if (spoken.size <= MAX_REMEMBERED) break;
         spoken.delete(oldest);
       }
-      respond(true, { text });
+      respond(true, { text, voice });
     } catch (error) {
       if (replaced.signal.aborted) return respond(false, undefined, { code: "UNAVAILABLE", message: "Já há outra gravação do mesmo pedido." });
       // O registo não leva o que foi dito.

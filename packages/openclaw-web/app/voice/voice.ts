@@ -1,5 +1,6 @@
 import { isHidden, isPhone } from "../phone.ts";
-import type { Approval, Reply, Store } from "../store.ts";
+import type { Approval, Reply, Store, Transcript } from "../store.ts";
+import { Caller } from "./caller.ts";
 import { decision, MAIL, readAloud } from "./consent.ts";
 import { ENDED, HANGING, joinParts, patience, PAUSED } from "./finished.ts";
 import { openMicrophone, reason, type Microphone } from "./microphone.ts";
@@ -38,12 +39,17 @@ interface Asked {
   readonly sent: number;
 }
 
+interface Part {
+  readonly audio: Float32Array;
+  readonly heard: Promise<Transcript>;
+}
+
 /** O que se transcreve enquanto a pessoa fala. */
 interface Talk {
   readonly id: string;
   /** As partes que já acabaram numa pausa, e a que pode ser a última, com a gravação de onde veio. */
-  readonly parts: Promise<string>[];
-  last?: { readonly audio: Float32Array; readonly text: Promise<string> } | undefined;
+  readonly parts: Part[];
+  last?: Part | undefined;
 }
 
 /** Um e-mail à espera de autorização, num pedido falado. */
@@ -136,8 +142,11 @@ export class Voice {
   /** Quando a conversa acaba, se ninguém disser nada. */
   #until: number | undefined;
   #ending: ReturnType<typeof setTimeout> | undefined;
-  /** Volume da voz de quem chamou. */
+  /** Volume da voz de quem chamou, e a própria voz. */
   #voice = 0;
+  readonly #caller = new Caller();
+  /** O que se está a ouvir começou por cima da fala do ASTRO, e tem também a voz dele. */
+  #mixed: boolean | undefined;
   /** Avisos à espera de silêncio. */
   #announcements: string[] = [];
   #pausing: ReturnType<typeof setTimeout> | undefined;
@@ -261,6 +270,7 @@ export class Voice {
     this.#turn = new Turn(MAYBE, SURE);
     this.#answering = undefined;
     this.#free = undefined;
+    this.#mixed = undefined;
     this.#confirmed = undefined;
     this.#listeningTo = 0;
     this.#transcribing = 0;
@@ -399,6 +409,7 @@ export class Voice {
     clearTimeout(this.#ending);
     this.#talking = false;
     this.#until = undefined;
+    this.#caller.forget();
   }
 
   #scene(): Scene {
@@ -423,13 +434,13 @@ export class Voice {
       // Um engano pode recomeçar a gravação: as partes de antes já não são deste pedido.
       if (!this.#talk || this.#talk.parts.length !== event.part) this.#talk = { id: crypto.randomUUID(), parts: [] };
       const { id, parts } = this.#talk;
-      const text = this.#store.hear(toWavBase64(event.audio), id, event.named && !this.#free, event.part);
-      this.#talk.last = { audio: event.audio, text };
-      return void this.#judge(event.audio, [...parts, text], event.named && !this.#free);
+      const heard = this.#store.hear(toWavBase64(event.audio), id, event.named && !this.#free, event.part);
+      const last = (this.#talk.last = { audio: event.audio, heard });
+      return void this.#judge(event.audio, [...parts, last], event.named && !this.#free);
     }
     if (event.kind === "named") return void this.#confirm(event.audio);
     if (event.kind === "resumed") {
-      if (event.kept && this.#talk?.last) this.#talk.parts.push(this.#talk.last.text);
+      if (event.kept && this.#talk?.last) this.#talk.parts.push(this.#talk.last);
       if (this.#talk) this.#talk.last = undefined;
       return;
     }
@@ -437,6 +448,7 @@ export class Voice {
     // Vale o momento em que começou: o nome pode ter sido a voz dele a ler o e-mail.
     this.#answering ??= this.#awaits();
     this.#free ??= this.#scene() === "open";
+    this.#mixed ??= this.#scene() === "speaking";
     if (event.sure) {
       this.#mouth?.pause();
       this.#set({ problem: undefined });
@@ -447,7 +459,7 @@ export class Voice {
 
   /** O detetor ficou na dúvida: a transcrição confirma o nome, para parar de falar e responder com o sinal sonoro. */
   async #confirm(audio: Float32Array): Promise<void> {
-    const heard = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => "");
+    const { text: heard } = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => ({ text: "" }));
     const request = afterName(heard, this.#personal?.names);
     if (request !== undefined || this.#free && !isNoise(heard)) {
       const event = this.#turn.confirm(audio, request !== "");
@@ -463,17 +475,18 @@ export class Voice {
       }
       this.#answering = undefined;
       this.#free = undefined;
+      this.#mixed = undefined;
       if (this.#mouth?.busy) this.#store.note("engano");
       this.#mouth?.resume();
     }
   }
 
   /** Pelo que já se transcreveu, diz quanto silêncio chega para dar o pedido por acabado. */
-  async #judge(audio: Float32Array, texts: readonly Promise<string>[], named: boolean): Promise<void> {
-    const parts = await Promise.all(texts).catch(() => undefined);
+  async #judge(audio: Float32Array, said: readonly Part[], named: boolean): Promise<void> {
+    const parts = await Promise.all(said.map((part) => part.heard)).catch(() => undefined);
     // Se falhou, tenta-se outra vez no fim, com a gravação completa.
     if (!parts) return;
-    const heard = joinParts(parts);
+    const heard = joinParts(parts.map(({ text }) => text));
     const called = afterName(heard, this.#personal?.names);
     const request = called ?? (named && this.#confirmed === undefined ? undefined : heard);
     this.#turn.judge(audio, request === undefined ? PAUSED
@@ -490,17 +503,27 @@ export class Voice {
     this.#answering = undefined;
     const free = this.#free === true;
     this.#free = undefined;
+    const mixed = this.#mixed === true;
+    this.#mixed = undefined;
     const talk = last && this.#talk?.last?.audio === last ? this.#talk : undefined;
     this.#talk = undefined;
     const id = talk?.id ?? crypto.randomUUID();
     this.#transcribing += 1;
     this.#settle();
     let heard = "";
+    let voice: Float32Array | undefined;
     try {
-      const again = () => this.#store.hear(toWavBase64(audio), id, named && !free);
+      const again = async () => (await this.#store.hear(toWavBase64(audio), id, named && !free)).text;
+      const joined = async ({ parts, last }: Talk) => {
+        const said = [...parts, last!];
+        const all = await Promise.all(said.map((part) => part.heard));
+        // Quanto mais som, melhor se conhece a voz.
+        voice = all[said.reduce((best, part, i) => part.audio.length > said[best]!.audio.length ? i : best, 0)]!.voice;
+        return joinParts(all.map(({ text }) => text));
+      };
       // "ASTRO, para" já se percebeu. A gravação inteira tem também a voz do ASTRO até se calar, e confundia-o.
       if (complete && confirmed && (isHush(confirmed) || isStopAll(confirmed))) heard = `ASTRO, ${confirmed}`;
-      else heard = await (talk ? Promise.all([...talk.parts, talk.last!.text]).then(joinParts).catch(again) : again());
+      else heard = await (talk ? joined(talk).catch(again) : again());
     } catch (error) {
       console.error(error);
       if (session === this.#session) this.#set({ problem: "Não consegui entender o áudio: o serviço de voz não respondeu." });
@@ -512,9 +535,11 @@ export class Voice {
     const level = strength(audio);
     const called = afterName(heard, this.#personal?.names);
     // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
-    const wanted = named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR ? undefined : heard);
+    const other = called === undefined && !mixed && !isNoise(heard) && !this.#caller.maybe(voice);
+    const wanted = named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR || other ? undefined : heard);
     if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
-    else if (wanted === undefined) this.#store.note(named && !free ? "sem-nome" : "ignorou");
+    else if (wanted === undefined) this.#store.note(named && !free ? "sem-nome" : other ? "outra-voz" : "ignorou");
+    if (wanted !== undefined && !mixed) this.#caller.learn(voice, called !== undefined);
     if (wanted === "") {
       // Só chamou, e ainda não disse para quê.
       this.#voice = level;

@@ -269,6 +269,27 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 240_000 }
     await browser.close();
   });
 
+  test("numa conversa aberta só ouve quem chamou, e o nome deixa entrar outra pessoa", async () => {
+    const file = join(dir, "pessoas.wav");
+    writeFileSync(file, scene(50, [10, QUESTION], [19, OVER], [26, QUESTION]));
+    const [owner, other] = [[1, 0.2, 0], [0, 0.2, 1]];
+    voice.expect({ text: "Astro, que horas é a reunião?", voice: owner }, { text: "Passa o sal, por favor.", voice: other }, { text: "Astro, e amanhã, será que vai chover?", voice: other });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    await listen(talk);
+    await talk.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor({ state: "attached", timeout: 45_000 });
+    assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Que horas é a reunião?", "E amanhã, será que vai chover?"]);
+    assert.match(gw.log(), /numa conversa aberta: outra-voz/);
+    await browser.close();
+  });
+
   test(`a escuta também corre no ${IPHONE.name}`, async () => {
     voice.expect("Astro, que horas é a reunião?");
     voice.speakFor(1);
