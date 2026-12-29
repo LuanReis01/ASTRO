@@ -76,6 +76,7 @@
       "astro_undo",
       "astro_screen_look",
       "astro_document_read",
+      "astro_document_write",
       // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
       "astro_calendar_list",
       "astro_calendar_create",
@@ -193,7 +194,7 @@
       // Só mostra o ecrã se a mensagem da pessoa o pedir, por isso tem de a ler.
       "astro-screen": { enabled: true, hooks: { allowConversationAccess: true } },
       "astro-pc": { enabled: true, config: { dataDir: "/var/lib/astro/pc" } },
-      // Diz ao modelo que documentos há na conversa. Ficam 30 dias e não vão nas cópias de segurança.
+      // Diz ao modelo que documentos há na conversa. Os enviados ficam 30 dias, os feitos por ele um ano, e não vão nas cópias de segurança.
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar a triagem do e-mail.
       "astro-google": { enabled: true, hooks: { allowConversationAccess: true } },

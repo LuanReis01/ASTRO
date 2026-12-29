@@ -577,6 +577,16 @@ export class Store {
     return `arquivo/${(await this.#connection.request<{ ticket: string }>("astro.documents.view", { id })).ticket}`;
   }
 
+  /** Um documento que o ASTRO fez, pronto a guardar ou a partilhar. */
+  async file({ id, name, made }: Doc): Promise<File> {
+    const response = await fetch(await this.photo(id));
+    if (!response.ok) throw new Error(`o documento respondeu ${response.status}`);
+    return new File([await response.blob()], name, { type: made?.mimeType ?? "" });
+  }
+
+  /** O que diz esse documento, em Markdown. */
+  async contents(id: string): Promise<string> { return (await this.#connection.request<{ text: string }>("astro.documents.show", { id })).text; }
+
   // --- Avisos ---
 
   async alertsKey(): Promise<string> {

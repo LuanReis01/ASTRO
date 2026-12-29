@@ -2,16 +2,17 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { offerDocuments } from "./bridge.ts";
 import { contextFor } from "./context.ts";
 import { registerDoor } from "./door.ts";
-import { TOOL } from "./name.ts";
+import { TOOL, WRITE } from "./name.ts";
 import { readPages } from "./read.ts";
 import { Shelf } from "./shelf.ts";
 import { createTool, onlyShort } from "./tool.ts";
+import { createWriter } from "./write.ts";
 
 const TIDY_MS = 6 * 60 * 60_000;
 export default definePluginEntry({
   id: "astro-documents",
   name: "ASTRO Documents",
-  description: "Guarda e lê os PDFs e as fotos que a pessoa envia pela página",
+  description: "Lê os PDFs e as fotos que a pessoa envia pela página, e faz documentos Word, Excel e PDF",
   register(api) {
     const dataDir = api.pluginConfig?.["dataDir"];
     if (typeof dataDir !== "string") throw new Error("astro-documents: falta a pasta dos documentos");
@@ -29,6 +30,13 @@ export default definePluginEntry({
         ? createTool((id, range, signal) => readPages(shelf, sessionKey, id, range, signal), assertInvocationCurrent)
         : null,
     }, { names: [TOOL] });
+
+    api.registerTool({
+      contextVersion: 2,
+      create: ({ senderIsOwner, sessionKey, runId, assertInvocationCurrent }) => senderIsOwner === true && sessionKey !== undefined
+        ? createWriter(shelf, { sessionKey, runId, assertCurrent: assertInvocationCurrent, note: (line) => api.logger.info(`astro-documents: ${line}`) })
+        : null,
+    }, { names: [WRITE] });
 
     api.on("before_prompt_build", (_event, { sessionKey, runId, toolAuthority }) => {
       if (sessionKey === undefined || !toolAuthority?.allows(TOOL)) return undefined;

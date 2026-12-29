@@ -18,7 +18,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) e "desfaz isso" ([decisões](docs/adr/0035-desfazer.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |
 | `packages/openclaw-pc` | Ações autorizadas no PC: ficheiros, aplicações, tarefas ([decisões](docs/adr/0027-agir-no-pc.md)), e porque está lento ([decisões](docs/adr/0036-saude-do-pc.md)) |
-| `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) |
+| `packages/openclaw-documents` | Lê os PDFs e as fotos enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) e faz documentos Word, Excel e PDF ([decisões](docs/adr/0039-fazer-documentos.md)) |
 | `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) |
 | `packages/openclaw-watch` | Previsão do tempo com avisos, páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)) e [notícias dos temas escolhidos](docs/adr/0033-noticias.md). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0037-estado-do-astro.md)) |
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)). [Identidade visual](docs/adr/0020-identidade-visual.md) |

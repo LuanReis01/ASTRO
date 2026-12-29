@@ -137,6 +137,39 @@ describe("PDFs e fotos num OpenClaw real", { timeout: 180_000 }, () => {
     }
   });
 
+  test("faz uma planilha, muda-a sem a reescrever e desfaz, também depois de ler um documento de fora", async () => {
+    const WRITE = "astro_document_write";
+    const { body } = await upload(gw, app, "recibo.pdf", makePdf([[LINE]]));
+    const asked = app.approvals.length;
+    await send(app, "fazer", script("Faz uma planilha disto",
+      { tool: TOOL, args: { document: body.id } },
+      { tool: WRITE, args: { format: "excel", name: "Despesas", content: "| O quê | Valor |\n|---|---|\n| Renda | 750 € |\n| Total | =SUM() |" } }), body.id);
+    assert.match(model.lastRequest(), /Despesas\.xlsx[^\n]*750,00 €/);
+    const list = async () => ((await app.request("astro.documents.list", { sessionKey: "agent:main:fazer" })) as { documents: Array<{ id: string; name: string; made?: { runId: string; version: number } }> }).documents.filter(({ made }) => made);
+    const first = (await list())[0]!;
+    assert.ok(first.made?.runId.endsWith("fazer"), "a página sabe em que resposta apareceu");
+    await send(app, "fazer", script("A renda é 800", { tool: WRITE, args: { document: first.id, changes: [{ find: "750 €", replace: "800 €" }] } }));
+    assert.match(model.lastRequest(), new RegExp(`você fez nesta conversa[^\\n]*${first.id}`));
+    assert.deepEqual((await list()).map(({ made }) => made!.version), [1, 2]);
+    const [, second] = await list();
+    assert.match((await app.request("astro.documents.show", { id: second!.id }) as { text: string }).text, /\*?800,00 €/);
+    const { ticket } = await app.request("astro.documents.view", { id: second!.id }) as { ticket: string };
+    const file = await fetch(`http://127.0.0.1:${gw.port}/astro/arquivo/${ticket}`);
+    assert.match(file.headers.get("content-disposition") ?? "", /attachment; filename\*=UTF-8''Despesas\.xlsx/);
+    assert.equal(Buffer.from(await file.arrayBuffer()).subarray(0, 2).toString(), "PK");
+    await send(app, "fazer", script("Desfaz isso", { tool: "astro_undo", args: { what: "documents" } }));
+    assert.deepEqual((await list()).map(({ id }) => id), [first.id]);
+    assert.equal(app.approvals.length, asked, "não pede autorização");
+    const guest = await pair(gw, { limited: true, answer: "allow-once" });
+    try {
+      await assert.rejects(guest.request("astro.documents.show", { id: first.id }));
+      await guest.say("fazer", script("Faz outra", { tool: WRITE, args: { format: "pdf", name: "Outra", content: "x" } }));
+      assert.equal((await list()).length, 1);
+    } finally {
+      guest.close();
+    }
+  });
+
   test("os endereços servem uma vez, e o que não é PDF nem foto é recusado", async () => {
     const at = (ticket: string) => `http://127.0.0.1:${gw.port}/astro/arquivo/${ticket}`;
     const { body } = await upload(gw, app, "a.jpg", PHOTO);

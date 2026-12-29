@@ -8,7 +8,7 @@ export const MAX_PER_MESSAGE = 5;
 /** Abrir PDFs enche a memória. */
 const MAX_AT_ONCE = 3;
 
-const known = (doc: Stored) => ({ id: doc.id, name: doc.name, kind: doc.kind, pages: doc.pages, ...(doc.sendId && { sendId: doc.sendId }) });
+const known = (doc: Stored) => ({ id: doc.id, name: doc.name, kind: doc.kind, pages: doc.pages, ...(doc.sendId && { sendId: doc.sendId }), ...(doc.made && { made: { runId: doc.made.runId, version: doc.made.version, at: doc.at, mimeType: doc.mimeType } }) });
 
 async function body(req: IncomingMessage): Promise<Buffer> {
   const parts: Buffer[] = [];
@@ -37,7 +37,7 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string)
     typeof name === "string" && name.length <= 1000 ? respond(true, { ticket: uploads.give({ name }) }) : respond(false, undefined, invalid), scope);
 
   api.registerGatewayMethod("astro.documents.view", ({ params: { id }, respond }) =>
-    typeof id === "string" && shelf.get(id)?.kind === "photo" ? respond(true, { ticket: views.give({ id }) }) : respond(false, undefined, invalid), scope);
+    typeof id === "string" && (shelf.get(id)?.kind === "photo" || shelf.get(id)?.made) ? respond(true, { ticket: views.give({ id }) }) : respond(false, undefined, invalid), scope);
 
   api.registerGatewayMethod("astro.documents.attach", ({ params: { ids, sessionKey, sendId }, respond }) => {
     const usable = Array.isArray(ids) && ids.length <= MAX_PER_MESSAGE && ids.every((id) => typeof id === "string" && ID.test(id))
@@ -48,6 +48,13 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string)
 
   api.registerGatewayMethod("astro.documents.list", ({ params: { sessionKey }, respond }) =>
     typeof sessionKey === "string" ? respond(true, { documents: shelf.of(sessionKey).map(known) }) : respond(false, undefined, invalid), scope);
+
+  /** O que diz um documento feito pelo ASTRO, com as contas feitas. */
+  api.registerGatewayMethod("astro.documents.show", async ({ params: { id }, respond }) => {
+    const text = typeof id === "string" && shelf.get(id)?.made ? await shelf.shown(id).catch(() => undefined) : undefined;
+    if (text === undefined) return respond(false, undefined, invalid);
+    respond(true, { text });
+  }, scope);
 
   api.registerGatewayMethod("astro.documents.discard", ({ params: { id }, respond }) => {
     if (typeof id !== "string") return respond(false, undefined, invalid);
@@ -74,6 +81,7 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string)
         if (!bytes) return end(404);
         res.writeHead(200, {
           "content-type": doc.mimeType, "content-length": bytes.length, "cache-control": "no-store", "x-content-type-options": "nosniff",
+          ...(doc.made && { "content-disposition": `attachment; filename*=UTF-8''${encodeURIComponent(doc.name).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)}` }),
           "content-security-policy": "default-src 'none'; sandbox",
         }).end(bytes);
         return true;

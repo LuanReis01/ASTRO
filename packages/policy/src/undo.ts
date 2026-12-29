@@ -1,5 +1,5 @@
 /** Onde aconteceu a ação. O modelo diz qual espera desfazer, e aqui confirma-se. */
-export const UNDO_KINDS = ["home", "pc", "agenda", "tasks", "watch"] as const;
+export const UNDO_KINDS = ["home", "pc", "agenda", "tasks", "watch", "documents"] as const;
 export type UndoKind = (typeof UNDO_KINDS)[number];
 
 export interface Done {

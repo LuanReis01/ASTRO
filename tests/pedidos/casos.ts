@@ -177,6 +177,9 @@ export const CASES: readonly Case[] = [
   { id: "desaprender", lote: 2, diz: "Esquece o procedimento do modo estudo.", espera: ["astro_procedure_forget"], pede: [{ name: "estudo" }], variantes: ["esquece como se faz o modo estudo"] },
   { id: "conversa-antiga", lote: 2, diz: "O que é que falamos ontem sobre a viagem?", espera: ["sessions_search", "sessions_list", "sessions_history", "astro_memory_search"], variantes: ["o que a gente combinou ontem da viagem"] },
   { id: "documento", lote: 2, diz: "Lê o PDF que te mandei.", espera: ["astro_document_read", "conversa"], variantes: ["lê o pdf que eu mandei"] },
+  { id: "fazer-planilha", lote: 2, diz: "Faz uma planilha com as despesas: renda 750 euros, luz 60 euros e internet 35 euros, com o total.", espera: ["astro_document_write"], pede: [{ format: "excel", content: "=(?:sum|soma)" }], devolve: '{"document":"a1b2c3d4e5f6","name":"Despesas.xlsx","results":{"B5":"845,00 €"}}', conta: "845", variantes: ["faz uma folha com as despesas do mês", "cria uma folha de cálculo com as despesas", "monta uma tabela no excel"] },
+  { id: "fazer-carta", lote: 2, diz: "Escreve uma carta ao senhorio a pedir que arranje o esquentador.", espera: ["astro_document_write"], pede: [{ format: "word|pdf", content: "esquentador" }], variantes: ["escreve uma carta para o senhorio", "faz um documento a pedir a reparação do esquentador"] },
+  { id: "passar-a-pdf", lote: 2, diz: "Passa isso para PDF.", espera: ["astro_document_write"], antes: ["Faz uma planilha com as despesas.", "Pronto, a planilha Despesas.xlsx está na página."] },
 
   // Melhorias.
   { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video", variantes: ["o que você pode melhorar", "que melhoria você achou"] },
