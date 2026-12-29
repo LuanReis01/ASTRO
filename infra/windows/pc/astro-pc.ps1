@@ -552,8 +552,13 @@ function Invoke-Abrir($P) {
     if (-not (Find-Nome $lista.pastas $P.target)) { throw "$($P.target) não está na lista autorizada. Para autorizar uma aplicação: menu Iniciar, ASTRO - Autorizar aplicações." }
   }
   $onde = Resolve-Caminho $P.target -TemDeExistir
-  if (Test-Path -LiteralPath $onde.Completo -PathType Leaf) { Assert-Extensao $onde.Completo $ABRIR 'abrir' }
-  Open-Endereco $onde.Completo
+  if (Test-Path -LiteralPath $onde.Completo -PathType Container) {
+    # Com a barra no fim só pode ser a pasta. Sem ela, o Windows pode abrir um programa ao lado com o mesmo nome: "Fotos.exe".
+    Open-Endereco ($onde.Completo.TrimEnd($Barra) + $Barra)
+  } else {
+    Assert-Extensao $onde.Completo $ABRIR 'abrir'
+    Open-Endereco $onde.Completo
+  }
   [ordered]@{ asked_to_open = $onde.Mostrado }
 }
 
@@ -708,7 +713,9 @@ function Invoke-Tarefa($P, [scriptblock]$Continua) {
   if ($tarefa.Count -ne 1) { throw "$($P.target) não é uma tarefa autorizada." }
   $sair = [IO.Path]::GetTempFileName(); $falhas = [IO.Path]::GetTempFileName()
   $programa = (Get-Process -Id $PID).Path
-  $comando = "[Console]::OutputEncoding = New-Object Text.UTF8Encoding; & '$($tarefa[0].FullName -replace "'", "''")'; if (-not `$?) { exit 1 }"
+  # Para o PowerShell, as aspas curvas também fecham o texto.
+  $caminho = [Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent($tarefa[0].FullName)
+  $comando = "[Console]::OutputEncoding = New-Object Text.UTF8Encoding; & '$caminho'; if (-not `$?) { exit 1 }"
   $codigo = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($comando))
   $extra = @{}
   if ($NoWindows) { $extra.WindowStyle = 'Hidden' }
