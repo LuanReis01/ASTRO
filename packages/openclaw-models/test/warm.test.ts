@@ -15,7 +15,11 @@ describe("aquecer o primeiro pedido", () => {
         return { runId: "1" };
       },
       waitForRun: async () => ({ status: "error" }),
-      deleteSession: async ({ sessionKey }) => { deleted.push(sessionKey); },
+      deleteSession: async ({ sessionKey }) => {
+        // Com a base de dados a abrir, apagar também falha.
+        if (state.fails?.includes("startup inspection")) throw new Error(state.fails);
+        deleted.push(sessionKey);
+      },
     }, () => clock.time);
     return { warm, clock, ran, deleted, state };
   }

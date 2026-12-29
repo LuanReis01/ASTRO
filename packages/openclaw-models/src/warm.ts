@@ -46,7 +46,8 @@ export class Warm {
       if (this.#last === start) this.#last = -Infinity;
       return undefined;
     } finally {
-      await this.#subagent.deleteSession({ sessionKey: KEY });
+      // Com a base de dados ainda a abrir, apagar falha pela mesma razão, e a conversa nem chegou a existir.
+      await this.#subagent.deleteSession({ sessionKey: KEY }).catch((error: unknown) => { if (!OPENING.test(String(error))) throw error; });
     }
   }
 }
