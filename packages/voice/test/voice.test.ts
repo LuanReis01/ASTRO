@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { InputError, RATE, split } from "../src/audio.ts";
+import { decode, InputError, RATE, split } from "../src/audio.ts";
 import { once as sayOnce, type Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
 import { ask, open } from "../src/client.ts";
@@ -118,4 +118,48 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
   await assert.rejects(ask(path, "/transcrever", Buffer.from("segredo")), /A voz falhou/);
   assert.deepEqual(logged, ["/transcrever: rebentou"]);
   await assert.rejects(ask(path, "/transcrever", Buffer.alloc(26 * 1024 * 1024)), /demasiado grande|não responde/);
+});
+
+test("o WAV da página lê-se sem abrir o ffmpeg, e os outros sons continuam a passar por ele", async () => {
+  const wav = (rate: number) => {
+    const file = Buffer.alloc(44 + 8);
+    file.write("RIFF", 0);
+    file.writeUInt32LE(44, 4);
+    file.write("WAVEfmt ", 8);
+    [16, 1 | 1 << 16, rate, rate * 2, 2 | 16 << 16].forEach((value, i) => file.writeUInt32LE(value, 16 + i * 4));
+    file.write("data", 36);
+    file.writeUInt32LE(8, 40);
+    [0, 16_384, -32_768, 8_192].forEach((value, i) => file.writeInt16LE(value, 44 + i * 2));
+    return file;
+  };
+  const { PATH } = process.env;
+  process.env["PATH"] = "/nao-existe";
+  try {
+    assert.deepEqual(await decode(wav(RATE)), Float32Array.of(0, 0.5, -1, 0.25));
+    await assert.rejects(decode(wav(48_000)), /Falta o programa ffmpeg/);
+  } finally {
+    process.env["PATH"] = PATH;
+  }
+});
+
+test("quando a pessoa continua a falar, a gravação de há pouco deixa de se transcrever", async (t) => {
+  const { promise: left, resolve: leave } = Promise.withResolvers<void>();
+  const engine: Engine = {
+    voice: "faber",
+    transcribe: (_audio, _called, signal) => new Promise((_ok, fail) => signal!.addEventListener("abort", () => { leave(); fail(signal!.reason); })),
+    speak: async () => Buffer.alloc(0),
+    async *stream() {},
+  };
+  const logged: string[] = [];
+  const server = createVoiceServer(engine, (message) => logged.push(message));
+  t.after(() => server.close());
+  const socket = join(dir, "partes.sock");
+  await once(server.listen(socket), "listening");
+  const replaced = new AbortController();
+  const answer = ask(socket, "/transcrever?chamada", Buffer.from("som"), replaced.signal);
+  await setTimeout(50);
+  replaced.abort();
+  await assert.rejects(answer);
+  await left;
+  assert.deepEqual(logged, []);
 });

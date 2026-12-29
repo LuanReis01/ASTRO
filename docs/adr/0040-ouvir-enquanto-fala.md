@@ -1,0 +1,48 @@
+# 40. Transcrever enquanto a pessoa fala e perceber quando acabou
+
+**Estado:** aceite (2026-12-29)
+
+## Contexto
+
+O utilizador acha as respostas lentas. Do fim da fala até o pedido seguir passava cerca de um segundo: 0,8 de silêncio fixo, ou 0,3 mais a transcrição da gravação inteira, que é maior quanto mais comprido for o pedido. Encurtar o silêncio sem mais nada cortava quem para para pensar.
+
+## Decisão
+
+- **Cada pausa de 0,16 segundos é transcrita.** Se a pessoa continuar e essa parte já tiver mais de 2,4 segundos, guarda-se, e a seguinte começa na pausa. Se for mais curta, transcreve-se outra vez junto com o que vier, porque o Parakeet erra mais em pedaços pequenos, e a VM larga a gravação anterior se ainda não a tiver começado. No fim só falta a última parte, seja o pedido curto ou comprido.
+- **O silêncio que acaba o pedido depende do que se disse** (`app/voice/finished.ts`):
+
+  | O que se transcreveu até à pausa | Silêncio |
+  | --- | --- |
+  | Um pedido curto ou uma pergunta, inteiros | 0,4 s |
+  | Mais de 14 palavras, sem ser pergunta | 0,8 s |
+  | Uma frase no ar: sem ponto final, com reticências, acabada em "para", "o", "com", ou um pedido sem o principal ("me lembra amanhã") | 1,6 s |
+
+  Enquanto a transcrição não chega, espera-se até 1,6 s, porque sem ela o pedido também não podia seguir.
+- **Quem se cala e continua ainda é ouvido.** Durante 1,5 segundos depois de o pedido seguir, e enquanto não houver resposta, "às dez" vale como continuação, sem o nome.
+- **Um ruído que se está a transcrever já não tapa a pergunta que vem a seguir.** Antes, entre o fim de um som e a transcrição dele, a página não ouvia sem o nome.
+- **Se uma parte falhar, transcreve-se a gravação inteira**, como antes.
+- **O WAV da página já não passa pelo ffmpeg.** Já vem como o Parakeet precisa.
+
+## Medições
+
+Com o VAD, o corte em partes e o Parakeet reais. A demora da transcrição é a estimada para a VM (0,2 s mais um décimo do som), por isso as esperas são estimativas.
+
+| | Pedidos curtos ditos depressa (40, vozes sintéticas) | Frases compridas lidas (40 do FLEURS, pessoas) |
+| --- | --- | --- |
+| Do fim da fala até haver texto, antes (pela regra antiga) | cerca de 0,94 s | cerca de 1,5 s |
+| Do fim da fala até haver texto, agora | 0,70 s | 0,99 s |
+| Palavras erradas, gravação inteira | 5,1% | 4,8% |
+| Palavras erradas, por partes | 5,1% | 5,5% |
+| Pedidos partidos em dois | 0 | 4, em pausas de 0,8 s ou mais, que já os partiam antes |
+
+Partes a partir de 4 segundos não deram menos erros. Em 80 pedidos inteiros, a regra do fim da frase deu 78 por acabados. Em 50 cortados a meio, enganou-se em 10, quase todos mal transcritos, ou que também podiam acabar ali ("Vai chover amanhã."). Para esses há o segundo e meio de continuação.
+
+## O que se rejeitou
+
+- **Um reconhecimento que escreve à medida que ouve** (Nemotron 3.5 streaming, 320 ms): 14% de palavras erradas nos pedidos curtos, contra 5,6% do Parakeet, e mais do triplo do processador.
+- **Um modelo que decide o fim da vez pelo som** (Smart Turn v3.2): deu por acabadas 85 a 96% das frases portuguesas cortadas a meio.
+
+## Limitações
+
+- As vozes dos pedidos curtos são sintéticas. Falta medir com o utilizador, o seu microfone e a VM.
+- Cada pausa de quem fala é mais uma transcrição na VM. No FLEURS deram 3,5 por frase, com o mesmo som transcrito no total.
