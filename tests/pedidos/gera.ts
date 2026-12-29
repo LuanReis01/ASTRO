@@ -6,9 +6,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createTestDatabase } from "../../packages/memory/test/db/database.ts";
+import { rss } from "../../packages/openclaw-watch/test/fake.ts";
 import { GROUPS, OPEN } from "../../packages/openclaw-models/src/tools.ts";
 import { accountsConfig, startFakeClaude } from "../integration/claude-code.ts";
 import { startFakeGoogle } from "../integration/fake-google.ts";
+import { startFakeSearch } from "../integration/fake-search.ts";
 import { answer, startFakeModel } from "../integration/fake-model.ts";
 import { startGateway } from "../integration/gateway.ts";
 import { startHouse } from "../integration/home/house.ts";
@@ -21,13 +23,19 @@ interface Body { readonly messages: Array<{ readonly role: string; readonly cont
 const target = process.argv[2];
 if (!target) throw new Error("Falta o ficheiro de saída.");
 const [db, claude, free, google, house] = await Promise.all([createTestDatabase(), startFakeClaude(), startFakeModel(), startFakeGoogle(), startHouse()]);
+/** A Internet falsa: tem só o que o caso de agora diz. */
+const results: Array<{ url: string; title: string; excerpts: string[] }> = [];
+const web = await startFakeSearch(results, new Proxy<Record<string, string>>({ "https://news.google.com/": "" }, {
+  get: (pages, page) => String(page).startsWith("https://news.google.com/") && results.length
+    ? rss(...results.map(({ title }) => ({ title, source: "Jornal Teste" }))) : pages[String(page)]!,
+}));
 const { out } = await house.cli(["preparar"]);
 for (const line of out.trim().split("\n")) house.env[line.split("=")[0]!] = line.slice(line.indexOf("=") + 1);
 await house.cli(["ligar", "luz"], "teste12\n\n\n");
 const gw = await startGateway({
-  plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: free.baseUrl, ...process.env["ASTRO_MODEL_DIR"] && { modelDir: process.env["ASTRO_MODEL_DIR"] } },
-  accounts: { config: accountsConfig(free.baseUrl, "claude", "cloudflare"), env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x" } },
-  env: { ...google.env, ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]! },
+  plugin: true, fakeWeb: true, memory: { databaseUrl: db.url, modelBaseUrl: free.baseUrl, ...process.env["ASTRO_MODEL_DIR"] && { modelDir: process.env["ASTRO_MODEL_DIR"] } },
+  accounts: { config: accountsConfig(free.baseUrl, "claude", "cloudflare"), env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x", ...web.env } },
+  env: { ...web.env, ...google.env, ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]! },
 });
 // Um PC registado e desligado: basta para o modelo ver a ferramenta.
 await gw.restart((config) => {
@@ -68,10 +76,13 @@ let proposed = false;
 for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Number(b.propostas ?? false))) {
   if (one.propostas && !proposed) { proposed = true; await propose(); }
   const { variantes: _v, antes = [], ...rest } = one;
+  results.splice(0, Infinity, ...(one.internet ?? []).map(([title, text], i) => ({ url: `https://exemplo.pt/${i + 1}`, title, excerpts: [text] })));
   for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
   const got = await ask(`caso-${one.id}`, one.diz);
-  requests.push({ ...rest, ...typeof got === "string" ? { quem: got } : { body: got } });
-  console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas`);
+  // As notícias ou a pesquisa que o ASTRO já fez, sem esperar pelo modelo.
+  const ready = typeof got !== "string" && /já feita agora para este pedido|lidas agora para este pedido/.test(JSON.stringify(got.messages.slice(-2)));
+  requests.push({ ...rest, ...ready && { pronto: true }, ...typeof got === "string" ? { quem: got } : { body: got } });
+  console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas${ready ? ", já com a pesquisa" : ""}`);
 }
 writeFileSync(target, JSON.stringify({
   open: OPEN,
@@ -81,6 +92,6 @@ writeFileSync(target, JSON.stringify({
 }));
 app.close();
 await gw.stop();
-await Promise.all([claude.stop(), free.stop(), google.stop(), house.stop()]);
+await Promise.all([claude.stop(), free.stop(), google.stop(), house.stop(), web.stop()]);
 await db.drop();
 process.exit(0);

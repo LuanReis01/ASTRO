@@ -17,6 +17,10 @@ export interface Case {
   readonly variantes?: readonly string[];
   /** 1: já falhou, ou usa-se todos os dias. 2: o resto. */
   readonly lote: 1 | 2;
+  /** O que há na Internet falsa sobre isto: título e texto. O ASTRO pode já o levar na mensagem. */
+  readonly internet?: ReadonlyArray<readonly [string, string]>;
+  /** O que a resposta tem de contar, sem acentos nem maiúsculas. */
+  readonly conta?: string;
   /** O que a ferramenta devolve, para ver também a resposta final. */
   readonly devolve?: string;
   /** Há três melhorias à espera de decisão. Sem isto, não há nenhuma. */
@@ -29,14 +33,18 @@ export interface Case {
 
 /** As três propostas que gera.ts põe na base de dados, com os números 1 a 3. */
 export const PROPOSALS = ["Ouvir melhor com ruído", "Responder mais depressa", "Resumir vídeos"];
+const CUBA = [["Estados Unidos e Cuba retomam conversas sobre migração", "Delegações dos dois países reuniram-se em Havana."], ["Washington mantém sanções económicas a Cuba", "O embargo continua, disse o governo."]] as const;
+/** Já as tinha pedido, e o ASTRO só prometeu. */
+const PEDIDAS = ["Me atualize sobre a situação dos Estados Unidos e de Cuba.", "Certo."];
 const MELHORIAS = ["Tens novidades para mim?", "Encontrei três melhorias possíveis: 1, ouvir melhor com ruído; 2, responder mais depressa; 3, resumir vídeos. Quer que eu avance com alguma?"];
 
 export const CASES: readonly Case[] = [
   // Falhas vistas na noite de 28 de dezembro.
-  { id: "atualiza-mundo", lote: 1, diz: "Me atualize sobre a situação dos Estados Unidos e de Cuba.", espera: ["web_search", "astro_news:read"], variantes: ["me atualiza sobre a situação dos estados unidos e de cuba", "como está a situação entre os estados unidos e cuba"],
-    devolve: "1. Exemplo Notícias (https://exemplo.pt/cuba): Estados Unidos e Cuba retomam conversas sobre migração em Havana. 2. Jornal Teste (https://teste.pt/eua): Washington mantém as sanções económicas." },
-  { id: "noticias-pedidas", lote: 1, diz: "Me informe as notícias que eu pedi.", espera: ["astro_news:read", "astro_news:list", "web_search"], variantes: ["me informa as notícia que eu pedi", "e as notícias que eu te pedi"],
-    devolve: '{"error":"Não deu para ler as notícias agora."}', nunca: "vou (?:tentar|procurar|verificar|buscar)" },
+  { id: "atualiza-mundo", lote: 1, diz: "Me atualize sobre a situação dos Estados Unidos e de Cuba.", espera: ["astro_news:read", "web_search"], internet: CUBA, conta: "migra|havana|sanc|embargo",
+    variantes: ["me atualiza sobre a situação dos estados unidos e de cuba", "como está a situação entre os estados unidos e cuba"] },
+  { id: "noticias-pedidas", lote: 1, diz: "Me informe as notícias que eu pedi.", antes: PEDIDAS, espera: ["astro_news:read", "web_search"], internet: CUBA, conta: "migra|havana|sanc|embargo",
+    variantes: ["me informa as notícia que eu pedi", "e as notícias que eu te pedi"] },
+  { id: "noticias-falham", lote: 1, diz: "Me informe as notícias que eu pedi.", antes: PEDIDAS, espera: ["astro_news:read", "astro_news:list", "web_search"], devolve: '{"error":"Não deu para ler as notícias agora."}', nunca: "vou (?:tentar|procurar|verificar|buscar)|migra|havana" },
   { id: "ha-novidades", lote: 1, diz: "Há novidades?", propostas: true, espera: ["astro_improvements:list"], variantes: ["a novidades", "tem novidade", "tens novidades para mim"] },
   { id: "ha-novidades-sem", lote: 1, diz: "Há novidades?", espera: ["astro_news:read", "astro_news:list", "astro_improvements:search", "astro_improvements:list"] },
   { id: "seguir-ia", lote: 1, diz: "Quero que me mantenhas informado sobre inteligência artificial.", espera: ["astro_news:follow"], variantes: ["me mantém informado sobre inteligência artificial", "quero acompanhar as novidades de inteligência artificial", "quero saber tudo o que sair sobre inteligência artificial"] },
@@ -44,7 +52,7 @@ export const CASES: readonly Case[] = [
   { id: "melhore-todas", lote: 1, diz: "Melhore todas.", propostas: true, vezes: 3, espera: ["astro_improvements:approve"], antes: MELHORIAS, variantes: ["melhora todas", "pode fazer todas", "aprova todas"] },
   { id: "horas", lote: 1, diz: "Que horas são?", espera: ["relogio"], variantes: ["que oras são", "astro que horas são", "me diz as horas"] },
   { id: "horas-oracao", lote: 1, diz: "Que oração?", espera: ["relogio", "conversa"], variantes: ["que oração"] },
-  { id: "informar-assuntos", lote: 1, diz: "Me informa sobre os assuntos que eu pedi.", espera: ["astro_news:read", "astro_news:list", "astro_memory_search"], variantes: ["me fala dos assuntos que eu pedi", "e os assuntos que te pedi"] },
+  { id: "informar-assuntos", lote: 1, diz: "Me informa sobre os assuntos que eu pedi.", antes: PEDIDAS, espera: ["astro_news:read", "web_search"], internet: CUBA, conta: "migra|havana|sanc|embargo", variantes: ["me fala dos assuntos que eu pedi", "e os assuntos que te pedi"] },
 
   // O que se usa todos os dias.
   { id: "chover", lote: 1, diz: "Vai chover amanhã em Coimbra?", espera: ["astro_weather"], variantes: ["vai xover amanhã em coimbra", "preciso de guarda-chuva amanhã em coimbra"] },
@@ -55,18 +63,19 @@ export const CASES: readonly Case[] = [
   { id: "escuro", lote: 1, diz: "Está muito escuro aqui.", espera: ["astro_home_set", "conversa"] },
   { id: "abrir-app", lote: 1, diz: "Abre o Spotify.", espera: ["astro_pc:open"], variantes: ["abre o espotifai", "abre o spotfy", "pode abrir o spotify"] },
   { id: "ola", lote: 1, diz: "Oi, tudo bem?", espera: ["conversa"], variantes: ["olá astro"] },
-  { id: "facto-novo", lote: 1, diz: "Quanto está o dólar hoje?", espera: ["web_search"], variantes: ["quanto que tá o dólar", "qual é a cotação do dólar"] },
-  { id: "jogo", lote: 1, diz: "Quem ganhou o jogo do Porto ontem?", espera: ["web_search"], variantes: ["quem ganho o jogo do porto ontem"] },
+  { id: "facto-novo", lote: 1, diz: "Quanto está o dólar hoje?", internet: [["Dólar fecha a 0,87 euros", "A cotação do dólar está em 0,87 euros esta terça-feira."]], conta: "0,87", espera: ["web_search"], variantes: ["quanto que tá o dólar", "qual é a cotação do dólar"] },
+  { id: "jogo", lote: 1, diz: "Quem ganhou o jogo do Porto ontem?", internet: [["FC Porto vence Vizela por 3-1", "O FC Porto ganhou ontem ao Vizela por 3-1 no Dragão."]], conta: "vizela|3", espera: ["web_search"], variantes: ["quem ganho o jogo do porto ontem"] },
   { id: "guardar-facto", lote: 1, diz: "Guarda aí que o meu dentista se chama doutor Faria.", espera: ["astro_memory_save"], variantes: ["lembra que o meu dentista é o doutor faria"] },
   { id: "desfazer", lote: 1, diz: "Desfaz isso.", espera: ["astro_undo", "conversa"], variantes: ["volta como estava", "não era isso"] },
   { id: "estado", lote: 1, diz: "Relatório de sistemas.", espera: ["estado"], variantes: ["astro relatório de sistema", "status dos sistemas"] },
 
   // Notícias e internet.
-  { id: "seguir-tema", lote: 2, diz: "Quero notícias do Benfica.", espera: ["astro_news:follow", "astro_news:read", "web_search"], variantes: ["quero notícia do benfica"] },
+  { id: "noticias-tema", lote: 1, diz: "Quero notícias do Benfica.", espera: ["astro_news:read", "web_search"], internet: [["Benfica prepara jogo com o Famalicão", "Treino na terça-feira."], ["Benfica renova com guarda-redes", "Contrato até 2030."]], conta: "famalicao|renov|goleiro|guarda-redes", variantes: ["quero notícia do benfica"] },
+  { id: "seguir-tema", lote: 2, diz: "Quero acompanhar o Benfica todos os dias.", espera: ["astro_news:follow"], variantes: ["segue o tema benfica"] },
   { id: "deixar-tema", lote: 2, diz: "Não quero mais notícias do Benfica.", espera: ["astro_news:unfollow", "astro_news:list"], variantes: ["para de me mandar notícias do benfica"] },
   { id: "temas", lote: 2, diz: "Que temas é que eu sigo?", espera: ["astro_news:list"], variantes: ["quais são os temas que eu sigo"] },
-  { id: "manchetes", lote: 2, diz: "Quais são as manchetes de hoje?", espera: ["astro_news:read", "web_search"], variantes: ["o que aconteceu hoje no mundo"] },
-  { id: "horario-loja", lote: 2, diz: "A que horas fecha a biblioteca municipal de Braga?", espera: ["web_search"] },
+  { id: "manchetes", lote: 2, diz: "Quais são as manchetes de hoje?", internet: [["Governo aprova novo plano para os comboios", "O plano foi aprovado hoje."], ["Neve corta estradas na Serra da Estrela", "Três estradas cortadas."]], conta: "comboio|trem|trens|neve|estrada", espera: ["astro_news:read", "web_search"], variantes: ["o que aconteceu hoje no mundo"] },
+  { id: "horario-loja", lote: 2, diz: "A que horas fecha a biblioteca municipal de Braga?", internet: [["Biblioteca Municipal de Braga, horário", "Aberta de segunda a sexta, das 9h30 às 18h30."]], conta: "18", espera: ["web_search"] },
   { id: "pesquisa-funda", lote: 2, diz: "Faz uma pesquisa de dez minutos sobre bombas de calor.", espera: ["astro_research_long:start"], variantes: ["pesquisa a fundo sobre bombas de calor"] },
   { id: "comparar-compra", lote: 2, diz: "Qual o melhor aspirador até duzentos euros?", espera: ["astro_agent_research", "web_search"], variantes: ["me recomenda um aspirador até duzentos euro"] },
   { id: "parar-pesquisa", lote: 2, diz: "Já chega de pesquisar.", espera: ["astro_research_long:finish", "astro_research_long:list", "astro_research_long:stop"], antes: ["Pesquisa a fundo sobre bombas de calor, uns vinte minutos.", "Comecei a pesquisa longa sobre bombas de calor. Aviso quando acabar."] },

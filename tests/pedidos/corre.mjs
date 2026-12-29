@@ -3,6 +3,8 @@
 // Cada corrida continua onde a anterior parou (resultados.json). --max limita os casos, e --teto os neurons.
 // Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente. Nunca os mostra.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+// A mesma guarda contra promessas que o ASTRO usa. Na VM, steady.ts fica ao lado deste ficheiro.
+const { NUDGE, promises } = await import(existsSync(new URL("./steady.ts", import.meta.url)) ? "./steady.ts" : "../../packages/openclaw-models/src/steady.ts");
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
@@ -58,17 +60,24 @@ const read = (args) => { try { return typeof args === "string" ? JSON.parse(args
 const fits = (wish, { name, args }) => { const [tool, action] = wish.split(":"); return tool === name && (!action || args.action === action); };
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
-async function judge({ espera, devolve, nunca, vezes = 1, body }) {
-  const done = [], hits = new Set();
-  let ms = 0, said = "", hit = false;
-  for (let turn = 0; turn < 4; turn++) {
+async function judge({ espera, devolve, nunca, vezes = 1, internet, conta, pronto, body }) {
+  const done = [], hits = new Set(), original = body.tool_choice;
+  const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
+  const finish = (verdict) => ({ verdict, done, said, ms, nudges, ...pronto && { ready: true } });
+  let ms = 0, said = "", hit = false, nudges = 0;
+  for (let turn = 0; turn < 6; turn++) {
     const answer = await send(body);
     ms += answer.ms;
     said = answer.text;
-    if (!answer.calls.length) break;
+    if (!answer.calls.length) {
+      if (nudges === 2 || !promises(said, done.some(({ name }) => name !== OPEN))) break;
+      nudges++;
+      body = { ...body, messages: [...body.messages, { role: "assistant", content: said }, { role: "user", content: NUDGE }], ...nudges === 2 && { tool_choice: "required" } };
+      continue;
+    }
     const calls = answer.calls.map((call) => ({ id: call.id, name: call.function.name, args: read(call.function.arguments) }));
     const offered = names(body.tools);
-    body = { ...body, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: answer.calls }] };
+    body = { ...body, tool_choice: original, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: answer.calls }] };
     for (const call of calls) {
       let result = "{}";
       if (call.name === OPEN) {
@@ -80,29 +89,30 @@ async function judge({ espera, devolve, nunca, vezes = 1, body }) {
         if (espera.some((wish) => fits(wish, call))) hits.add(JSON.stringify(call.args));
         hit = hits.size >= vezes;
         // Sem nada guardado, o modelo tem de passar ao passo seguinte.
-        result = hit && devolve ? devolve
+        result = hit && (devolve ?? found) ? devolve ?? found
           : call.name === "astro_improvements" && call.args.action === "list" ? JSON.stringify({ improvements: proposals.map((title, i) => ({ number: i + 1, title, status: "proposed" })) })
           : call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}';
       }
       body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
-    if (hit && !devolve) return { verdict: "certo", done, said, ms };
-    if (!hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$/.test(name) && !["list", "read", "status"].includes(args.action))) return { verdict: "ferramenta errada", done, said, ms };
+    if (hit && !devolve && !found) return finish("certo");
+    if (!hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$/.test(name) && !["list", "read", "status"].includes(args.action))) return finish("ferramenta errada");
   }
   const words = plain(said);
-  if (nunca && new RegExp(nunca).test(words)) return { verdict: "disse o que não podia", done, said, ms };
-  if (hit) return { verdict: said ? "certo" : "não respondeu", done, said, ms };
-  if (hits.size) return { verdict: `ficou a meio, ${hits.size} de ${vezes}`, done, said, ms };
-  if (PROMISE.test(words)) return { verdict: "prometeu sem agir", done, said, ms };
-  if (espera.includes("conversa")) return { verdict: said ? "certo" : "não respondeu", done, said, ms };
-  return { verdict: done.some(({ name }) => name !== OPEN) ? "ferramenta errada" : "não agiu", done, said, ms };
+  if (nunca && new RegExp(nunca).test(words)) return finish("disse o que não podia");
+  if (conta && (hit || pronto)) return finish(new RegExp(conta).test(words) ? "certo" : said ? "não contou o que encontrou" : "não respondeu");
+  if (hit) return finish(said ? "certo" : "não respondeu");
+  if (hits.size) return finish(`ficou a meio, ${hits.size} de ${vezes}`);
+  if (PROMISE.test(words)) return finish("prometeu sem agir");
+  if (espera.includes("conversa")) return finish(said ? "certo" : "não respondeu");
+  return finish(done.some(({ name }) => name !== OPEN) ? "ferramenta errada" : "não agiu");
 }
 
 const chosen = requests.filter((one) => only ? only.includes(one.id) : (!batch || one.lote === batch) && !results[one.id]).filter(({ body }) => body).slice(0, max);
 const show = (id, one) => {
   console.log(`${one.verdict === "certo" ? "ok  " : "FALHA"} ${id}: "${one.diz}"${one.verdict === "certo" ? "" : `  -> ${one.verdict}`}`);
-  console.log(`      ${one.done.map(({ name, args }) => `${name} ${JSON.stringify(args)}`).join(" | ").slice(0, 300) || "nenhuma ferramenta"} (${one.ms} ms)${one.said ? `\n      disse: ${one.said.replace(/\s+/g, " ").slice(0, 250)}` : ""}`);
+  console.log(`      ${one.done.map(({ name, args }) => `${name} ${JSON.stringify(args)}`).join(" | ").slice(0, 300) || "nenhuma ferramenta"} (${one.ms} ms${one.ready ? `, já tinha a pesquisa${one.done.length ? " e procurou outra vez" : ""}` : ""}${one.nudges ? `, prometeu e foi avisado ${one.nudges} vez(es)` : ""})${one.said ? `\n      disse: ${one.said.replace(/\s+/g, " ").slice(0, 250)}` : ""}`);
 };
 for (const one of chosen) {
   if (spent >= cap) { console.log(`Parei no teto de ${cap} neurons.`); break; }
