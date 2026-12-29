@@ -25,3 +25,15 @@ test("quem diz o nome passa a ser quem se ouve, e no fim da conversa esquece-se"
   caller.forget();
   assert.ok(caller.maybe(owner));
 });
+
+test("quanto mais frases conhece, mais exige", () => {
+  const caller = new Caller();
+  const alike = Float32Array.of(0.28, 0.96, 0);
+  caller.learn(Float32Array.of(1, 0, 0), true);
+  assert.ok(caller.maybe(alike));
+  caller.learn(Float32Array.of(1, 0, 0), false);
+  caller.learn(Float32Array.of(1, 0, 0), false);
+  assert.ok(!caller.maybe(alike));
+  caller.learn(alike, true);
+  assert.ok(caller.maybe(Float32Array.of(0, 0.25, 0.97)), "outra pessoa disse o nome: volta a saber pouco");
+});

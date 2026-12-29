@@ -16,6 +16,19 @@ As perguntas que o utilizador mais repete, sobre o tempo, a agenda e as notícia
 - **As notícias dos temas seguidos e as principais do dia estão sempre lidas** entre as 7h e a meia-noite, de 20 em 20 minutos. Continuam a ser contadas pelo modelo: ler títulos em voz alta seria pior.
 - **Nada disto gasta a quota dos modelos,** e poupa a das perguntas que deixam de lá chegar.
 
+## Medições
+
+Três conversas faladas iguais na versão anterior e nesta, com a página, a transcrição, a voz e o OpenClaw reais, e um modelo a fingir que demora 0,9 s por volta. Do fim da fala ao início da resposta, a mediana no computador dos testes:
+
+| Pergunta | Antes | Agora |
+| --- | --- | --- |
+| "O que eu tenho hoje?" | 4,2 s | 1,6 s |
+| "Vai chover hoje?" | 3,1 s | 1,8 s |
+| "E amanhã?" | 2,7 s | 1,5 s |
+| Perguntas que precisam do modelo | 3,1 a 3,5 s | 3,3 s |
+
+O que precisa do modelo não ficou mais rápido. Falta medir na VM.
+
 ## Limitações
 
 - Um evento criado noutro sítio pode demorar até três minutos a aparecer.

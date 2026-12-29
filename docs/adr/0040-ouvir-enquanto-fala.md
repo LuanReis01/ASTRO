@@ -50,6 +50,8 @@ Partes a partir de 4 segundos não deram menos erros. Em 80 pedidos inteiros, a 
 | 1,5 s | 0,1% | 77% |
 | 1 s, com muito ruído nas duas | 1,6% | 81% |
 
+Cada frase do dono dá a conhecer melhor a voz dele, e a semelhança mínima sobe para 0,25 à segunda e 0,3 à terceira. Aí, com frases de 1,8 s, o dono nunca é ignorado e as outras pessoas são em 91% das vezes. Com ruído, 1% e 89%.
+
 São leituras gravadas com o mesmo microfone, por isso o engano com o dono deve ser maior numa sala. Quando acontece, basta dizer o nome outra vez. A comparação demora cerca de 30 ms.
 
 De 400 ruídos do ESC-50 (cães, espirros, trovões, aspiradores), 30 parecem voz, contra 40 com o limiar antigo. Em 120 frases com pouco ruído não se perdeu nenhuma, e com muito ruído perdem-se 22 em vez de 20. O que passa é transcrito, sai vazio e é deitado fora.
