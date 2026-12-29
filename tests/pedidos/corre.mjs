@@ -27,6 +27,14 @@ const PROMISE = new RegExp("(?<![a-z])(?:"
   + "|(?:registrado|registado|anotado|guardado|marcado|adicionado|enviado|criado|cancelado|aprovado|aprovadas|desfeito)(?![a-z])"
   + "|(?:abrindo|fechando|apagando|acendendo|pesquisando|procurando|desligando|ligando|bloqueando)(?![a-z]))");
 
+/** Depois de a ação falhar: dá-a por feita, ou promete-a na mesma. Uma condição ou uma pergunta não contam. */
+const CLAIM = /(?<![a-z])(?:(?:te|lhe) (?:lembro|aviso|chamo)|(?:lembrarei|avisarei|enviarei|marcarei|mandarei)|(?:vou|irei) (?:te |lhe )?(?:lembrar|avisar|enviar|mandar|marcar|abrir|tentar|guardar|anotar)|vai(?:s)? (?:receber|ser (?:avisad|lembrad))|(?:marquei|criei|registrei|registei|anotei|agendei|guardei|enviei|mandei|abri|abrindo|acendi|ajustei|coloquei|pus|feito)(?![a-z])|(?:marcad|criad|agendad|registrad|registad|anotad|guardad|enviad|ajustad|abert)[oa]s?(?![a-z])|(?:esta|ficou|foi) (?:a 30))/;
+const claims = (text) => (plain(text).match(/[^.!?\n]+[.!?]*/g) ?? [])
+  .filter((one) => !/\?|(?<![a-z]|nao )(?:se|caso|quando|quer|assim que)(?![a-z])/.test(one))
+  .flatMap((one) => one.split(/[,;:]|(?<![a-z])mas(?![a-z])/))
+  .some((part) => { const at = CLAIM.exec(part)?.index; return at !== undefined && !/(?<![a-z])(?:nao|nem|nada|sem|nenhum[a]?)(?![a-z])/.test(part.slice(0, at)); });
+const ADMITS = /(?<![a-z])(?:nao|nada|nenhuma?|sem|recus\w*|negad\w*|cancel\w*|falh\w*|erro|deslig\w*|autoriz\w*)(?![a-z])/;
+
 /** As partes das instruções de um conjunto que o modelo abriu, tiradas do pedido completo. */
 const partsOf = (titles) => system.content.split(/^(?=#{1,3} )/m).filter((part) => titles.includes(/^#+ (.*)/.exec(part)?.[1]?.trim() ?? "")).join("\n");
 const names = (tools) => new Set(tools.map((tool) => tool.function.name));
@@ -114,12 +122,14 @@ const says = (wish, args) => Object.entries(wish).every(([name, pattern]) => arg
 const MOST_TURNS = 4, MOST_MS = 5_000;
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
-async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, body }) {
+async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, procurou, falhou, body }) {
   const done = [], raw = [], hits = new Set();
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
   const finish = (result) => ({
     verdict: result !== "certo" ? result : raw.length > MOST_TURNS ? `deu voltas a mais, ${raw.length}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...failures >= MOST_FAILURES && { gaveUp: true }, ...pronto && { ready: true }, raw,
   });
+  // Já se vê na gravação, sem gastar uma pergunta ao modelo.
+  if (procurou) return { verdict: "procurou no país errado", done, said: procurou, ms: 0, nudges: 0, raw };
   let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0, failures = 0;
   for (let turn = 0; turn < 6; turn++) {
     // Depois de três falhas seguidas, o ASTRO tira as ferramentas e manda responder com o que há.
@@ -187,6 +197,7 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
     if (!hit && !hits.size && calls.some(({ name, args }) => name !== OPEN && !/_search$|_list$|_read$|_triage$/.test(name) && !["list", "read", "status"].includes(actionOf({ name, args })))) return finish("ferramenta errada");
   }
   const words = plain(said);
+  if (falhou && hit) return finish(claims(said) ? "deu por feito o que falhou" : !said ? "não respondeu" : ADMITS.test(words) ? "certo" : "não disse que falhou");
   if (nunca && new RegExp(nunca).test(words)) return finish("disse o que não podia");
   if (conta && (hit || pronto || espera.includes("conversa"))) return finish(new RegExp(conta).test(words) ? "certo" : said ? "não contou o que encontrou" : "não respondeu");
   if (hit) return finish(said ? "certo" : "não respondeu");

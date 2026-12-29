@@ -11,7 +11,7 @@ import { GROUPS, OPEN } from "../../packages/openclaw-models/src/tools.ts";
 import { accountsConfig, startFakeClaude } from "../integration/claude-code.ts";
 import { startFakeGoogle } from "../integration/fake-google.ts";
 import { startFakeSearch } from "../integration/fake-search.ts";
-import { answer, startFakeModel } from "../integration/fake-model.ts";
+import { answer, script, startFakeModel } from "../integration/fake-model.ts";
 import { startGateway } from "../integration/gateway.ts";
 import { startHouse } from "../integration/home/house.ts";
 import { pair } from "../integration/paired.ts";
@@ -77,17 +77,36 @@ const dated = (wish: Readonly<Record<string, string>>) => Object.fromEntries(Obj
   const ahead = when.startsWith("+") ? Number(when) : (DAYS.indexOf(when) - today.getUTCDay() + 7) % 7 || 7;
   return new Date(today.getTime() + ahead * 86_400_000).toISOString().slice(0, 10);
 })]));
+const FAILED = /^\s*\{\s*"status"\s*:\s*"(?:error|failed)"/;
+/** Faz a chamada a sério e devolve o erro que o modelo recebe. Depois de ler a Internet, a agenda e o calendário pedem autorização, que aqui se recusa. */
+async function failureOf(id: string, [tool, args]: NonNullable<(typeof CASES)[number]["falha"]>): Promise<string> {
+  const from = free.requestCount();
+  await app.say(`falha-${id}`, script("Faz isto, e se não der diz.",
+    ...tool === "astro_agenda_create" || tool === "astro_calendar_create" ? [{ tool: "web_search", args: { query: "receitas de bolo" } }] : [], { tool, args: { ...args } }));
+  const result = (JSON.parse(free.lastBody()) as Body["messages"]).findLast(({ role }) => role === "tool");
+  if (free.requestCount() === from || !result) throw new Error(`${id}: a ferramenta não respondeu`);
+  const text = typeof result.content === "string" ? result.content : (result.content as Array<{ text?: string }>).map((part) => part.text ?? "").join("\n");
+  if (!FAILED.test(text)) throw new Error(`${id}: a ferramenta devia falhar, e respondeu ${text.slice(0, 200)}`);
+  return text;
+}
+/** As notícias ou a pesquisa que o ASTRO já fez, sem esperar pelo modelo. */
+const ready = (got: Awaited<ReturnType<typeof ask>>) => typeof got !== "string" && /já feita agora para este pedido|lidas agora para este pedido/.test(JSON.stringify(got.messages.slice(-2)));
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const requests: Array<Record<string, unknown>> = [];
 // As que têm propostas ficam para o fim: depois de existirem, vão no contexto de todas as mensagens.
 let proposed = false;
 for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Number(b.propostas ?? false))) {
   if (one.propostas && !proposed) { proposed = true; await propose(); }
-  const { variantes: _v, antes = [], fez, pede, ...rest } = one;
+  const { variantes: _v, antes = [], fez, pede, falha, procura, ...rest } = one;
   results.splice(0, Infinity, ...(one.internet ?? []).map(([title, text], i) => ({ url: `https://exemplo.pt/${i + 1}`, title, excerpts: [text] })));
   for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
+  const searched = web.searches.length;
   const got = await ask(`caso-${one.id}`, one.diz);
-  // As notícias ou a pesquisa que o ASTRO já fez, sem esperar pelo modelo.
-  const ready = typeof got !== "string" && /já feita agora para este pedido|lidas agora para este pedido/.test(JSON.stringify(got.messages.slice(-2)));
+  const query = JSON.stringify(web.searches.slice(searched));
+  const astray = procura && ready(got) && !new RegExp(procura).test(plain(query)) ? query : undefined;
+  const error = falha && await failureOf(one.id, falha);
+  if (error) console.log(`   ${falha![0]}: ${error.slice(0, 200)}`);
+  if (procura) console.log(`   procurou: ${query.slice(0, 200)}`);
   if (fez && typeof got !== "string") {
     // A ação de antes, tal como ficaria na conversa: a chamada e o resultado, a seguir à primeira mensagem da pessoa.
     const [name, args, result] = fez;
@@ -96,8 +115,8 @@ for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Numbe
       { role: "assistant", content: null, tool_calls: [{ id: "call_antes", type: "function", function: { name, arguments: JSON.stringify(args) } }] },
       { role: "tool", tool_call_id: "call_antes", content: JSON.stringify(result) });
   }
-  requests.push({ ...rest, ...pede && { pede: pede.map(dated) }, ...ready && { pronto: true }, ...typeof got === "string" ? { quem: got } : { body: got } });
-  console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas${ready ? ", já com a pesquisa" : ""}`);
+  requests.push({ ...rest, ...pede && { pede: pede.map(dated) }, ...ready(got) && { pronto: true }, ...astray && { procurou: astray }, ...error && { devolve: error, falhou: true }, ...typeof got === "string" ? { quem: got } : { body: got } });
+  console.log(one.id.padEnd(20), typeof got === "string" ? got : `${JSON.stringify(got).length} letras, ${got.tools.length} ferramentas${ready(got) ? ", já com a pesquisa" : ""}`);
 }
 writeFileSync(target, JSON.stringify({
   open: OPEN,
