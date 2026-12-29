@@ -24,7 +24,7 @@ function levelOf(call: ToolCall, rules: Rules): Level | null {
   if (typeof rule === "number") return rule;
   if ("only" in rule) return rule.only === call.agent ? rule.level : null;
 
-  const action = call.params["action"];
+  const action = call.params["action"] ?? rule.omitted;
   if (typeof action !== "string" || !Object.hasOwn(rule.actions, action)) return null;
   return rule.actions[action] ?? null;
 }

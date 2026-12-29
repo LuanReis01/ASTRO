@@ -68,3 +68,11 @@ test("o registo acrescenta linhas, com permissões restritas, e falha de forma v
   assert.equal(statSync(path).mode & 0o777, 0o600);
   assert.throws(() => appendAudit(join(path, "x"), { tool: "a", level: 1, outcome: "allow" }));
 });
+
+test("sem ação, só passa a ferramenta que diz o que isso quer dizer", () => {
+  assert.equal(decide(call("astro_news", {}), RULES, false).outcome, "allow");
+  assert.equal(decide(call("astro_news", { action: "apagar" }), RULES, false).outcome, "deny");
+  for (const [toolName, rule] of Object.entries(RULES)) {
+    if (typeof rule === "object" && "actions" in rule && toolName !== "astro_news") assert.equal(decide(call(toolName, {}), RULES, false).outcome, "deny", toolName);
+  }
+});

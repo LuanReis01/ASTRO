@@ -37,7 +37,7 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
     const news = toolName === NEWS;
     if (toolName !== WATCH && !news || params["action"] === "list") return undefined;
     const said = saidIn(sessionKey ?? "");
-    if (news && params["action"] === "read") {
+    if (news && (params["action"] ?? "read") === "read") {
       return params["topic"] === undefined || wordsOf(said, params["topic"]) ? undefined : block("em topic, use só palavras que a pessoa disse.");
     }
     if (!isFromOwner({ senderIsOwner, runId, toolCallId }) || toolCallId === undefined || sessionKey === undefined) return block("só um pedido do próprio usuário pode mudar isto.");
