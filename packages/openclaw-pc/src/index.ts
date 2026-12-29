@@ -8,13 +8,19 @@ import pg from "pg";
 import { registerDoor } from "./door.ts";
 import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
+import { look, Network } from "./network.ts";
+import { createGuard, createNetworkTool, NETWORK } from "./network-tool.ts";
 import { createTool, TOOL } from "./tools.ts";
 
 /** De quanto em quanto tempo se vê se o disco ou a memória estão a encher. */
 const WATCH_MS = 5 * 60_000;
-/** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC tem de ser o mesmo. */
+/** De quanto em quanto tempo se vê se há um aparelho novo na rede de casa. */
+const NETWORK_MS = 10 * 60_000;
+/** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC, e o que se sabe dele e da rede, têm de ser os mesmos. */
 const KEY = Symbol.for("astro.pc.hub");
-const shared = globalThis as { [KEY]?: Hub };
+const HEALTH = Symbol.for("astro.pc.health");
+const HOME = Symbol.for("astro.pc.network");
+const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network };
 
 export default definePluginEntry({
   id: "astro-pc",
@@ -32,8 +38,10 @@ export default definePluginEntry({
     pool.on("error", (error) => api.logger.warn(`astro-pc: ${error.message}`));
     const zone = api.config.agents?.defaults?.userTimezone;
     if (!zone) throw new Error("astro-pc: falta agents.defaults.userTimezone");
-    const health = new Health(join(dataDir, "saude.json"), zone);
-    const { markExposed } = createExposure(pool);
+    const health = (shared[HEALTH] ??= new Health(join(dataDir, "saude.json"), zone));
+    const network = (shared[HOME] ??= new Network(join(dataDir, "rede.json"), zone));
+    const { isExposed, markExposed } = createExposure(pool);
+    const guard = createGuard(isExposed);
     registerDoor(api, hub, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
 
     api.registerTool({
@@ -44,6 +52,18 @@ export default definePluginEntry({
         return createTool(hub, { runId, assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health);
       },
     }, { names: [TOOL] });
+
+    api.registerTool({
+      contextVersion: 2,
+      create({ senderIsOwner, sessionId, runId, assertInvocationCurrent }) {
+        if (hub.name === undefined || senderIsOwner !== true || sessionId === undefined) return null;
+        return createNetworkTool(hub, network, { runId, assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) });
+      },
+    }, { names: [NETWORK] });
+    api.on("before_tool_call", (event, context) => guard({
+      toolName: event.toolName, params: event.params, toolCallId: event.toolCallId, runId: event.runId ?? context.runId,
+      sessionId: context.sessionId, senderIsOwner: context.requester?.senderIsOwner,
+    }));
 
     api.registerService({
       id: "astro-pc", apiVersion: 2,
@@ -57,6 +77,17 @@ export default definePluginEntry({
             for (const text of health.read(vitals)) {
               await askAlert({ title: "PC", text, spoken: text }).catch((error: unknown) => api.logger.warn(`astro-pc: aviso não enviado: ${String(error)}`));
             }
+          },
+        });
+        scheduler.schedule({
+          id: "rede", delayMs: 2 * 60_000, everyMs: NETWORK_MS,
+          run: async () => {
+            if (!hub.online || isStopped()) return;
+            // Pode estar fora de casa, desligar-se a meio ou ter um agente antigo: fica para a próxima.
+            const seen = await look(hub).catch(() => undefined) as { home?: boolean } | undefined;
+            if (seen?.home !== false) network.learn(seen);
+            const text = network.news();
+            if (text) await askAlert({ title: "Rede de casa", text, spoken: text }).catch((error: unknown) => api.logger.warn(`astro-pc: aviso não enviado: ${String(error)}`));
           },
         });
       },

@@ -94,6 +94,7 @@
       "astro_home_routine",
       // Só aparece com um PC registado (ver docs/adr/0027-agir-no-pc.md).
       "astro_pc",
+      "astro_network",
       "astro_improvements",
       "astro_weather",
       "astro_watch",

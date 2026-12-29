@@ -47,6 +47,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_document_write",
   // Listar e ler ficheiros regista-se no próprio plugin do PC.
   "astro_pc",
+  // O nome que um aparelho dá a si próprio também se regista no plugin do PC.
+  "astro_network",
   "session_status", "get_goal", "create_goal", "update_goal", "progress_card", "ask_user", "astro_tools_open",
 ]);
 
