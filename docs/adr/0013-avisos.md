@@ -19,7 +19,7 @@ Um lembrete que só se vê com a página aberta serve de pouco. O OpenClaw tem a
 
 ## Limitações
 
-- No iPhone é preciso "Adicionar à Tela de Início" e abrir pelo ícone. O sistema trata-o como outro navegador, e pede nova aprovação com `sudo astro aprovar`.
+- No iPhone é preciso abrir a página no Safari, "Adicionar à Tela de Início" e abrir pelo ícone. O Brave do iPhone não cria essas aplicações. O sistema trata-o como outro navegador, e pede nova aprovação com `sudo astro aprovar`.
 - O Brave no PC só recebe com "Usar serviços do Google para mensagens push" ligado nas definições.
 - Com o dispositivo sem rede, o aviso espera até 24 horas.
 - Os testes usam um navegador real, mas simulam o serviço de avisos. A entrega pela Apple e pela Google só se confirma nos aparelhos.

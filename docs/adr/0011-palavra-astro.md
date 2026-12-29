@@ -43,6 +43,7 @@ Enganos, em fala contínua sem a palavra: cerca de 24 ativações por hora em 12
 
 - **Falta validar com a voz do utilizador**, o seu microfone, a sua sala e a VM real. Se falhar, há um treino da voz na página ([decisão 19](0019-treinar-a-voz.md)).
 - **Só ouve com a página aberta.** No PC pode estar minimizada. No iPhone tem de estar à vista e o ecrã aceso; bloqueado, não funciona, nem com os Atalhos Vocais.
+- **No iPhone, ao desbloquear ou voltar de uma chamada, o microfone e o som nem sempre voltam sozinhos.** A página dá 2 segundos e abre-os outra vez. O iPhone pode voltar a pedir autorização para o microfone, ou um toque. Um separador escondido deixa de ter a vez de ouvir.
 - **O PC e o telemóvel à escuta na mesma sala respondem os dois.**
 - **Cada engano envia à VM alguns segundos do que se disse.** São transcritos e deitados fora, sem ficarem em lado nenhum.
 - **Não distingue pessoas.** Quem disser "ASTRO" fala com ele.

@@ -6,7 +6,7 @@ export function AlertsSwitch({ alerts, online }: { alerts: Alerts; online: boole
   if (mode === "unsupported") return null;
   return (
     <section className="alerts" aria-label="Avisos">
-      {mode === "install" && <p className="quiet">Para receber lembretes no iPhone, toque em Compartilhar, depois em “Adicionar à Tela de Início”, e abra o ASTRO pelo ícone.</p>}
+      {mode === "install" && <p className="quiet">Para receber lembretes no iPhone, abra esta página no Safari, toque em Compartilhar, depois em “Adicionar à Tela de Início”, e abra o ASTRO pelo ícone. Pelo Brave não funciona.</p>}
       {mode === "denied" && <p className="quiet">Os avisos estão bloqueados. Autorize as notificações desta página nos ajustes do navegador ou do celular.</p>}
       {(mode === "off" || mode === "working") && (
         <button disabled={mode === "working" || !online} onClick={() => void alerts.enable()}>Receber avisos aqui</button>

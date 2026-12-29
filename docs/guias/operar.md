@@ -16,7 +16,7 @@
 | Fazer o ASTRO reconhecer melhor a tua voz | Na página, **Conversas**, **Treinar a minha voz**. Lês 16 frases em voz alta, em cerca de 2 minutos, no aparelho e com o microfone que usas mais. Vale para todos os aparelhos ([como funciona](../adr/0019-treinar-a-voz.md)) |
 | Falar com ele no iPhone | Com a página aberta e o ecrã aceso, funciona como no PC. Um atalho dos Atalhos Vocais pode abrir `https://NOME-DA-VM/astro/?ouvir`, que começa logo a ouvir o pedido. Só com o iPhone desbloqueado |
 | Receber lembretes no PC com a página fechada | Na página, em **Conversas**, em baixo na lista, clicar em **Receber avisos aqui** e autorizar. Chega logo um aviso de teste |
-| Receber lembretes no iPhone | No navegador, **Partilhar > Adicionar ao ecrã principal**. Abrir o ASTRO pelo ícone e tocar em **Receber avisos aqui** |
+| Receber lembretes no iPhone | No **Safari** (o Brave não o permite), **Partilhar > Adicionar ao ecrã principal**, com **Abrir como app web** ligado. Abrir o ASTRO pelo ícone e tocar em **Receber avisos aqui** |
 | Deixar o ASTRO ver o ecrã do PC | Seguir [este guia](../../infra/windows/ver-ecra.md), uma vez. Depois basta dizer "olha para o meu ecrã" |
 | Pedir uma investigação | "Pesquisa a fundo qual é o melhor aspirador até 200 euros", ou mandar um link e perguntar. Um agente lê as páginas e o ASTRO resume, com os links. Demora de 1 a 5 minutos |
 | Analisar documentos longos ou comparar vários | Enviar os PDFs na página e pedir: "compara estes dois contratos". Um agente lê tudo e o ASTRO resume, com as páginas |

@@ -45,7 +45,7 @@ scope.addEventListener("notificationclick", (event) => {
   event.waitUntil((async () => {
     const open = await pages();
     const page = open.find((one) => one.focused) ?? open[0];
-    if (!page) return scope.clients.openWindow(typeof sessionKey === "string" ? `./#/${encodeURIComponent(sessionKey)}` : "./");
+    if (!page) return scope.clients.openWindow(typeof sessionKey === "string" ? `./?ler#/${encodeURIComponent(sessionKey)}` : "./");
     if (typeof sessionKey === "string") page.postMessage({ kind: "open", sessionKey });
     return page.focus();
   })());

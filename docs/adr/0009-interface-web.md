@@ -15,6 +15,8 @@ O ASTRO precisa de uma página própria, igual no PC e no iPhone, com histórico
 - **Chave por dispositivo**, criada no navegador e que não se consegue exportar. Retirar um dispositivo na VM corta-lhe o acesso; os do dono retiram-se também no Tailscale.
 - **Acesso completo.** O Gateway só reconhece o dono, e só lhe dá a memória, com acesso de administrador.
 - **Nada de fora.** A página recusa código, imagens e ligações de outros sítios. Um texto malicioso podia levar o modelo a mostrar uma imagem cujo endereço contivesse dados pessoais; aqui aparece só como ligação.
+- **No telemóvel, conta com a rede e o ecrã a falharem.** Uma ligação calada mais de 45 segundos, ou que não responda ao voltar ao ecrã, larga-se e abre-se outra. Um envio cortado repete-se durante um minuto, com o mesmo identificador, e por isso não chega duas vezes. O fim de uma resposta perdido pelo caminho lê-se do histórico.
+- **Com o teclado aberto, a página fica do tamanho do que se vê.** Até ao iOS 27.3, o Safari e o Brave tapam-na em vez de a encolher.
 - **Um texto começado por `/` é uma mensagem.** Os comandos do OpenClaw não passam pela política do ASTRO.
 
 ## Limitações

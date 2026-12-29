@@ -1,8 +1,9 @@
-import { mergeChatStreamMessage, type EventFrame } from "@openclaw/gateway-client/browser";
+import { GatewayProtocolRequestError, mergeChatStreamMessage, type EventFrame } from "@openclaw/gateway-client/browser";
 import { Connection, SCOPES } from "./connection.ts";
 import { asIdentity, loadDevice, saveToken } from "./device.ts";
 import { defaultRequest, FileProblem, MAX_FILES, NOT_SENT, prepare, type Attached, type Doc } from "./files.ts";
 import { enter, pairBrowser, type PairingFailure } from "./pairing.ts";
+import { fetchStream } from "./stream.ts";
 import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { isStopAll } from "./voice/words.ts";
@@ -26,6 +27,8 @@ export interface Outgoing {
   readonly text: string;
   readonly docs: readonly Doc[];
   readonly failed: boolean;
+  /** A conversa a que se destina. Numa nova, só se sabe depois de criada. */
+  chat?: string;
 }
 
 export interface Run {
@@ -156,6 +159,14 @@ const EARLY_TRIES = 8;
 const EARLY_RETRY_MS = 5_000;
 /** Depois de um fim sem texto, tempo para chegar o que o traz. */
 const EMPTY_END_MS = 2_000;
+/** Sem o Gateway confirmar um envio neste tempo, vê-se se a ligação ainda está viva. */
+const SLOW_SEND_MS = 4_000;
+/** Durante quanto tempo se insiste num envio que a rede cortou. */
+const RESEND_MS = 60_000;
+/** Uma resposta que se perdeu há mais tempo do que isto fica só escrita: já ninguém está à espera de a ouvir. */
+const STALE_MS = 2 * 60_000;
+/** Quanto se espera pela rede para pedir outra vez uma frase de que não chegou nada. */
+const SPEAK_AGAIN_MS = 10_000;
 const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
@@ -200,6 +211,10 @@ export class Store {
   #opened = false;
   /** Muda a cada leitura do histórico, para deitar fora as respostas atrasadas. */
   #reading = 0;
+  /** Envios desta página ainda sem fim, e quando saíram. */
+  readonly #unfinished = new Map<string, number>();
+  /** Podem ter-se perdido acontecimentos: a próxima leitura diz o que falta a quem acompanha as respostas. */
+  #missed = false;
   readonly #readSoon = soon(() => void this.#readTail(), 120);
   readonly #homeLinkSoon = soon(() => { if (this.#state.current) void this.#readHomeLink(this.#state.current); }, 1000);
   readonly #listSoon = soon(() => void this.#readChats(), 300);
@@ -226,7 +241,10 @@ export class Store {
 
   follow(follower: (reply: Reply) => void): void { this.#followers.add(follower); }
 
-  #tell(reply: Reply): void { for (const follower of this.#followers) follower(reply); }
+  #tell(reply: Reply): void {
+    if (reply.done && reply.id !== undefined) this.#unfinished.delete(reply.id);
+    for (const follower of this.#followers) follower(reply);
+  }
 
   #set(change: Partial<State>): void {
     this.#state = { ...this.#state, ...change };
@@ -300,7 +318,10 @@ export class Store {
       if (!this.#opened) {
         this.#opened = true;
         this.open(keyInAddress() ?? chats[0]?.key);
-      } else if (this.#state.current) await this.#follow(this.#state.current);
+      } else if (this.#state.current) {
+        this.#missed = true;
+        await this.#follow(this.#state.current);
+      }
     } catch (error) {
       console.error(error);
       this.#connection.renew();
@@ -359,6 +380,35 @@ export class Store {
       older: merged.length > tail.length ? older : page.hasMore ? page.nextOffset ?? undefined : undefined,
       outgoing: outgoing.filter(({ id }) => !saved.has(id)),
       run: live && { id: live.runId, text: liveText(live.text ?? "", run?.id === live.runId ? run.text : "", merged.at(-1)) },
+    });
+    if (this.#missed) this.#catchUp(merged, live?.runId, live?.text);
+  }
+
+  /** O fim de uma resposta pode ter passado com o ecrã apagado. Sem isto, a voz ficava à espera dele para sempre. */
+  #catchUp(entries: readonly Entry[], live: string | undefined, text: string | undefined): void {
+    this.#missed = false;
+    for (const [id, sent] of this.#unfinished) {
+      if (id === live) {
+        if (text) this.#tell({ id, text });
+        continue;
+      }
+      const from = entries.findIndex((entry) => entry.sendId === id);
+      if (from < 0) continue;
+      const next = entries.findIndex((entry, i) => i > from && entry.role !== "assistant");
+      const said = entries.slice(from + 1, next < 0 ? undefined : next).map((entry) => entry.text).join("\n\n");
+      this.#tell({ id, done: true, ...(said && Date.now() - sent < STALE_MS && { text: said }) });
+    }
+  }
+
+  /** Espera por uma ligação que responda. */
+  async #reach(ms: number): Promise<boolean> {
+    const { kind } = this.#state.link;
+    if (kind === "online" || kind === "offline") await this.#connection.check();
+    if (this.#state.link.kind === "online") return true;
+    return new Promise((ok) => {
+      const stop = this.watch(() => { if (this.#state.link.kind === "online") end(true); });
+      const timer = setTimeout(() => end(false), ms);
+      const end = (reached: boolean) => { stop(); clearTimeout(timer); ok(reached); };
     });
   }
 
@@ -490,7 +540,30 @@ export class Store {
     const put = (next: Outgoing) => this.#set({ outgoing: [...this.#state.outgoing.filter((o) => o.id !== next.id), next] });
     put(message);
     this.#set({ problem: undefined });
-    let key = this.#state.current;
+    const started = Date.now();
+    for (;;) {
+      try {
+        await this.#transmit(message);
+        return true;
+      } catch (error) {
+        console.error(error);
+        const left = started + RESEND_MS - Date.now();
+        // Se foi a rede, insiste. O identificador é o mesmo, e o Gateway não repete o que já recebeu.
+        if (!(error instanceof GatewayProtocolRequestError) && left > 0 && await this.#reach(left) && Date.now() < started + RESEND_MS) {
+          await new Promise((ok) => setTimeout(ok, 300));
+          continue;
+        }
+        this.#unfinished.delete(message.id);
+        if (this.#state.outgoing.some((o) => o.id === message.id)) put({ ...message, failed: true });
+        return false;
+      }
+    }
+  }
+
+  async #transmit(message: Outgoing): Promise<void> {
+    this.#unfinished.set(message.id, Date.now());
+    const slow = setTimeout(() => void this.#connection.check(), SLOW_SEND_MS);
+    let key = message.chat ?? this.#state.current;
     try {
       if (!key) {
         const created = await this.#connection.request<{ key: string }>("sessions.create", { idempotencyKey: message.id });
@@ -502,6 +575,7 @@ export class Store {
         }
         key = created.key;
       }
+      message.chat = key;
       // Os documentos vão à parte: o texto deles nunca se mistura com o que a pessoa escreveu.
       if (message.docs.length) {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
@@ -514,11 +588,8 @@ export class Store {
         suppressCommandInterpretation: true,
       });
       if (this.#state.current === key) this.#readSoon();
-      return true;
-    } catch (error) {
-      console.error(error);
-      if (this.#state.outgoing.some((o) => o.id === message.id)) put({ ...message, failed: true });
-      return false;
+    } finally {
+      clearTimeout(slow);
     }
   }
 
@@ -618,11 +689,15 @@ export class Store {
 
   /** O ASTRO a dizer este texto. O som vai chegando. */
   async speak(text: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
-    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
-    const response = await fetch(`voz/${ticket}`, { signal });
-    if (!response.ok || !response.body) throw new Error(`a voz respondeu ${response.status}`);
-    return response.body;
+    const once = async () => {
+      // O pedido vai pela ligação autenticada e devolve um endereço que só serve uma vez.
+      const { ticket } = await this.#connection.request<{ ticket: string }>("astro.voice.say", { text });
+      return fetchStream(`voz/${ticket}`, signal);
+    };
+    return once().catch(async (error: unknown) => {
+      if (signal.aborted || error instanceof GatewayProtocolRequestError || !await this.#reach(SPEAK_AGAIN_MS) || signal.aborted) throw error;
+      return once();
+    });
   }
 
   async readPersonal(tries = EARLY_TRIES): Promise<void> {
