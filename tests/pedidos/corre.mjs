@@ -3,8 +3,12 @@
 // Cada corrida continua onde a anterior parou (resultados.json). --max limita os casos, e --teto os neurons.
 // Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente. Nunca os mostra.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-// A mesma guarda contra promessas que o ASTRO usa. Na VM, steady.ts fica ao lado deste ficheiro.
-const { NUDGE, promises } = await import(existsSync(new URL("./steady.ts", import.meta.url)) ? "./steady.ts" : "../../packages/openclaw-models/src/steady.ts");
+// As mesmas guardas que o ASTRO usa: promessas, marcas internas e ferramentas que falham. Na VM, steady.ts e mend.ts ficam ao lado deste ficheiro.
+const FROM = existsSync(new URL("./steady.ts", import.meta.url)) ? "." : "../../packages/openclaw-models/src";
+const { GAVE_UP, NO_WORDS, NUDGE, NUDGE_EMPTY, NUDGE_STUCK, promises } = await import(`${FROM}/steady.ts`);
+const { visible } = await import(`${FROM}/mend.ts`);
+// Iguais aos de steady.ts, que não os exporta.
+const MOST_FAILURES = 3, FAILED = /^\s*\{\s*"(?:error"|status"\s*:\s*"(?:error|failed)")/;
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
@@ -111,30 +115,38 @@ const MOST_TURNS = 4, MOST_MS = 5_000;
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
 async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, body }) {
-  const done = [], raw = [], hits = new Set(), original = body.tool_choice;
+  const done = [], raw = [], hits = new Set();
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
   const finish = (result) => ({
-    verdict: result !== "certo" ? result : raw.length > MOST_TURNS ? `deu voltas a mais, ${raw.length}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...pronto && { ready: true }, raw,
+    verdict: result !== "certo" ? result : raw.length > MOST_TURNS ? `deu voltas a mais, ${raw.length}` : ms > MOST_MS ? "demorou demais" : result, done, said, ms, nudges, ...retries && { retries }, ...failures >= MOST_FAILURES && { gaveUp: true }, ...pronto && { ready: true }, raw,
   });
-  let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0;
+  let mistaken = false, ms = 0, said = "", hit = false, nudges = 0, retries = 0, failures = 0;
   for (let turn = 0; turn < 6; turn++) {
-    const answer = await send(body);
-    ms += answer.ms;
-    raw.push(answer.raw);
-    said = answer.text;
-    if (MARKS.test(said)) {
-      done.push(...answer.calls.map((call) => ({ name: call.function.name, args: read(call.function.arguments) })));
-      return finish("mostrou marcas internas");
-    }
-    if (!answer.calls.length) {
-      if (nudges === 2 || !promises(said, done.some(({ name }) => name !== OPEN))) break;
+    // Depois de três falhas seguidas, o ASTRO tira as ferramentas e manda responder com o que há.
+    const giveUp = failures >= MOST_FAILURES;
+    const { tools: _t, tool_choice: _c, ...wordsOnly } = body;
+    const plea = giveUp ? { ...wordsOnly, messages: [...body.messages, { role: "user", content: NUDGE_STUCK }] } : body;
+    let answer, asked = plea;
+    for (let tries = 0; ; tries++) {
+      answer = await send(asked);
+      ms += answer.ms;
+      raw.push(answer.raw);
+      said = visible(answer.text, true).trim();
+      if (MARKS.test(said)) {
+        done.push(...answer.calls.map((call) => ({ name: call.function.name, args: read(call.function.arguments) })));
+        return finish("mostrou marcas internas");
+      }
+      const empty = answer.text !== "" && said === "";
+      if (answer.calls.length || !empty && !promises(said, done.length > 0)) break;
+      if (tries === 2 || giveUp && !empty) { said = empty ? NO_WORDS : GAVE_UP; break; }
       nudges++;
-      body = { ...body, messages: [...body.messages, { role: "assistant", content: said }, { role: "user", content: NUDGE }], ...nudges === 2 && { tool_choice: "required" } };
-      continue;
+      asked = { ...plea, messages: [...plea.messages, ...empty ? [] : [{ role: "assistant", content: said }], { role: "user", content: empty ? NUDGE_EMPTY : NUDGE }], ...tries > 0 && !empty && { tool_choice: "required" } };
     }
+    if (said === NO_WORDS) return finish("não respondeu");
+    if (!answer.calls.length || giveUp) break;
     const calls = answer.calls.map((call) => ({ id: call.id, name: call.function.name, args: read(call.function.arguments) }));
     const offered = names(body.tools);
-    body = { ...body, tool_choice: original, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: calls.map(({ id, name, args }) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } })) }] };
+    body = { ...body, messages: [...body.messages, { role: "assistant", content: said || null, tool_calls: calls.map(({ id, name, args }) => ({ id, type: "function", function: { name, arguments: JSON.stringify(args) } })) }] };
     let refused = false;
     for (const call of calls) {
       let result = "{}";
@@ -142,6 +154,7 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
       const no = refusal(tool, call);
       if (no) {
         refused = true;
+        failures++;
         done.push({ ...call, refused: true });
         body.messages.push({ role: "tool", tool_call_id: call.id, content: no });
         continue;
@@ -164,6 +177,7 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
           : call.name === "astro_improvements" && actionOf(call) === "list" && !propostas ? '{"improvements":[]}'
           : world[`${call.name}:${actionOf(call)}`] ?? world[call.name] ?? (call.name.endsWith("_search") || call.name.endsWith("_list") ? '{"results":[]}' : '{"ok":true}');
       }
+      failures = FAILED.test(result) ? failures + 1 : 0;
       body.messages.push({ role: "tool", tool_call_id: call.id, content: result });
       if (call.name === OPEN) done.push({ name: OPEN, args: call.args });
     }
