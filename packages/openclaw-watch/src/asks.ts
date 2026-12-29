@@ -49,7 +49,7 @@ export function newsAsk(message: string): NewsAsk | undefined {
 }
 
 const SEARCH = /\b(?:pesquis(?:e|a|ar|ue)|(?:procur|busc)(?:a|ar)(?= (?:n[ao] (?:internet|web|google|net)))|(?:procure|busque)(?= n[ao] (?:internet|web|google|net))|da uma (?:olhada|pesquisada) na (?:internet|web|net))(?: (?:para mim|pra mim|ai|la|na (?:internet|web|net)|no google|por favor))*[ ,:]+(?:(?:sobre|por|acerca d[eoa]s?) )?(.+)$/;
-const FACT = /^(?:astro[, ]+)?(?:e )?(?:quanto (?:custa|custam)|qual (?:e )?(?:o preco|a cotacao|o resultado|o placar)|quem (?:ganhou|venceu)|a? ?cotacao d|resultado d|quanto (?:foi|ficou|esta) o jogo|quando (?:joga|estreia|lanca|sai) )/;
+const FACT = /^(?:astro[, ]+)?(?:e )?(?:quanto (?:custa|custam)|(?:a )?quanto (?:esta|ta) (?:o|a) (?:dolar|euro|libra|real|bitcoin|ouro|gasolina|gasoleo|diesel)|(?:a )?que horas (?:abre|fecha|joga|comeca o jogo)|qual (?:e )?(?:o preco|a cotacao|o resultado|o placar)|quem (?:ganhou|venceu)|a? ?cotacao d|resultado d|quanto (?:foi|ficou|esta) o jogo|quando (?:joga|estreia|lanca|sai) )/;
 /** Um agente trata disto, ou lê uma página. */
 const DEEP = /\b(?:a fundo|aprofund|minutos?|horas de|compar|relatorio|agente|link|https?|www|detalhad|documento|pdf|arquivo|ficheiro)/;
 /** O que sai para fora não leva dados da pessoa nem de quem lhe é próximo. */

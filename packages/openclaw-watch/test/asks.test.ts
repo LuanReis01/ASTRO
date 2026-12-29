@@ -25,8 +25,9 @@ test("procura já um pedido simples, e nunca com dados pessoais", () => {
   for (const [message, query] of [
     ["Pesquise o preço do iPhone 17 em Portugal.", "o preço do iPhone 17 em Portugal"], ["Procura na internet a receita de pão de queijo", "a receita de pão de queijo"],
     ["ASTRO, quanto custa uma PlayStation 5?", "quanto custa uma PlayStation 5"], ["Quem ganhou o jogo do Porto?", "Quem ganhou o jogo do Porto"],
+    ["Quanto está o dólar hoje?", "Quanto está o dólar hoje"], ["A que horas fecha a biblioteca municipal de Braga?", "A que horas fecha a biblioteca municipal de Braga"],
   ] as const) assert.equal(searchAsk(message), query, message);
-  for (const message of ["Pesquise a fundo sobre carros elétricos", "Pesquise nos meus e-mails", "Pesquise o telefone 912 345 678", "Procura a chave", "Pesquise a doença da minha mãe", "Pesquise", "Quanto falta para as cinco?"]) {
+  for (const message of ["Pesquise a fundo sobre carros elétricos", "Pesquise nos meus e-mails", "Pesquise o telefone 912 345 678", "Procura a chave", "Pesquise a doença da minha mãe", "Pesquise", "Quanto falta para as cinco?", "Quanto está o volume?", "A que horas é a minha consulta?", "A que horas fecha o consultório do meu médico?"]) {
     assert.equal(searchAsk(message), undefined, message);
   }
 });
