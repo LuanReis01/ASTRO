@@ -41,11 +41,11 @@ const EVERYDAY = [
   "Qual é o feriado mais próximo?", "Diz à Marta que já saí", "Quantos euros são 100 reais?",
   "Qual o horário do supermercado?", "Que música está a tocar?", "A bateria do carro está carregada?",
   "Ativa o modo cinema na sala", "Traz-me as notícias do dia", "Como se chama a minha gata?", "Reduz o brilho",
-  "Está frio lá fora?",
+  "Está frio lá fora?", "Quero acompanhar o Benfica e a Fórmula 1 todos os dias",
 ];
 const COMPLEX = [
   "Analisa as minhas despesas deste mês e diz onde posso poupar", "Faça uma análise do mercado de carros elétricos em Portugal",
-  "Cria uma planilha com o orçamento da casa", "Faz-me uma folha de cálculo para controlar as despesas", "Preciso de uma tabela com fórmulas para o IVA",
+  "Cria uma planilha com o orçamento da casa", "Faz-me uma folha de cálculo para controlar as despesas", "Preciso de uma tabela com fórmulas para o IVA", "Corrige a fórmula e explica-me o erro",
   "Cria um esquema da rede da minha casa", "Desenhe um diagrama do fluxo de vendas", "Monta um mapa mental sobre a Revolução Francesa",
   "Cria uma aplicação para gerir tarefas", "Desenvolva um aplicativo de receitas", "Quero um site para o meu café",
   "Escreve um script em Python que renomeie ficheiros", "Corrige este código que dá erro na linha 3", "Faz um programa que calcule juros",

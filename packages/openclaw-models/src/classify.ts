@@ -39,7 +39,7 @@ const MAKE = words(
   "mostr[ae]r?", "consegues", "consegue", "pode(?:s|ria)?", "complet[ae]r?", "acab[ae]r?", "organiz[ae]r?",
 );
 const WORK = words(
-  "planilhas?", "folhas? de calculo", "excel", "tabelas?", "formulas?", "graficos?", "dashboards?", "esquemas?", "diagramas?", "fluxogramas?", "organogramas?",
+  "planilhas?", "folhas? de calculo", "excel", "tabelas?", "formulas?(?! (?:1|um)\\b)", "graficos?", "dashboards?", "esquemas?", "diagramas?", "fluxogramas?", "organogramas?",
   "mapas? (?:mental|mentais|conceptual|conceitual)", "aplicac(?:ao|oes)", "aplicativos?", "apps?", "sites?", "websites?", "paginas? web", "landing page",
   "(?:um|uns|o|este|esse|meu) programas?(?! d[aeo]\\b)", "scripts?", "codigos?", "funcao", "funcoes", "api", "base de dados", "bases de dados", "banco de dados", "sql", "algoritmos?", "bots?",
   "relatorios?", "apresentac(?:ao|oes)", "slides?", "powerpoint", "planos? (?!pro\\b)", "orcamentos?", "propostas?", "contratos?", "curriculos?", "cv", "ensaios?",
