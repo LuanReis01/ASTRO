@@ -9,10 +9,11 @@ import { Account, takeCredentials } from "./account.ts";
 import { alertOf, arrivalsOf, lineOf, MailWatches, type Arrival } from "./arrivals.ts";
 import { offerDay } from "./bridge.ts";
 import { briefFor, noticeFor } from "./brief.ts";
-import { Calendar } from "./calendar.ts";
+import { Calendar, type Listing } from "./calendar.ts";
 import { createGuard, TOOLS } from "./guard.ts";
 import { Mail } from "./mail.ts";
 import { Desk } from "./store.ts";
+import { addDays, today } from "./time.ts";
 import { createTools } from "./tools.ts";
 import { bodyOf, mentionOf, triage, type Ask } from "./triage.ts";
 
@@ -20,6 +21,9 @@ const TICK_MS = 10_000;
 const ASK_MS = 2 * 60_000;
 const EVENTS_MS = 60_000;
 const MAIL_MS = 60_000;
+/** Hoje e amanhã estão sempre lidos, para responder logo. O calendário é gratuito e tem folga para isto. */
+const DAYS_MS = 2 * 60_000;
+const FRESH_DAY_MS = 3 * 60_000;
 /** Tempo para se preparar ou sair de casa. */
 const AHEAD_MINUTES = 30;
 const TRIAGE = "astro_mail_triage";
@@ -51,6 +55,27 @@ export default definePluginEntry({
       ...(model !== undefined && { model }),
       execution: { mode: "isolated-agent-runtime", timeoutMs: ASK_MS },
     })).text;
+
+    const days = new Map<string, { readonly at: number; readonly day: Promise<Listing> }>();
+    const readDay = (date: string): Promise<Listing> => {
+      // Atrasar uma resposta seria pior do que não ter o calendário nela.
+      const day = new Calendar(account!, zone!).list(date, date, undefined, AbortSignal.timeout(5_000));
+      const kept = { at: Date.now(), day };
+      days.set(date, kept);
+      day.catch(() => { if (days.get(date) === kept) days.delete(date); });
+      return day;
+    };
+    const dayOf = (date: string): Promise<Listing> => {
+      const kept = days.get(date);
+      return kept && Date.now() - kept.at < FRESH_DAY_MS ? kept.day : readDay(date);
+    };
+    async function readAhead(): Promise<void> {
+      const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", hourCycle: "h23" }).format(new Date()));
+      if (hour < 6) return;
+      const first = today(zone!);
+      for (const [date, { at }] of days) if (Date.now() - at > FRESH_DAY_MS) days.delete(date);
+      await Promise.all([first, addDays(first, 1)].map(readDay));
+    }
 
     async function sortMail(signal: AbortSignal): Promise<void> {
       const day = await desk.claimTriage();
@@ -110,7 +135,7 @@ export default definePluginEntry({
         const { sessionId } = context;
         if (!account || context.senderIsOwner !== true || sessionId === undefined) return null;
         return createTools(new Calendar(account, zone), new Mail(account, zone), zone, {
-          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), triage: () => desk.today(), watches,
+          runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), changed: () => days.clear(), triage: () => desk.today(), watches,
         });
       },
     }, { names: TOOLS });
@@ -144,15 +169,14 @@ export default definePluginEntry({
       start({ scheduler }) {
         if (!account) return;
         offerSigns({ googleRefusedSince: () => account.refusedSince });
-        const calendar = new Calendar(account, zone);
-        // Atrasar a primeira resposta do dia seria pior do que não ter o calendário nela.
-        offerDay((date) => calendar.list(date, date, undefined, AbortSignal.timeout(5_000)));
+        offerDay(dayOf);
         const guarded = (what: string, run: () => Promise<void>) => async () => {
           try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
         };
         scheduler.schedule({ id: "triagem", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem do e-mail falhou", async () => { if (!isStopped()) await sortMail(scheduler.signal); }) });
         scheduler.schedule({ id: "compromissos", delayMs: TICK_MS, everyMs: EVENTS_MS, run: guarded("os próximos compromissos não se leram", async () => { if (!isStopped()) await prepare(scheduler.signal); }) });
         scheduler.schedule({ id: "chegadas", delayMs: TICK_MS, everyMs: MAIL_MS, run: guarded("os e-mails novos não se leram", async () => { if (!isStopped()) await watchMail(scheduler.signal); }) });
+        scheduler.schedule({ id: "dias", delayMs: TICK_MS, everyMs: DAYS_MS, run: guarded("o calendário não se leu de avanço", async () => { if (!isStopped()) await readAhead(); }) });
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem não ficou na conversa", tellMail) });
       },
       stop: () => { offerDay(undefined); return pool.end(); },

@@ -1,6 +1,8 @@
 /** O calendário de um dia, para o resumo da manhã. */
 export interface Day {
-  readonly events: ReadonlyArray<{ readonly title: string; readonly when: string; readonly location?: string | undefined }>;
+  readonly events: ReadonlyArray<{ readonly title: string; readonly when: string; readonly location?: string | undefined; readonly declined?: true | undefined }>;
+  /** A hora a que cada um começa nesse dia, "HH:MM". Nada, se é o dia todo ou já vem de trás. */
+  readonly starts?: ReadonlyArray<string | undefined>;
   /** Algum evento foi escrito por outra pessoa. */
   readonly external: boolean;
 }

@@ -45,7 +45,13 @@ export interface Soon {
   readonly people: ReadonlyArray<{ readonly name: string; readonly email: string }>;
 }
 
-export interface Listing { readonly events: readonly Event[]; readonly external: boolean; readonly more: boolean }
+export interface Listing {
+  readonly events: readonly Event[];
+  readonly external: boolean;
+  readonly more: boolean;
+  /** A hora de cada um, se começa no primeiro dia. */
+  readonly starts: ReadonlyArray<string | undefined>;
+}
 
 /** Só não é de fora o que o próprio dono marcou e mais ninguém pode mudar. */
 const isOwn = (entry: Entry) =>
@@ -103,6 +109,7 @@ export class Calendar {
       more: all.length > shown.length || pages.some((page) => page.more),
       // O nome de um calendário partilhado também é escrito por outra pessoa.
       external: shown.some(({ calendar, entry }) => !calendar.primary || !isOwn(entry)),
+      starts: shown.map(({ entry: { start: { dateTime } } }) => (dateTime && today(this.#zone, new Date(dateTime)) === from ? clock(new Date(dateTime), this.#zone) : undefined)),
       events: shown.map(({ calendar, entry }) => ({
         title: cut(entry.summary, 200) ?? "(sem título)",
         when: span(entry.start, entry.end, this.#zone),

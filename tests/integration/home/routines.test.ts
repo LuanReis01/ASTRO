@@ -56,7 +56,7 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
   });
 
   test("dizer o nome corre-a sem chamar o modelo", async () => {
-    await app.request("astro.home.mine", { runId: app.nextId("casa") });
+    await app.request("astro.mine", { runId: app.nextId("casa") });
     const before = model.requestsWith("").length;
     await app.say("casa", "Boa noite");
     assert.equal(model.requestsWith("").length, before);
@@ -73,7 +73,7 @@ describe("rotinas da casa, com o Home Assistant, o OpenClaw e o PostgreSQL reais
   });
 
   test("uma ordem que não passa pelo modelo também conta para notar hábitos", async () => {
-    await app.request("astro.home.mine", { runId: app.nextId("casa") });
+    await app.request("astro.mine", { runId: app.nextId("casa") });
     const before = model.requestsWith("").length;
     await app.say("casa", "Acende a luz do quarto");
     assert.equal(model.requestsWith("").length, before);

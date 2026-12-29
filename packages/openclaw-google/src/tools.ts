@@ -11,6 +11,8 @@ export interface Session {
   readonly assertCurrent: () => void;
   /** Regista que a conversa leu texto de outras pessoas. */
   readonly expose: () => Promise<void>;
+  /** Há um compromisso novo: o que se tinha lido já não serve. */
+  readonly changed: () => void;
   /** A triagem do e-mail desta manhã, se já se fez. */
   readonly triage: () => Promise<readonly Item[] | undefined>;
   readonly watches: MailWatches;
@@ -62,7 +64,7 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
       }, ["title", "date"]),
       async ({ duration_minutes: minutes, ...event }, toolCallId, signal) => {
         authorized(toolCallId);
-        return { created: await calendar.create({ ...event, minutes }, signal) };
+        try { return { created: await calendar.create({ ...event, minutes }, signal) }; } finally { session.changed(); }
       }),
 
     tool<{ query?: string; limit?: number }>("astro_mail_search", "Procurar e-mails",

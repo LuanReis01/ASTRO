@@ -24,7 +24,8 @@ const SPOKE = steps(0.24);
 /** Numa conversa, para começar um pedido sem o nome é preciso falar um pouco, e não só tossir. */
 const OVER = steps(0.4);
 const VOICE = 0.5;
-const VOICE_OVER = 0.7;
+/** Sem o nome, exige-se mais: um espirro ou um cão chegam muitas vezes a metade. */
+const VOICE_OVER = 0.8;
 
 /** O ASTRO está a falar e só o nome o interrompe, ou há uma conversa aberta e o nome não é preciso. */
 export type Scene = "speaking" | "open" | undefined;

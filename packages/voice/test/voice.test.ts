@@ -90,6 +90,10 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
       if (audio.length > 5) throw new Error("rebentou");
       return "Olá, João.";
     },
+    async voiceprint(audio) {
+      if (audio.length > 4) throw new Error("não deu");
+      return audio.length > 3 ? Float32Array.of(0.5, -2) : undefined;
+    },
     speak: async (text, format) => Buffer.from(`${format}:${text}`),
     async *stream(text, signal) {
       yield Buffer.from("começo ");
@@ -104,6 +108,12 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
 
   assert.equal(String(await ask(path, "/estado")), "cadu");
   assert.equal(String(await ask(path, "/transcrever", Buffer.from("abc"))), "Olá, João.");
+  const heard = async (sound: string) => JSON.parse(String(await ask(path, "/transcrever?chamada&voz", Buffer.from(sound)))) as { text: string; voice?: string };
+  assert.deepEqual(await heard("abc"), { text: "Olá, João." }, "falou pouco para se conhecer a voz");
+  const { text, voice } = await heard("abcd");
+  assert.deepEqual([text, new Float32Array(Uint8Array.from(Buffer.from(voice!, "base64")).buffer)], ["Olá, João.", Float32Array.of(0.5, -2)]);
+  assert.deepEqual(await heard("abcde"), { text: "Olá, João." }, "sem se conhecer a voz, percebe-se na mesma");
+  assert.deepEqual(logged.splice(0), ["comparar vozes: não deu"]);
   assert.equal(String(await ask(path, "/falar?formato=ogg", Buffer.from("Não é"))), "ogg:Não é");
   assert.equal(String(await ask(path, "/falar?formato=corrente", Buffer.from("curto"))), "começo fim");
   const long = await open(path, "/falar?formato=corrente", Buffer.from("longo"));
@@ -147,6 +157,7 @@ test("quando a pessoa continua a falar, a gravação de há pouco deixa de se tr
   const engine: Engine = {
     voice: "faber",
     transcribe: (_audio, _called, signal) => new Promise((_ok, fail) => signal!.addEventListener("abort", () => { leave(); fail(signal!.reason); })),
+    voiceprint: async () => undefined,
     speak: async () => Buffer.alloc(0),
     async *stream() {},
   };

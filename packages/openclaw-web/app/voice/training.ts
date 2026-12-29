@@ -172,7 +172,7 @@ export class Training {
     const audio = new Float32Array(recording.length * STEP);
     recording.forEach((step, i) => audio.set(step.audio, i * STEP));
     // A VM transcreve e não guarda. Se falhar, treina-se na mesma, sem saber como ela escreve o nome.
-    const heard = this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => undefined);
+    const heard = this.#store.hear(toWavBase64(audio), crypto.randomUUID()).then(({ text }) => text, () => undefined);
     this.#recordings.push({ phrase, steps: recording, heard });
     this.#next(index + 1);
   }

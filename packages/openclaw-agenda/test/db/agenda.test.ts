@@ -37,6 +37,15 @@ describe("agenda", () => {
     assert.equal(await nextAt((await agenda.create(entry({ at: "2027-07-01T18:00" }), NOW)).id), "2027-07-01T17:00");
   });
 
+  test("os lembretes de um dia incluem os que se repetem e ainda tocam antes", async () => {
+    await agenda.create(entry(), NOW);
+    await agenda.create(entry({ content: "Remédio", at: "08:00", repeat: "weekly", days: [1, 2, 3, 4, 5, 6, 7] }), NOW);
+    await agenda.create(entry({ content: "Resumo", kind: "task", at: "09:00", repeat: "weekly", days: [1, 2, 3, 4, 5, 6, 7] }), NOW);
+    assert.deepEqual(await agenda.on("2026-12-26", NOW), [{ content: "Ligar para a mãe", at: "18:00" }], "o remédio de hoje já passou");
+    assert.deepEqual(await agenda.on("2026-12-27", NOW), [{ content: "Remédio", at: "08:00" }]);
+    assert.deepEqual(await agenda.on("2027-07-01", NOW), [{ content: "Remédio", at: "08:00" }], "em hora de verão");
+  });
+
   test("o que se cancelou volta à mesma hora, se ainda não passou", async () => {
     const once = await agenda.create(entry(), NOW);
     const daily = await agenda.create(entry({ content: "Remédio", at: "08:00", repeat: "weekly", days: [1, 2, 3, 4, 5, 6, 7] }), NOW);
@@ -236,6 +245,16 @@ describe("agenda", () => {
     assert.equal((await contextForTask(agenda, LISBON, NOW, read)).external, true);
     const broken = await contextForTask(agenda, LISBON, NOW, async () => { throw new Error("em baixo"); });
     assert.match(broken.text, /não respondeu/);
+  });
+
+  test("quem pergunta pelos compromissos recebe hoje e amanhã já lidos", async () => {
+    const read = async (date: string) => ({ events: [{ title: `Reunião de ${date}` }] as never, external: date.endsWith("27") });
+    await contextFor(agenda, LISBON, { sessionKey: "a", runId: "1" }, NOW, read);
+    const asked = await contextFor(agenda, LISBON, { sessionKey: "a", runId: "2", asks: true }, NOW, read);
+    assert.match(asked.text, /hoje e de amanhã, já lido.*2026-12-26.*2026-12-27/s);
+    assert.equal(asked.external, true);
+    const broken = await contextFor(agenda, LISBON, { sessionKey: "a", runId: "2", asks: true }, NOW, async () => { throw new Error("em baixo"); });
+    assert.doesNotMatch(broken.text, /já lido/, "o modelo ainda o pode pedir");
   });
 
   test("as tarefas do dia entram só na primeira conversa, e sem elas o resumo continua", async () => {
