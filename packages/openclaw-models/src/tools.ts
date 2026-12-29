@@ -22,8 +22,8 @@ const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("
 export const GROUPS: readonly Group[] = [
   {
     name: "google",
-    about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails, e os que precisam de resposta",
-    tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage"],
+    about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
+    tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
     words: words(
       "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
       "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "convite", "convid",

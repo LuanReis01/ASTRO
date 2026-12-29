@@ -20,7 +20,7 @@ const INSTRUCTIONS = [
 export type Recall = (message: string) => Promise<string | undefined>;
 
 /** Aspas e chaves mudavam a pesquisa do Gmail. */
-const term = (text: string) => text.replace(/["(){}:\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+export const term = (text: string) => text.replace(/["(){}:\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 const ADDRESS = /^[^\s"(){}:]+@[^\s"(){}:]+$/;
 
 export function queryFor({ title, people }: Soon): string {

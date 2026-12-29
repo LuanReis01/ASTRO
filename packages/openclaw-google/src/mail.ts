@@ -108,11 +108,19 @@ export class Mail {
   constructor(account: Account, zone: string) { this.#account = account; this.#zone = zone; }
 
   async search(query: string, limit: number, signal?: AbortSignal): Promise<{ messages: readonly Summary[]; more: boolean }> {
-    const url = `${this.#account.hosts.mail}/messages`;
-    const found = await this.#account.get<{ messages?: Array<{ id: string }>; nextPageToken?: string }>(url, { q: query, maxResults: limit }, signal);
-    const messages = await Promise.all((found.messages ?? []).map(({ id }) =>
-      this.#account.get<Message>(`${url}/${id}`, { format: "metadata", metadataHeaders: ["From", "Subject"] }, signal)));
-    return { messages: messages.map((message) => this.#summary(message)), more: found.nextPageToken !== undefined };
+    const { ids, more } = await this.find(query, limit, signal);
+    return { messages: await Promise.all(ids.map(async (id) => (await this.summary(id, signal)).summary)), more };
+  }
+
+  /** Só os ids, sem ler nenhum. */
+  async find(query: string, limit: number, signal?: AbortSignal): Promise<{ ids: readonly string[]; more: boolean }> {
+    const found = await this.#account.get<{ messages?: Array<{ id: string }>; nextPageToken?: string }>(`${this.#account.hosts.mail}/messages`, { q: query, maxResults: limit }, signal);
+    return { ids: (found.messages ?? []).map(({ id }) => id), more: found.nextPageToken !== undefined };
+  }
+
+  async summary(id: string, signal?: AbortSignal): Promise<{ summary: Summary; received: Date }> {
+    const message = await this.#get(id, { format: "metadata", metadataHeaders: ["From", "Subject"] }, signal);
+    return { summary: this.#summary(message), received: new Date(Number(message.internalDate ?? 0)) };
   }
 
   async read(id: string, signal?: AbortSignal) {

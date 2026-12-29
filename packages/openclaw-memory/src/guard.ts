@@ -31,6 +31,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_undo",
   // Quando o calendário traz texto de outras pessoas, é o próprio plugin do Google que regista a leitura.
   "astro_calendar_list", "astro_calendar_create", "astro_mail_send",
+  // Só devolve o que a pessoa pediu para vigiar, e nunca o que os e-mails dizem.
+  "astro_mail_watch",
   // Só devolvem o estado das lâmpadas e os nomes que o dono lhes deu.
   "astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine",
   // O agente de tarefas só vê o pedido e a lista. O de pesquisa lê páginas, por isso não está aqui.
