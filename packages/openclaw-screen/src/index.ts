@@ -1,4 +1,4 @@
-import { recordApproval } from "@astro/policy";
+import { personSaid, recordApproval } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { Asked } from "./asked.ts";
 import { createTool, TOOL, withoutPicture, type Nodes } from "./screen.ts";
@@ -21,7 +21,7 @@ export default definePluginEntry({
     }, { names: [TOOL] });
 
     api.on("before_prompt_build", (event, context) => {
-      if (context.runId) asked.note(context.runId, event.currentUserMessage ?? event.prompt);
+      if (context.runId) asked.note(context.runId, personSaid(event, context));
       return undefined;
     }, { requiresToolAuthority: true });
 

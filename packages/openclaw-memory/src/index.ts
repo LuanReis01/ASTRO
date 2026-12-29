@@ -1,3 +1,4 @@
+import { personSaid } from "@astro/policy";
 import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
@@ -144,15 +145,17 @@ export default definePluginEntry({
       // Só há ferramenta de pesquisa quando a conversa é do próprio utilizador.
       if (!context.toolAuthority?.allows("astro_memory_search")) return undefined;
       const message = event.currentUserMessage ?? event.prompt;
+      // O que não foi ela que disse serve para recordar, e nunca para guardar nem para autorizar.
+      const hers = personSaid(event, context);
       if (context.sessionId) {
-        const heard = [...said.get(context.sessionId) ?? [], message].slice(-MOST_SAID);
+        const heard = [...said.get(context.sessionId) ?? [], hers].slice(-MOST_SAID);
         said.delete(context.sessionId);
         said.set(context.sessionId, heard);
         if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);
       }
       try {
         await loaded();
-        if (context.sessionId) await review.hear(context.sessionId, message);
+        if (context.sessionId) await review.hear(context.sessionId, hers);
         const parts = await Promise.all([remember(message), noticed(message, context.runId)]);
         context.toolAuthority.assertActive();
         const prependContext = parts.filter((part) => part !== undefined).join("\n\n");

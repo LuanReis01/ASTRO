@@ -1,5 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { isStopped } from "@astro/policy";
+import { isStopped, isTalk } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { fire, orderFor, takeTask } from "./handoff.ts";
@@ -77,7 +77,7 @@ export default definePluginEntry({
       // Só as conversas do dono têm esta ferramenta.
       if (!sessionKey || !toolAuthority?.allows(TOOL)) return undefined;
       try {
-        await improvements.follow(sessionKey);
+        if (isTalk(sessionKey)) await improvements.follow(sessionKey);
         const waiting = await improvements.waiting();
         toolAuthority.assertActive();
         const hint = hintFor(waiting, talk.about(sessionKey, event.currentUserMessage ?? event.prompt));
