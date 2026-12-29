@@ -497,14 +497,14 @@ function Get-Apresentacoes([string]$Meu, [string[]]$Vivos) {
   $cliente.Timeout = [TimeSpan]::FromSeconds(4); $cliente.MaxResponseContentBufferSize = 200KB
   try {
     $pedidos = @{}
-    foreach ($ip in $onde.Keys) { $pedidos[$ip] = $cliente.GetStringAsync($onde[$ip]) }
+    foreach ($ip in $onde.Keys) { $pedidos[$ip] = $cliente.GetByteArrayAsync($onde[$ip]) }
     foreach ($ip in $pedidos.Keys) {
       try {
         $regras = New-Object Xml.XmlReaderSettings
         $regras.DtdProcessing = 'Prohibit'; $regras.XmlResolver = $null
         $xml = New-Object Xml.XmlDocument
         $xml.XmlResolver = $null
-        $xml.Load([Xml.XmlReader]::Create((New-Object IO.StringReader $pedidos[$ip].GetAwaiter().GetResult()), $regras))
+        $xml.Load([Xml.XmlReader]::Create((New-Object IO.MemoryStream (, $pedidos[$ip].GetAwaiter().GetResult())), $regras))
         $lidas[$ip] = [pscustomobject]@{ Url = $onde[$ip]; Xml = $xml }
       } catch { continue }
     }
@@ -541,7 +541,7 @@ function Get-EstadoRouter($Apresentacao, [string]$Ip) {
       $corpo = "<?xml version=`"1.0`"?><s:Envelope xmlns:s=`"http://schemas.xmlsoap.org/soap/envelope/`" s:encodingStyle=`"http://schemas.xmlsoap.org/soap/encoding/`"><s:Body><u:GetStatusInfo xmlns:u=`"$($tipo.InnerText)`"/></s:Body></s:Envelope>"
       $pedido = New-Object Net.Http.StringContent $corpo, ([Text.Encoding]::UTF8), 'text/xml'
       $pedido.Headers.Add('SOAPAction', "`"$($tipo.InnerText)#GetStatusInfo`"")
-      $texto = $cliente.PostAsync($url, $pedido).GetAwaiter().GetResult().Content.ReadAsStringAsync().GetAwaiter().GetResult()
+      $texto = $Utf8.GetString($cliente.PostAsync($url, $pedido).GetAwaiter().GetResult().Content.ReadAsByteArrayAsync().GetAwaiter().GetResult())
       if ($texto -match '<NewConnectionStatus[^>]*>\s*(\w+)\s*<') {
         $estado = [ordered]@{ internet = $Matches[1] -eq 'Connected' }
         if ($texto -match '<NewUptime[^>]*>\s*(\d{1,10})\s*<') { $estado.up_seconds = [long]$Matches[1] }
@@ -594,7 +594,7 @@ function Invoke-Rede($P) {
   if (-not $script:Olhar) {
     Initialize-Rede
     $quem = [PowerShell]::Create()
-    $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http`n"
+    $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http; `$Utf8 = New-Object Text.UTF8Encoding `$false`n"
     foreach ($nome in 'Get-Redes', 'Get-Vizinhanca', 'Get-Apresentacoes', 'Get-Nomes', 'Get-EstadoRouter', 'Get-RedeDeCasa') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
     $null = $quem.AddScript("param(`$Casa)`n$guiao`nGet-RedeDeCasa `$Casa").AddArgument($casa)
     $script:Olhar = @{ Quem = $quem; Vez = $quem.BeginInvoke() }
