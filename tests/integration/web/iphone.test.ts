@@ -277,22 +277,29 @@ describe("a página no iPhone", { timeout: 240_000 }, () => {
 
   test("nada fica por baixo do relógio, da ilha nem da barra de baixo", async () => {
     await showTalk();
+    // O navegador leva um instante a aplicar as margens novas.
+    const settles = async (what: string, right: () => Promise<boolean>) => {
+      for (let i = 0; i < 20; i++) {
+        if (await right()) return;
+        await phone.waitForTimeout(100);
+      }
+      assert.fail(`${what} ficou fora do sítio`);
+    };
     const session = await context.newCDPSession(phone);
     const insets = (values: object) => session.send("Emulation.setSafeAreaInsetsOverride" as never, { insets: values } as never);
     await insets({ top: 59, bottom: 34, left: 0, right: 0 });
     await phone.getByRole("button", { name: "Lista de conversas" }).click();
     await phone.getByRole("button", { name: /^Segurança/ }).click();
     const heading = phone.getByRole("heading", { name: "Segurança" });
-    assert.ok((await heading.boundingBox())!.y >= 59, `o título está a ${(await heading.boundingBox())!.y}`);
+    await settles("o título", async () => (await heading.boundingBox())!.y >= 59);
     await shot(phone, "iphone-seguranca");
     await phone.getByRole("button", { name: "Voltar à conversa" }).click();
     await phone.setViewportSize({ width: 852, height: 393 });
     await insets({ top: 0, bottom: 21, left: 59, right: 59 });
     for (const inside of [phone.getByRole("button", { name: "Lista de conversas" }), phone.locator(".composer")]) {
-      assert.ok((await inside.boundingBox())!.x >= 59, `começa a ${(await inside.boundingBox())!.x}`);
+      await settles("a margem esquerda", async () => (await inside.boundingBox())!.x >= 59);
     }
-    const orb = (await phone.locator(".stage").boundingBox())!;
-    assert.ok(orb.x + orb.width <= 852 - 59);
+    await settles("a margem direita", async () => { const stage = (await phone.locator(".stage").boundingBox())!; return stage.x + stage.width <= 852 - 59; });
     await shot(phone, "iphone-deitado");
   });
 
