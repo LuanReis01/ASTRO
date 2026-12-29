@@ -48,6 +48,7 @@
 - **Serviço de voz em baixo:** volta sozinho. Entretanto o ASTRO funciona por texto, e avisa.
 - **IA gratuita esgotada:** responde a seguinte da lista e, no fim, o Claude Pro.
 - **Claude Pro no limite:** o ASTRO avisa e não troca sozinho para um modelo mais fraco. Espera, ou escreve "usa o gratuito".
+- **Contas com vários números, contar letras e "está errado":** vão para o Claude Pro, até 30 por dia. Depois disso, ou se o Pro recusar, responde a IA gratuita. O relatório de sistemas diz quantas já foram.
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
 - **Avisos:** o ASTRO avisa os dispositivos onde carregaste em "Receber avisos aqui", entre as 8h e as 22h, quando algo está avariado há 5 minutos e quando volta. Também aparecem em `sudo astro estado` e quando entras por SSH. Se o próprio ASTRO parar, não consegue avisar: para isso, escolhe um serviço e indica-o com `sudo astro alertas`.

@@ -162,6 +162,24 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.match(readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8"), /"tool":"agents_list","level":null,"outcome":"deny"/);
   });
 
+  const MATHS = "Comprei três camisas a 24,90 e um casaco a 79 euros. Quanto paguei?";
+  test("uma conta com vários passos passa para o Sonnet, e a pergunta seguinte volta ao gratuito", async () => {
+    const before = claude.requests.length;
+    await app.say("contas", MATHS);
+    assert.deepEqual(claude.requests.slice(before).map((r) => r.model), ["claude-sonnet-5-6"]);
+    assert.match(gw.log(), /foi para o Pro \(1 de 30 hoje\)/);
+    await app.say("contas", answer("E onde fica a loja?", { text: "No centro." }));
+    assert.equal(claude.requests.length, before + 1);
+  });
+
+  test("quando a pessoa diz que está errado, o Sonnet responde e vê a resposta que falhou", async () => {
+    await app.say("emenda", answer("Qual é o rio de Amarante?", { text: "É o Mondego." }));
+    await app.say("emenda", "Isso está errado.");
+    const { model, body } = claude.requests.at(-1)!;
+    assert.equal(model, "claude-sonnet-5-6");
+    assert.match(body, /É o Mondego/);
+  });
+
   test("com o Pro esgotado, avisa em vez de responder com um modelo mais fraco", async () => {
     claude.exhaust("You've hit your session limit · resets 3pm (UTC)");
     await app.say("dia", "E a coluna C");
@@ -203,6 +221,36 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
       assert.doesNotMatch(free.lastBody(), /capital do Canadá/);
     } finally {
       free.exhaust(false);
+    }
+  });
+
+  test("reiniciar não dá perguntas novas, e no fim do limite responde o gratuito", async () => {
+    app.close();
+    await gw.restart((config) => config.replace('"astro-policy": {', '"astro-models": { config: { extraPerDay: 3 } }, "astro-policy": {'));
+    app = await pair(gw);
+    await app.say("limite", MATHS);
+    assert.match(gw.log(), /foi para o Pro \(3 de 3 hoje\)/);
+    const before = claude.requests.length;
+    await app.say("limite", "Comprei dois livros a 12 euros e um caderno a 7. Quanto paguei?");
+    assert.equal(claude.requests.length, before);
+    assert.match(free.lastRequest(), /Comprei dois livros/);
+    assert.match(gw.log(), /não foi para o Pro \(3 de 3 hoje\)/);
+  });
+
+  test("se o Pro recusar uma destas, responde logo o gratuito, e a seguinte já nem o tenta", async () => {
+    app.close();
+    await gw.restart((config) => config.replace("extraPerDay: 3", "extraPerDay: 9"));
+    app = await pair(gw);
+    claude.exhaust("You've hit your session limit · resets 3pm (UTC)");
+    try {
+      await app.say("recusa", answer("Tenho 30 euros e gastei 7 no almoço e 10 no táxi. Quanto sobra?", { text: "Sobram treze." }));
+      assert.doesNotMatch(free.lastBody(), /This turn failed/);
+      assert.match(JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:recusa", limit: 4 })), /Sobram treze/);
+      const before = claude.requests.length;
+      await app.say("recusa", answer("Tenho 40 euros e gastei 7 no almoço e 10 no táxi. Quanto sobra?", { text: "Sobram vinte e três." }));
+      assert.equal(claude.requests.length, before);
+    } finally {
+      claude.exhaust(undefined);
     }
   });
 });

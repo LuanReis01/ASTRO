@@ -15,6 +15,11 @@
         "type": "string",
         "pattern": "^[a-z0-9-]+/.+$",
         "description": "Modelo dos pedidos que exigem raciocínio, no formato fornecedor/modelo"
+      },
+      "extraPerDay": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Perguntas por dia que o ASTRO pode passar sozinho para o modelo complexo, por o gratuito as errar"
       }
     }
   }
