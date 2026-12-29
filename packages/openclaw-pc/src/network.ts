@@ -185,7 +185,9 @@ export class Network {
 
 /** O PC demora uns segundos a perguntar a todos. Fá-lo à parte, para entretanto poder receber outras ordens. */
 const TRIES = 20;
-const looking = new WeakMap<Pick<Hub, "call">, Promise<unknown>>();
+/** No processo, e não no módulo, porque o plugin pode estar carregado mais do que uma vez. */
+const LOOKING = Symbol.for("astro.pc.looking");
+const looking = ((globalThis as { [LOOKING]?: WeakMap<Pick<Hub, "call">, Promise<unknown>> })[LOOKING] ??= new WeakMap());
 
 /** Manda o PC olhar para a rede e espera pelo que viu. Quem pedir a meio recebe a mesma resposta. */
 export function look(hub: Pick<Hub, "call">, everyMs = 1500): Promise<unknown> {

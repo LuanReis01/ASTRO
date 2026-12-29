@@ -16,9 +16,11 @@ import { createTool, TOOL } from "./tools.ts";
 const WATCH_MS = 5 * 60_000;
 /** De quanto em quanto tempo se vê se há um aparelho novo na rede de casa. */
 const NETWORK_MS = 10 * 60_000;
-/** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC tem de ser o mesmo. */
+/** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC, e o que se sabe dele e da rede, têm de ser os mesmos. */
 const KEY = Symbol.for("astro.pc.hub");
-const shared = globalThis as { [KEY]?: Hub };
+const HEALTH = Symbol.for("astro.pc.health");
+const HOME = Symbol.for("astro.pc.network");
+const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network };
 
 export default definePluginEntry({
   id: "astro-pc",
@@ -36,8 +38,8 @@ export default definePluginEntry({
     pool.on("error", (error) => api.logger.warn(`astro-pc: ${error.message}`));
     const zone = api.config.agents?.defaults?.userTimezone;
     if (!zone) throw new Error("astro-pc: falta agents.defaults.userTimezone");
-    const health = new Health(join(dataDir, "saude.json"), zone);
-    const network = new Network(join(dataDir, "rede.json"), zone);
+    const health = (shared[HEALTH] ??= new Health(join(dataDir, "saude.json"), zone));
+    const network = (shared[HOME] ??= new Network(join(dataDir, "rede.json"), zone));
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
     registerDoor(api, hub, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
