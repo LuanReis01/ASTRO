@@ -8,6 +8,8 @@ interface Message {
 interface Step {
   readonly tool: string;
   readonly args: Record<string, unknown>;
+  /** A mesma ferramenta outra vez na mesma resposta, com o mesmo `index`, como a Cloudflare faz. */
+  readonly again?: Record<string, unknown>;
 }
 
 interface Spoken {
@@ -89,11 +91,12 @@ export async function startFakeModel() {
       const done = messages.slice(asked + 1).filter((m) => m.role === "tool").length;
       const answered = asked >= 0 && messages.slice(asked + 1, lastUser + 1)
         .some((m) => m.role === "assistant" && plain(m.content ?? "").includes("feito"));
-      const step = answered ? undefined : steps[done];
+      // Sem ferramentas no pedido, só pode responder.
+      const step = answered || !("tools" in options) ? undefined : steps[done];
       const delta = step
         ? { tool_calls: [{ index: 0, id: `call_${++calls}`, type: "function", function: { name: step.tool, arguments: JSON.stringify(step.args) } }] }
         : { content: "feito" };
-      const chunk = (choice: object) =>
+      const chunk = (choice: object): string =>
         `data: ${JSON.stringify({ id: "x", object: "chat.completion.chunk", choices: [{ index: 0, finish_reason: null, delta: {}, ...choice }] })}\n\n`;
       res.writeHead(200, { "content-type": "text/event-stream" });
       const latest = messages.slice(lastUser + 1).map((m) => plain(m.content ?? "")).join("\n");
@@ -112,6 +115,13 @@ export async function startFakeModel() {
           }
           res.end(chunk({ finish_reason: "stop" }) + "data: [DONE]\n\n");
         })();
+        return;
+      }
+      if (step?.again) {
+        const pieces = [step.args, step.again].flatMap((args) => [
+          { id: `call_${++calls}`, name: step.tool, arguments: "" }, { id: null, name: null, arguments: JSON.stringify(args) },
+        ]).map(({ id, ...fn }) => chunk({ delta: { role: "assistant", tool_calls: [{ index: 5, id, type: "function", function: fn }] } }));
+        res.end(pieces.join("") + chunk({ finish_reason: "tool_calls" }) + "data: [DONE]\n\n");
         return;
       }
       res.end(chunk({ delta: { role: "assistant", ...delta } })

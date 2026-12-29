@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { GAVE_UP, promises, steady, type StreamFn } from "../src/steady.ts";
+import { GAVE_UP, NUDGE_EMPTY, NUDGE_STUCK, promises, steady, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -39,11 +39,11 @@ function model(...answers: Array<{ parts: Part[]; wait?: number; pause?: number 
   return { stream, requests };
 }
 
-async function run(answers: Parameters<typeof model>, slowMs = 1_000) {
+async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: object[] = []) {
   const fake = model(...answers);
   const notes: string[] = [];
-  const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu"), timed: () => undefined }, slowMs)(
-    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }], tools: [{ name: "web_search" }] } as never, {});
+  const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu"), split: () => notes.push("separou"), stuck: () => notes.push("falhou tudo"), timed: () => undefined }, slowMs)(
+    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }, ...results], tools: [{ name: "web_search" }] } as never, {});
   const events = [];
   for await (const event of out) events.push(event);
   const said = events.map((event) => event.type === "text_delta" ? event.delta : "").join("");
@@ -120,5 +120,26 @@ describe("o modelo gratuito faz o que diz", () => {
   test("se o segundo pedido falhar, espera-se pelo primeiro", async () => {
     const { said } = await run([{ parts: [text("Resposta lenta.")], wait: 200 }], 50);
     assert.equal(said, "Resposta lenta.");
+  });
+
+  test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {
+    const { said, requests, events } = await run([{ parts: [text("<|channel>thought<|channel><channel|>")] }, { parts: [text("Acendi a luz.")] }]);
+    assert.equal(said, "Acendi a luz.");
+    assert.equal(requests[1]!.messages.at(-1)!.content, NUDGE_EMPTY);
+    assert.doesNotMatch(JSON.stringify(events), /channel/);
+  });
+
+  test("ao fim de três ferramentas falhadas de seguida, responde com o que há", async () => {
+    const result = (value: string, isError = false) => ({ role: "toolResult", isError, content: [{ type: "text", text: value }] });
+    const bad = [result('{"error":"Não deu"}'), result("rede em baixo", true), result('{ "status": "error" }')];
+    const gone = await run([{ parts: [text("Não consegui ler as notícias agora.")] }], 1_000, bad);
+    assert.equal(gone.requests[0]!.messages.at(-1)!.content, NUDGE_STUCK);
+    assert.deepEqual([gone.said, gone.notes], ["Não consegui ler as notícias agora.", ["falhou tudo"]]);
+    const again = await run([{ parts: [text("Vou verificar isso.")] }], 1_000, bad);
+    assert.equal(again.said, GAVE_UP);
+    // Com duas falhas, ou com uma que correu bem pelo meio, continua a tentar.
+    for (const some of [bad.slice(1), [bad[0]!, result("3 notícias"), bad[1]!]]) {
+      assert.deepEqual((await run([{ parts: [tool("web_search")] }], 1_000, some)).notes, []);
+    }
   });
 });
