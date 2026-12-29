@@ -43,10 +43,20 @@ const detailCode = (error: GatewayProtocolRequestError): string => {
   return typeof details?.code === "string" ? details.code : "";
 };
 
+/** O Gateway dá sinal de vida a cada 30 segundos. */
+const SILENT_MS = 45_000;
+const LOOK_MS = 10_000;
+const ANSWER_MS = 4_000;
+
 export class Connection {
   readonly #client: GatewayProtocolClient<GatewayBrowserDeviceAuthPlan>;
+  readonly #listener: Listener;
+  #checking: Promise<void> | undefined;
+  #heard = Date.now();
+  #watching: ReturnType<typeof setInterval> | undefined;
 
   constructor(listener: Listener) {
+    this.#listener = listener;
     const auth = new GatewayBrowserDeviceAuthLifecycle({
       loadIdentity: async () => asIdentity(await loadDevice()),
       tokenStore: {
@@ -91,7 +101,8 @@ export class Connection {
         ...(credentials && { auth: credentials }),
       }),
       onConnectHello: (hello, { plan }) => auth.acceptHello(hello, plan),
-      onHello: () => listener.online(),
+      onHello: () => { this.#heard = Date.now(); listener.online(); },
+      onActivity: () => { this.#heard = Date.now(); },
       onConnectFailure: (error) => {
         const decision = { closeCode: 4008, closeReason: "connect failed", error };
         const wait = resolveGatewayStartupRetryAfterMs(error);
@@ -122,7 +133,11 @@ export class Connection {
     });
   }
 
-  start(): void { this.#client.start(); }
+  start(): void {
+    this.#client.start();
+    // Uma ligação pode morrer sem aviso, e a página continuava a dizer que estava ligada.
+    this.#watching ??= setInterval(() => { if (this.#client.connected && Date.now() - this.#heard > SILENT_MS) void this.check(); }, LOOK_MS);
+  }
 
   request<T>(method: string, params: object, timeoutMs?: number): Promise<T> {
     return this.#client.request<T>(method, params, timeoutMs === undefined ? undefined : { timeoutMs });
@@ -132,13 +147,22 @@ export class Connection {
   renew(): void { this.#client.closeSocket(4000, "renovar"); }
 
   /** O telemóvel corta a ligação com o ecrã apagado, às vezes sem avisar. Confirma-a ao voltar. */
-  async check(): Promise<void> {
+  check(): Promise<void> { return this.#checking ??= this.#check().finally(() => { this.#checking = undefined; }); }
+
+  async #check(): Promise<void> {
     if (this.#client.connecting) return;
     if (!this.#client.connected) {
       // Não espera pela próxima tentativa.
       this.#client.stop();
       return this.#client.start();
     }
-    await this.request("sessions.list", { limit: 1 }, 5000).catch(() => this.renew());
+    try {
+      await this.request("sessions.list", { limit: 1 }, ANSWER_MS);
+    } catch {
+      // Fechá-la era esperar por uma despedida que já não chega. Larga-se, e abre-se logo outra.
+      this.#client.stop();
+      this.#listener.offline();
+      this.#client.start();
+    }
   }
 }

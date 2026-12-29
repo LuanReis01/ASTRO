@@ -23,6 +23,8 @@ const bytes = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-/g
 export class Alerts {
   readonly #store: Store;
   readonly #speak: (text: string) => void;
+  /** Tocou-se num aviso: é para mostrar o que ele diz. */
+  onOpen: (() => void) | undefined;
   readonly #watchers = new Set<() => void>();
   #state: AlertsState = { mode: "working", problem: undefined };
   #renewed = false;
@@ -47,8 +49,10 @@ export class Alerts {
   async start(): Promise<void> {
     if (!supported()) return this.#set(isApple() ? "install" : "unsupported");
     navigator.serviceWorker.addEventListener("message", ({ data }: MessageEvent<WorkerMessage>) => {
-      if (data.kind === "open") this.#store.open(data.sessionKey);
-      else this.#speak(data.spoken);
+      if (data.kind === "open") {
+        this.#store.open(data.sessionKey);
+        this.onOpen?.();
+      } else this.#speak(data.spoken);
     });
     try {
       await navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" });

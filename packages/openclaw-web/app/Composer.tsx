@@ -1,8 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Waiting } from "./Documents.tsx";
 import { ACCEPT, type Attached } from "./files.ts";
 import type { Store } from "./store.ts";
 import { isStopAll } from "./voice/words.ts";
+
+/** Guardado só nesta janela: o iPhone descarrega as páginas em segundo plano. */
+const DRAFT = "astro.rascunho";
 
 export function Composer({ store, attached, online, running }: {
   store: Store;
@@ -10,7 +13,7 @@ export function Composer({ store, attached, online, running }: {
   online: boolean;
   running: boolean;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => sessionStorage.getItem(DRAFT) ?? "");
   const area = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const uploading = attached.some(({ doc, problem }) => !doc && !problem);
@@ -23,6 +26,11 @@ export function Composer({ store, attached, online, running }: {
     if (!box) return;
     box.style.height = "auto";
     box.style.height = `${box.scrollHeight}px`;
+  }, [text]);
+
+  useEffect(() => {
+    if (text) sessionStorage.setItem(DRAFT, text);
+    else sessionStorage.removeItem(DRAFT);
   }, [text]);
 
   const send = () => {

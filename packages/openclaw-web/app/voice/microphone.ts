@@ -1,4 +1,5 @@
 import type { EarMessage, EarOrder } from "./ear.worker.ts";
+import { isHidden, isPhone, shown } from "../phone.ts";
 import type { Step } from "./personal.ts";
 
 export interface Microphone {
@@ -21,8 +22,14 @@ const REASONS: Readonly<Record<string, string>> = {
 };
 export const reason = (error: unknown): string | undefined => REASONS[error instanceof DOMException ? error.name : ""];
 
+/** Tempo que se dá ao telemóvel para devolver o microfone quando a página volta a estar à vista. */
+const RETURN_MS = 2_000;
+
 /** Liga o microfone aos modelos da escuta. Sem resultado, foi interrompido por `signal`, que também o desliga. */
 export async function openMicrophone(signal: AbortSignal, listener: Listener): Promise<Microphone | undefined> {
+  // Com a página escondida, o iPhone recusa o microfone.
+  if (isPhone()) await shown(signal);
+  if (signal.aborted) return undefined;
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   });
@@ -49,16 +56,28 @@ export async function openMicrophone(signal: AbortSignal, listener: Listener): P
 
   const order = (message: EarOrder, transfer: Transferable[] = []) => ear.postMessage(message, transfer);
   const microphone = new AudioWorkletNode(context, "microfone", { numberOfOutputs: 1 });
-  microphone.port.onmessage = ({ data }: MessageEvent<Float32Array>) => order(data, [data.buffer]);
+  let arrived = 0;
+  microphone.port.onmessage = ({ data }: MessageEvent<Float32Array>) => { arrived = performance.now(); order(data, [data.buffer]); };
   // Sem ligação à saída, alguns navegadores não o deixam correr. Só envia silêncio.
   context.createMediaStreamSource(stream).connect(microphone).connect(context.destination);
   track.addEventListener("ended", () => { if (!signal.aborted) listener.lost(); }, { once: true });
 
   const wake = () => { if (context.state !== "running") void context.resume(); };
   const options = { signal };
-  addEventListener("pointerdown", wake, options);
-  addEventListener("keydown", wake, options);
-  document.addEventListener("visibilitychange", () => { wake(); void keepScreen(signal); }, options);
+  // Num ecrã tátil, só o fim do toque é que autoriza o som.
+  for (const kind of ["pointerdown", "pointerup", "click", "keydown"]) addEventListener(kind, wake, options);
+  document.addEventListener("visibilitychange", () => {
+    wake();
+    void keepScreen(signal);
+    if (!isPhone() || isHidden()) return;
+    // Depois do ecrã bloqueado, de uma chamada ou de outra aplicação, o iPhone nem sempre devolve o microfone e o som.
+    const back = performance.now();
+    setTimeout(() => {
+      if (signal.aborted || isHidden()) return;
+      const state: string = context.state;
+      if (track.muted || track.readyState === "ended" || state === "interrupted" || state === "running" && arrived < back) listener.lost();
+    }, RETURN_MS);
+  }, options);
   void context.resume();
   void keepScreen(signal);
   return { context, learn: (personal) => order({ personal }) };

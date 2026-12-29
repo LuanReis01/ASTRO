@@ -19,6 +19,8 @@ export async function startLine(target: number) {
     port: (server.address() as AddressInfo).port,
     cut: () => { cut = true; drop(); },
     restore: () => { cut = false; },
+    /** As ligações abertas deixam de passar dados, sem se fecharem, como quando o telemóvel muda de rede. As novas funcionam. */
+    freeze: () => { for (const socket of open) { socket.unpipe(); socket.pause(); } },
     stop: () => new Promise<void>((ok) => { drop(); server.close(() => ok()); }),
   };
 }
