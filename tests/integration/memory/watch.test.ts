@@ -16,7 +16,7 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
   let web: Awaited<ReturnType<typeof startFakeSearch>>;
   let gw: Gateway;
   let app: Paired;
-  const pages: Record<string, string> = { ...pagesFor(forecastJson(new Date().toISOString().slice(0, 10), { rainFrom: 0, rainTo: 23 })), [SHOP]: shop("279.99", "InStock") };
+  const pages: Record<string, string> = { ...pagesFor(forecastJson(new Date().toISOString().slice(0, 10), { rainFrom: 0, rainTo: 24 })), [SHOP]: shop("279.99", "InStock") };
 
   before(async () => {
     [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
