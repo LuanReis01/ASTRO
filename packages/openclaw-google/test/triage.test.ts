@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { startFakeGoogle } from "../../../tests/integration/fake-google.ts";
 import { Account, hosts } from "../src/account.ts";
 import { Mail } from "../src/mail.ts";
-import { bodyOf, mentionOf, readItems, senderOf, triage } from "../src/triage.ts";
+import { bodyOf, mentionOf, readItems, senderOf, triage, withoutLinks } from "../src/triage.ts";
 
 const MAILS = [
   { id: "abcdef01", from: "Ana <ana@example.com>", subject: "Jantar" },
@@ -31,6 +31,15 @@ test("o que aparece na conversa não leva endereços nem imagens escritos por ou
   assert.match(body, /responde ao 1/);
   assert.equal(senderOf("Ana <ana@example.com>"), "Ana");
   assert.equal(senderOf("ana@example.com"), "ana@example.com");
+});
+
+test("nem um endereço disfarçado chega à página como ligação", () => {
+  for (const text of [
+    "[ver][1]\n\n[1]: //mau.example/a", "[ver]\n\n[ver]: https://mau.example", "https&#58;//mau.example/a", "https&amp;#58;//mau.example", "https&colon;//mau.example",
+    "ftp://mau.example/a", "HTTPS://mau.example", "https\\://mau.example", "\\[ver](https\\://mau.example/a)", "[a](x)//mau.example", "[a\\]b](//mau.example)", "<https://mau.example>", "www.mau.example",
+  ]) assert.doesNotMatch(withoutLinks(text), /mau\.example|&#|[[\]<>]/, text);
+  assert.equal(withoutLinks("www&#46;mau.example"), "www#46;mau.example");
+  assert.equal(withoutLinks("Às 20h e/ou às 21h: P&D, 50% (talvez)"), "Às 20h e/ou às 21h: P&D, 50% (talvez)");
 });
 
 test("a menção na conversa só leva números", () => {

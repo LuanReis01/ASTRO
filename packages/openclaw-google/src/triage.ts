@@ -34,7 +34,11 @@ const INSTRUCTIONS = [
 
 /** Um endereço ou uma imagem escritos pelo modelo podiam levar dados para fora ou enganar quem lê. */
 export const withoutLinks = (text: string) => text
-  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\b(?:https?:\/\/|www\.)\S+/gi, "(link retirado)").replace(/[<>]/g, "");
+  // Um endereço também se escreve com códigos ("https&#58;//") ou barras invertidas, que a página desfaz ao mostrar.
+  .replace(/&amp;/gi, "&").replace(/&(?=#?\w+;)/g, "").replace(/\\(?=[!-/:-@[-`{-~])/g, "")
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(?:\b[a-z][a-z\d+.-]*:)?\/\/\S+|\bwww\.\S+/gi, "(link retirado)")
+  // Sem parênteses retos não há ligações com o endereço noutra linha: "[ver][1]" e "[1]: endereço".
+  .replace(/[<>[\]]/g, "");
 
 export function parseJson(answer: string): Record<string, unknown> {
   const [start, end] = [answer.indexOf("{"), answer.lastIndexOf("}")];

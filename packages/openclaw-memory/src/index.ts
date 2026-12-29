@@ -93,6 +93,18 @@ export default definePluginEntry({
     };
     /** O que a pessoa disse há pouco em cada conversa. */
     const said = new Map<string, string[]>();
+    /** Conversas que recomeçaram vazias. */
+    const fresh = new Set<string>();
+    /** Uma cópia de outra conversa traz o que lá se leu, mas com outro identificador, por marcar. Na dúvida, conta como cópia. */
+    const isCopy = async (sessionId: string, sessionKey: string | undefined) => {
+      if (sessionKey === undefined || fresh.has(sessionId)) return false;
+      try {
+        return (await api.runtime.agent.session.getSessionEntryAsync({ sessionKey }))?.forkSource !== undefined;
+      } catch (error) {
+        api.logger.warn(`astro-memory: não deu para saber se a conversa é uma cópia: ${String(error)}`);
+        return true;
+      }
+    };
     const guard = createGuard(exposure, (sessionId) => said.get(sessionId) ?? []);
     const everyday = api.config.agents?.defaults?.model;
     const reserves = typeof everyday === "object" ? everyday.fallbacks ?? [] : [];
@@ -148,7 +160,7 @@ export default definePluginEntry({
       // O que não foi ela que disse serve para recordar, e nunca para guardar nem para autorizar.
       const hers = personSaid(event, context);
       if (context.sessionId) {
-        if (bringsOutside(event)) await exposure.markExposed(context.sessionId);
+        if (bringsOutside(event) || !said.has(context.sessionId) && await isCopy(context.sessionId, context.sessionKey)) await exposure.markExposed(context.sessionId);
         const heard = [...said.get(context.sessionId) ?? [], hers].slice(-MOST_SAID);
         said.delete(context.sessionId);
         said.set(context.sessionId, heard);
@@ -157,7 +169,7 @@ export default definePluginEntry({
       try {
         await loaded();
         if (context.sessionId) await review.hear(context.sessionId, hers);
-        const parts = await Promise.all([remember(message), noticed(message, context.runId)]);
+        const parts = await Promise.all([remember(message), noticed(hers, context.runId)]);
         context.toolAuthority.assertActive();
         const prependContext = parts.filter((part) => part !== undefined).join("\n\n");
         return prependContext === "" ? undefined : { prependContext };
@@ -169,7 +181,10 @@ export default definePluginEntry({
     }, { requiresToolAuthority: true });
 
     api.on("session_end", async (event) => {
-      if (event.reason && FRESH.has(event.reason)) await exposure.clearExposed(event.sessionId);
+      if (!event.reason || !FRESH.has(event.reason)) return;
+      if (event.nextSessionId) fresh.add(event.nextSessionId);
+      if (fresh.size > MOST_TALKS) fresh.delete(fresh.values().next().value!);
+      await exposure.clearExposed(event.sessionId);
     });
 
     api.registerService({
