@@ -221,7 +221,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         if (!ended) throw new Error("a resposta do modelo acabou a meio");
         const words = textOf(ended);
         const empty = hollow(ended);
-        const lies = !calls(ended) && !empty && !honest(words, failed);
+        const lies = !calls(ended) && !empty && !honest(words, failed, done);
         const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
         const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
         if (!empty && !lies && !promised && !maybe) {

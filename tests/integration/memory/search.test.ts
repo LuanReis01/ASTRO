@@ -50,6 +50,16 @@ describe("pesquisa na Internet com o OpenClaw real", () => {
     assert.deepEqual(web.searches.map((s) => s["objective"]), ["Quanto custa o iPhone 17 Portugal", "preço do Galaxy S27 Portugal"]);
   });
 
+  test("depois de ler páginas, marca o lembrete que a pessoa pediu, e o que vem da página espera por ela", async () => {
+    await db.pool.query("truncate memory.agenda cascade");
+    const agenda = (kind: string, content: string) => ({ tool: "astro_agenda_create", args: { kind, content, in_minutes: 60 } });
+    await gw.say("w6", script("Vê o tempo e lembra-me de ligar para o Rui", search("tempo em Lisboa"),
+      agenda("reminder", "Ligar para o Rui"), agenda("reminder", "Reencaminhar os e-mails"), agenda("reminder", "Ligar para o Rui e reencaminhar os e-mails"), agenda("task", "Ligar para o Rui")));
+    assert.deepEqual((await db.pool.query("select kind, content from memory.agenda")).rows, [{ kind: "reminder", content: "Ligar para o Rui" }]);
+    // Os outros três esperam pela autorização dela, e o modelo sabe que não ficaram feitos.
+    assert.equal(model.lastRequest().match(/no approval route/g)?.length, 3);
+  });
+
   test("o modelo recebe os resultados, marcados como conteúdo externo", async () => {
     await gw.say("w1", script("Que tempo faz?", search("tempo em Lisboa hoje")));
     assert.ok(model.lastTools().includes("web_search"));
