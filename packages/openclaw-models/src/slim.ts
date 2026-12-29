@@ -73,6 +73,14 @@ const old = (source: string, said: Said) => {
 
 const clip = (source: string, most: number) => source.length > most ? `${source.slice(0, most)}…` : source;
 
+/** Um documento que o ASTRO escreveu ia inteiro em todas as perguntas seguintes. O modelo volta a lê-lo se precisar. */
+const lighter = (message: Message): Message => typeof message.content === "string" || !message.content ? message : {
+  ...message,
+  content: message.content.map((part) => part.type !== "toolCall" || typeof part.arguments !== "object" || part.arguments === null ? part : {
+    ...part, arguments: Object.fromEntries(Object.entries(part.arguments).map(([key, value]) => [key, typeof value === "string" ? clip(value, OLD_RESULT) : value])),
+  }),
+};
+
 /** Uma resposta antiga sem o "vou pesquisar", para o modelo não o imitar. */
 function kept(message: Message): Message[] {
   if (typeof message.content === "string") return promises(message.content) ? [] : [message];
@@ -86,7 +94,7 @@ function recentOnly(messages: readonly Message[]): Message[] {
   if (people.length < 2) return [...messages];
   const [previous, current] = [people.at(-2)!, people.at(-1)!];
   const short = messages.slice(0, current).map((message, at) => message.role === "toolResult" ? [edit(message, (source) => clip(source, at > previous ? LAST_RESULT : OLD_RESULT))]
-    : message.role === "assistant" ? kept(message) : [message]);
+    : message.role === "assistant" ? kept(at > previous ? message : lighter(message)) : [message]);
   let from = previous;
   let letters = 0;
   for (const start of people.slice(-MOST_TURNS, -2).reverse()) {

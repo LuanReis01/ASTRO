@@ -285,6 +285,41 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await shot(pc.page, "pc-documentos");
   });
 
+  test("um documento feito pelo ASTRO vê-se e baixa-se no PC, e partilha-se no iPhone", async () => {
+    const card = (page: Page) => page.getByRole("region", { name: "Documento: Despesas de dezembro.xlsx" });
+    const content = "| Dia | O quê | Valor |\n|---|---|---|\n| 02/12/2026 | Supermercado | 84,35 € |\n| 05/12/2026 | Renda | 750 € |\n| 20/12/2026 | Telemóvel | 15,99 € |\n| | **Total** | **=SUM()** |";
+    await write(pc.page, script("Faz uma planilha com as despesas do mês", { tool: "astro_document_write", args: { format: "excel", name: "Despesas de dezembro", content } }));
+    await card(pc.page).waitFor();
+    await idle(pc.page);
+    await card(pc.page).getByRole("button", { name: "Ver aqui" }).click();
+    await card(pc.page).getByRole("cell", { name: "850,34 €" }).waitFor();
+    await shot(pc.page, "pc-documento-feito");
+    const [download] = await Promise.all([pc.page.waitForEvent("download"), card(pc.page).getByRole("button", { name: "Baixar" }).click()]);
+    assert.equal(download.suggestedFilename(), "Despesas de dezembro.xlsx");
+    await card(pc.page).getByRole("button", { name: "Fechar" }).click();
+
+    const { page } = iphone;
+    await page.evaluate(() => {
+      const shared: string[] = [];
+      Object.assign(navigator, { canShare: () => true, share: async ({ files }: { files: File[] }) => { shared.push(`${files[0]!.name} ${files[0]!.type} ${files[0]!.size > 1000}`); } });
+      Object.assign(window, { shared });
+    });
+    await card(page).getByRole("button", { name: "Abrir ou compartilhar" }).click();
+    assert.deepEqual(await page.evaluate(() => (window as unknown as { shared: string[] }).shared), ["Despesas de dezembro.xlsx application/vnd.openxmlformats-officedocument.spreadsheetml.sheet true"]);
+    await card(page).getByRole("button", { name: "Ver aqui" }).click();
+    await card(page).getByRole("cell", { name: "850,34 €" }).waitFor();
+    await shot(page, "iphone-documento-feito");
+    await card(page).getByRole("button", { name: "Fechar" }).click();
+    await closeTalk(page);
+    await card(page).getByRole("button", { name: "Abrir ou compartilhar" }).waitFor();
+    await shot(page, "iphone-documento-so-astro");
+    // Com a conversa aberta, o cartão do lado do ASTRO não se repete.
+    await card(page).getByRole("button", { name: "Fechar", exact: true }).first().click();
+    assert.equal(await card(page).filter({ visible: true }).count(), 0);
+    await openTalk(page);
+    await card(page).waitFor();
+  });
+
   test("só o arquivo chega, sem escrever nada", async () => {
     const { page } = pc;
     answer("Resuma este documento.", { text: "É um contrato curto." });

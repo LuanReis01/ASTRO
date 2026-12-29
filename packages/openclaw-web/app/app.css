@@ -222,3 +222,14 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
   header { padding: 0 .25rem; }
   header h1 { text-align: center; }
 }
+
+/* Documentos que o ASTRO fez */
+.made { display: flex; flex-direction: column; gap: .75rem; padding: .75rem 1rem 1rem; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; }
+.made .title { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.made .title svg { flex: none; }
+.made .name { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.made .quiet { flex: none; }
+.made .title .icon { flex: none; margin-left: auto; }
+.made .paper { max-height: 60vh; overflow: auto; padding: 1rem; border: 1px solid var(--line); border-radius: 8px; background: var(--ground); }
+/* Numa carta, cada linha da morada é uma linha. */
+.made .paper p { white-space: pre-line; }

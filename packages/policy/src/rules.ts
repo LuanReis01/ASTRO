@@ -55,6 +55,8 @@ export const RULES: Rules = {
 
   // Lê só o que a pessoa enviou nesta conversa. Conta como conteúdo externo.
   astro_document_read: 1,
+  // Um ficheiro novo dentro do ASTRO, que só a pessoa vê. Cada mudança guarda a versão anterior.
+  astro_document_write: 1,
   // O plugin do Google pede aprovação para criar um evento numa conversa que já leu conteúdo externo.
   astro_calendar_list: 1,
   astro_calendar_create: 1,

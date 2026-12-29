@@ -8,7 +8,18 @@
   "scripts": {
     "build": "node build.ts"
   },
-  "devDependencies": { "clawpdf": "0.3.2" },
+  "devDependencies": {
+    "@astro/policy": "workspace:*",
+    "@types/mdast": "4.0.4",
+    "@types/pdfmake": "0.3.6",
+    "clawpdf": "0.3.2",
+    "docx": "9.22.0",
+    "jszip": "3.10.1",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm": "3.1.0",
+    "micromark-extension-gfm": "3.0.0",
+    "pdfmake": "0.3.16"
+  },
   "peerDependencies": { "openclaw": "2026.11.35" },
   "openclaw": {
     "extensions": ["./dist/index.js"],

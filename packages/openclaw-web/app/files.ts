@@ -4,10 +4,12 @@
 export interface Doc {
   readonly id: string;
   readonly name: string;
-  readonly kind: "pdf" | "photo";
+  readonly kind: "pdf" | "photo" | "word" | "excel";
   readonly pages: number;
   /** O envio que o levou. */
   readonly sendId?: string;
+  /** Só nos que o ASTRO fez, com a resposta em que apareceu. */
+  readonly made?: { readonly runId?: string; readonly version: number; readonly at: number; readonly mimeType: string };
 }
 
 /** Um ficheiro escolhido para a próxima mensagem. */

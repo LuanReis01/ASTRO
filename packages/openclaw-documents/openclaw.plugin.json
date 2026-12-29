@@ -1,9 +1,9 @@
 {
   "id": "astro-documents",
   "name": "ASTRO Documents",
-  "description": "Guarda e lê os PDFs e as fotos que a pessoa envia pela página",
+  "description": "Lê os PDFs e as fotos que a pessoa envia pela página, e faz documentos Word, Excel e PDF",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_document_read"] },
+  "contracts": { "tools": ["astro_document_read", "astro_document_write"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",

@@ -6,6 +6,7 @@ import { Composer } from "./Composer.tsx";
 import { Conversation } from "./Conversation.tsx";
 import { HomeLinkCard } from "./HomeLink.tsx";
 import { Logo, Mark } from "./Logo.tsx";
+import { FreshlyMade } from "./Made.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { Safety } from "./Safety.tsx";
 import type { Chat, State, Store } from "./store.ts";
@@ -133,6 +134,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
       <section className="stage" aria-label="ASTRO">
         {!open && banners}
         <VoiceBar voice={voice} alone={!open} />
+        {!open && <FreshlyMade store={store} state={state} />}
         {/* O que precisa da pessoa aparece mesmo com a conversa fechada. */}
         {!open && (approvals.length > 0 || homeLink || problem) && (
           <div className="needs">
