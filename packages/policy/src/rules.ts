@@ -104,5 +104,8 @@ export const RULES: Rules = {
     },
   },
 
+  // Só vê quem está na rede de casa. O plugin do PC pergunta antes de calar os avisos, se a conversa já leu conteúdo externo.
+  astro_network: { actions: { list: 1, name: 1, alerts: 1 } },
+
   message: { actions: { send: 2, reply: 2, delete: 3 } },
 };

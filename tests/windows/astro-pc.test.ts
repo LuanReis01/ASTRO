@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { Hub, type Answer } from "../../packages/openclaw-pc/src/hub.ts";
+import { look, Network } from "../../packages/openclaw-pc/src/network.ts";
 
 const AGENT = resolve(import.meta.dirname, "../../infra/windows/pc/astro-pc.ps1");
 const TIDY = resolve(import.meta.dirname, "../../infra/windows/pc/tarefas/Arrumar Transferências.ps1");
@@ -146,6 +147,30 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     assert.ok(Date.now() - started < 10_000, "não pode prender o agente");
     // Para se comparar à mão com o Gestor de Tarefas.
     console.log(JSON.stringify(health));
+  });
+  test("vê os aparelhos da rede de casa, e só dessa, sem deixar de receber ordens", async (t) => {
+    const file = join(base, "autorizado.json");
+    const list = JSON.parse(readFileSync(file, "utf8"));
+    await assert.rejects(act("network", { start: true }), /qual é a rede de casa/);
+    writeFileSync(file, JSON.stringify({ ...list, casa: "02:00:00:00:00:01" }));
+    assert.deepEqual(await look({ call: act }), { home: false }, "noutra rede não olha para ninguém");
+    if (!/Pronto/.test(powershell("-File", AGENT, "-RedeDeCasa", "-SemJanela", "-Base", base))) return t.skip("sem uma rede com router");
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")).pastas, list.pastas, "o resto da lista fica como estava");
+    const started = Date.now();
+    const looking = look({ call: act });
+    await new Promise((ok) => setTimeout(ok, 500));
+    const asked = Date.now();
+    await act("vitals");
+    assert.ok(Date.now() - asked < 8000, "o agente não pode ficar preso");
+    const seen = await looking as { home: boolean; devices: Array<Record<string, string>>; router?: { internet: boolean; up_seconds?: number } };
+    assert.equal(seen.home, true);
+    assert.deepEqual(seen.devices.flatMap(({ role }) => role ?? []).sort(), ["pc", "router"]);
+    for (const { mac, ip } of seen.devices) assert.ok(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac!) && /^[\d.]+$/.test(ip!), JSON.stringify(seen));
+    const network = new Network(join(home, "rede.json"), "Europe/Lisbon");
+    assert.ok(network.learn(seen));
+    // Para se comparar à mão com os aparelhos que há em casa.
+    console.log(`${Date.now() - started} ms`, JSON.stringify({ ...network.list(), internet: network.internet }));
+    writeFileSync(file, JSON.stringify(list));
   });
   test("arruma as Transferências sem substituir nada nem mexer no que é recente", () => {
     const folder = join(home, "transf");

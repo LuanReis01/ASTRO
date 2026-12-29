@@ -28,6 +28,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_mail_watch: "Parar de avisar destes e-mails?",
   astro_watch: "Mexer nas páginas que eu vigio?",
   astro_pc: "Fazer isto no seu PC?",
+  astro_network: "Parar de avisar de aparelhos novos na rede?",
   astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
 };
 

@@ -190,6 +190,14 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.ok(!existsSync(join(home, "acabou.txt")));
   });
 
+  test("a rede de casa só se vê no Windows, e o modelo fica a saber porque não deu", async () => {
+    const answer = await ask(yes, { action: "status" });
+    assert.match(answer, /on/);
+    assert.ok(model.lastTools().includes("astro_network"));
+    await (await connect(yes)).say(`pc-${++turn}`, script("Quem está no Wi-Fi?", { tool: "astro_network", args: { action: "list" } }));
+    assert.match(model.lastRequest().split("PASSOS:").at(-1)!, /Só no Windows/);
+  });
+
   test("a Reciclagem é de nível 3", async () => {
     await ask(yes, { action: "recycle", path: "Documentos/antigo.txt" });
     assert.ok(existsSync(join(docs, "antigo.txt")));

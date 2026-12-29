@@ -21,6 +21,12 @@ Está em `%LOCALAPPDATA%\ASTRO\pc\autorizado.json`: as tuas pastas pessoais, as 
 
 O que o ASTRO fez fica em `registo.txt`, na mesma pasta.
 
+## A rede de casa
+
+O ASTRO diz que aparelhos estão no Wi-Fi e no cabo ("quem está no Wi-Fi?"), dá-lhes os nomes que disseres ("o número 4 é o aspirador") e avisa quando aparece um novo. Só com o PC ligado, e só na rede em que o PC estava quando instalaste isto.
+
+Se mudares de router, ou se instalaste fora de casa: já em casa, menu Iniciar, **ASTRO - Esta é a rede de casa**. Para parar os avisos, diz "não me avises de aparelhos novos".
+
 ## Retirar
 
 ```powershell
@@ -31,4 +37,5 @@ powershell -ExecutionPolicy Bypass -File infra\windows\pc\astro-pc.ps1 -Remover
 
 - **"O PC está desligado…":** o PC está apagado, suspenso ou sem Tailscale.
 - **"não está na lista autorizada":** autoriza a aplicação no menu Iniciar, como acima.
+- **"Ainda não sei qual é a rede de casa" ou "não está na rede de casa":** menu Iniciar, **ASTRO - Esta é a rede de casa**.
 - **O registo diz que o ASTRO já não reconhece este PC:** instala outra vez.
