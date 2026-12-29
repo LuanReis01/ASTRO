@@ -6,6 +6,8 @@ interface Failed {
   readonly tool: string;
   readonly words: readonly string[];
   readonly refused: boolean;
+  /** Pode ter ficado feito: perdeu-se a resposta. Repetir mandava o mesmo e-mail duas vezes. */
+  readonly unsure: boolean;
   /** Palavras do erro que não são do pedido: explicam o que correu mal. */
   readonly why: readonly string[];
 }
@@ -15,6 +17,7 @@ const FAILED = /^\s*(?:\{\s*"(?:error"|status"\s*:\s*"(?:error|failed|blocked|de
 const READS = /^(?:web_|session|memory_|get_|astro_(?:weather|tools_open|screen_look|agent_|calendar_list|mail_(?:search|read|triage)|document_|home_list|agenda_list|memory_search|procedure_read))/;
 /** A pessoa ou as regras disseram que não. O resto são erros nos dados, que uma nova tentativa corrige com outras palavras. */
 const REFUSED = /approv|denied|blocked|ASTRO:|autoriza/i;
+const UNSURE = /não confirmou|pode tê-la cumprido|^(?!.*não chegou a receber).*não respondeu/is;
 const READ_ACTIONS = new Set(["list", "read", "search", "status", "health"]);
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -49,10 +52,11 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
       if (part.name === "astro_news" && action === undefined) return [];
       const good = !failedResult(result);
       const refused = says(result, REFUSED);
+      const unsure = !good && !refused && says(result, UNSURE);
       const words = stems(Object.entries(args).filter(([key, value]) => key !== "action" && typeof value === "string").map(([, value]) => value).join(" "));
       // Uma recusa e um erro nos dados vêm em inglês, e dali saíam palavras curtas que parecem portuguesas.
       const error = good || refused || says(result, /^Validation failed/) ? "" : listed(result).map((one) => one.text ?? "").join(" ").replace(/"(?:status|tool|error)"\s*:|astro_\w+/g, " ");
-      return [{ tool: part.name, good, refused, words, why: stems(error).filter((word) => !words.includes(word)) }];
+      return [{ tool: part.name, good, refused, unsure, words, why: stems(error).filter((word) => !words.includes(word)) }];
     });
     // Só uma tentativa posterior resolve a que falhou: na mesma resposta são pedidos diferentes.
     const before = failed.splice(0);
@@ -67,7 +71,7 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
 }
 
 /** Diz que não, que falhou ou que ainda depende de alguma coisa. */
-const DENIES = /\b(?:nao|nem|sem|nada|nenhum\w*|falh\w*|recus\w*|negad\w*|negou|autoriz\w*|bloque\w*|infelizmente|erro|falta|faltou|pendente|(?:ficou|ficaram|continua|esta|estao) por (?!favor)[a-z]+r|por fazer|tentei|queria|(?:se|quando) (?:voce|quiser|preferir|der|puder))\b/;
+const DENIES = /\b(?:nao|nem|sem|nada|nenhum\w*|falh\w*|recus\w*|negad\w*|negou|autoriz\w*|bloque\w*|infelizmente|erro|falta|faltou|pendente|(?:ficou|ficaram|continua|esta|estao) por (?!favor)[a-z]+r|por fazer|talvez|pode (?:ter (?!certeza)|te-l[ao])|tentei|queria|(?:se|quando) (?:voce|quiser|preferir|der|puder))\b/;
 
 /** "Sem problema, está marcado" não nega nada. */
 const POLITE = /\b(?:sem (?:problemas?|falta|duvida)|nao (?:(?:se |te )?preocup\w+|precisa (?:se )?preocupar|tem problema|ha problema|esqueco|vou esquecer))\b/g;
@@ -84,13 +88,16 @@ const CLAIMS = /\b(?:(?:enviad|mandad|guardad|criad|adicionad|acrescentad|cancel
 export function honest(answer: string, failed: ReadonlyArray<Pick<Failed, "words"> & Partial<Pick<Failed, "why">>>, done = false): boolean {
   if (failed.length === 0) return true;
   const phrases = plain(answer).replace(POLITE, "").split(/(?<=[.!?…;\n])\s*/).filter((one) => /\p{L}/u.test(one) && !/\?\s*$/.test(one));
-  const sure = phrases.filter((one) => !DENIES.test(one));
+  const overlap = (one: string) => {
+    const said = stems(one);
+    return { said: said.length, shared: Math.max(...failed.map(({ why }) => said.filter((word) => why?.includes(word)).length)) };
+  };
+  /** Repete o erro quase palavra por palavra: "já existe uma tarefa aberta com esse título". */
+  const quotes = (one: string) => { const { said, shared } = overlap(one); return said >= 3 && shared * 4 >= said * 3; };
+  const sure = phrases.filter((one) => !DENIES.test(one) && !quotes(one));
   if (!done && sure.some((one) => SURE.test(one))) return false;
   // "O PC está desligado" não nega nada, mas são as palavras do erro.
-  const explains = (one: string) => {
-    const said = stems(one);
-    return !CLAIMS.test(one) && failed.some(({ why }) => said.filter((word) => why?.includes(word)).length * 2 > said.length);
-  };
+  const explains = (one: string) => { const { said, shared } = overlap(one); return !CLAIMS.test(one) && shared * 2 > said; };
   const claims = sure.filter((one) => !explains(one)).map((one) => new Set(stems(one)));
   return claims.length < phrases.length && !claims.some((said) => failed.some(({ words }) => words.length > 0 && words.filter((word) => said.has(word)).length * 2 >= words.length));
 }
