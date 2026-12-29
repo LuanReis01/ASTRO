@@ -37,10 +37,10 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
         chunks.push(chunk);
       }
       const body = Buffer.concat(chunks);
-      if (url.pathname === "/transcrever") text(200, await engine.transcribe(body, url.searchParams.has("chamada")));
+      const gone = new AbortController();
+      res.once("close", () => gone.abort());
+      if (url.pathname === "/transcrever") text(200, await engine.transcribe(body, url.searchParams.has("chamada"), gone.signal));
       else if (live) {
-        const gone = new AbortController();
-        res.once("close", () => gone.abort());
         for await (const part of engine.stream(body.toString("utf8"), gone.signal)) {
           if (res.destroyed) break;
           if (!res.headersSent) res.writeHead(200, { "content-type": TYPES.wav });

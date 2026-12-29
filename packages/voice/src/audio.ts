@@ -36,8 +36,23 @@ async function ffmpeg(input: Uint8Array, output: string, reading: readonly strin
   }
 }
 
+/** As amostras de um WAV já em mono de 16 bits a 16 kHz, como o da página: não é preciso abrir o ffmpeg. */
+function ready(audio: Uint8Array): Float32Array | undefined {
+  const file = Buffer.from(audio.buffer, audio.byteOffset, audio.byteLength);
+  if (file.length < 44 || file.toString("latin1", 0, 4) !== "RIFF" || file.toString("latin1", 8, 16) !== "WAVEfmt " || file.toString("latin1", 36, 40) !== "data") return undefined;
+  if (file.readUInt32LE(16) !== 16 || file.readUInt16LE(20) !== 1 || file.readUInt16LE(22) !== 1 || file.readUInt32LE(24) !== RATE || file.readUInt16LE(34) !== 16) return undefined;
+  const length = Math.min(file.readUInt32LE(40), file.length - 44) >> 1;
+  return Float32Array.from({ length }, (_, i) => file.readInt16LE(44 + i * 2) / 32_768);
+}
+
 /** Lê qualquer formato de áudio e devolve amostras mono a 16 kHz. */
 export async function decode(audio: Uint8Array): Promise<Float32Array> {
+  const samples = ready(audio) ?? await convert(audio);
+  if (samples.length > MAX_SECONDS * RATE) throw new InputError(`O áudio passa de ${MAX_SECONDS / 60} minutos.`);
+  return samples;
+}
+
+async function convert(audio: Uint8Array): Promise<Float32Array> {
   let raw: Buffer;
   try {
     raw = await ffmpeg(audio, "saida.f32", [], ["-vn", "-t", String(MAX_SECONDS + 1), "-ar", String(RATE), "-ac", "1", "-f", "f32le"]);
@@ -45,9 +60,7 @@ export async function decode(audio: Uint8Array): Promise<Float32Array> {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new Error("Falta o programa ffmpeg.");
     throw new InputError("O ficheiro não tem áudio que se consiga ler.");
   }
-  const samples = new Float32Array(new Uint8Array(raw).buffer);
-  if (samples.length > MAX_SECONDS * RATE) throw new InputError(`O áudio passa de ${MAX_SECONDS / 60} minutos.`);
-  return samples;
+  return new Float32Array(new Uint8Array(raw).buffer);
 }
 
 export async function encode(samples: Float32Array, sampleRate: number, format: Format): Promise<Buffer> {
