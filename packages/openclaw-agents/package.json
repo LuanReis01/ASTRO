@@ -9,7 +9,7 @@
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node24 --external:openclaw --external:openclaw/* --external:pg --outfile=dist/index.js"
   },
   "dependencies": { "pg": "8.23.1" },
-  "devDependencies": { "@astro/memory": "workspace:*", "@astro/openclaw-agenda": "workspace:*", "@astro/openclaw-documents": "workspace:*", "@astro/policy": "workspace:*", "@types/pg": "8.23.1" },
+  "devDependencies": { "@astro/memory": "workspace:*", "@astro/openclaw-agenda": "workspace:*", "@astro/openclaw-documents": "workspace:*", "@astro/openclaw-watch": "workspace:*", "@astro/policy": "workspace:*", "@types/pg": "8.23.1" },
   "peerDependencies": { "openclaw": "2026.11.35" },
   "openclaw": {
     "extensions": ["./dist/index.js"],

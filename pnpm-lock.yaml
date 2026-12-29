@@ -102,6 +102,9 @@ importers:
       '@astro/openclaw-documents':
         specifier: workspace:*
         version: link:../openclaw-documents
+      '@astro/openclaw-watch':
+        specifier: workspace:*
+        version: link:../openclaw-watch
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy
