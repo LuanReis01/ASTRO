@@ -31,3 +31,9 @@ test("uma mensagem enorme é cortada, sem levar o resto da conversa com ela", ()
   assert.match(text, /Zebra\n\nASTRO: princípio x+\n\[…\]\nx+ fim$/);
   assert.ok(text.length < 18_000);
 });
+
+test("instruções que mudaram a meio da conversa não vão como palavras da pessoa", () => {
+  const update = "System prompt update. The sections below replace their earlier versions; everything else in the system prompt is unchanged.\n\n## Memória\nNova.";
+  const text = earlier([said("user", "O gato chama-se Zebra"), said("assistant", "Anotado"), said("user", "E o cão?"), said("user", update)], "E o cão?")!;
+  assert.match(text, /Usuário: O gato chama-se Zebra\n\nASTRO: Anotado$/);
+});

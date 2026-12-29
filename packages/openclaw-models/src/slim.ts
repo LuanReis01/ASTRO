@@ -1,6 +1,7 @@
 import type { Said } from "./said.ts";
 import { promises } from "./steady.ts";
 import { GROUPS, OPEN, wanted, type Group } from "./tools.ts";
+import { isUpdate, updated } from "./updates.ts";
 
 interface Part { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown }
 interface Message { readonly role: string; readonly content?: string | readonly Part[] }
@@ -117,11 +118,19 @@ function openGroups(messages: readonly Message[], said: Said): Set<string> {
   return open;
 }
 
+/** As mudanças às instruções vão nas próprias instruções: não são palavras da pessoa, e não se perdem com as mensagens antigas. */
+function settled<T extends Request>(request: T): T {
+  const updates = request.messages.filter((message) => message.role === "user" && isUpdate(text(message)));
+  if (updates.length === 0 || request.systemPrompt === undefined) return request;
+  return { ...request, systemPrompt: updates.map(text).reduce(updated, request.systemPrompt), messages: request.messages.filter((message) => !updates.includes(message)) };
+}
+
 /**
  * Deixa num pedido só o que o modelo gratuito precisa para lhe responder. O que sai continua
  * disponível: o modelo vê os nomes dos conjuntos fechados e abre-os com uma ferramenta.
  */
-export function slim<T extends Request>(request: T, said: Said): T {
+export function slim<T extends Request>(sent: T, said: Said): T {
+  const request = settled(sent);
   const tools = request.tools ?? [];
   const names = new Set(tools.map((tool) => tool.name));
   const open = openGroups(request.messages, said);

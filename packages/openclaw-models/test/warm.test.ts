@@ -26,7 +26,6 @@ describe("aquecer o primeiro pedido", () => {
     assert.equal(ran.length, 1);
     assert.equal(ran[0]!.blocked, true);
     assert.deepEqual(deleted, [ran[0]!.key]);
-    assert.equal(warm.has(ran[0]!.key), false);
   });
 
   test("só repete depois de muito tempo parado, contado do último pedido", async () => {

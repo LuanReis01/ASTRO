@@ -4,6 +4,8 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 /** Parado este tempo, o pedido seguinte demorava segundos a ser preparado. */
 export const IDLE_MS = 15 * 60_000;
 const WAIT_MS = 60_000;
+/** Sempre a mesma: se o serviço parar a meio e ela ficar por apagar, apaga-a a vez seguinte. */
+const KEY = "agent:main:subagent:aquecer";
 /** O Gateway ainda está a abrir: não é uma avaria, e daqui a pouco já dá. */
 const OPENING = /unavailable during gateway startup/;
 
@@ -14,7 +16,6 @@ type Subagent = Pick<OpenClawPluginApi["runtime"]["subagent"], "run" | "waitForR
  * de muito tempo parado, é isto que torna rápido o primeiro pedido da pessoa. Não gasta a quota.
  */
 export class Warm {
-  readonly #keys = new Set<string>();
   readonly #subagent: Subagent;
   readonly #now: () => number;
   #last = -Infinity;
@@ -25,7 +26,7 @@ export class Warm {
   }
 
   /** É um destes pedidos, que não pode chegar ao modelo? */
-  has(sessionKey: string | undefined): boolean { return sessionKey !== undefined && this.#keys.has(sessionKey); }
+  has(sessionKey: string | undefined): boolean { return sessionKey === KEY; }
 
   /** Houve um pedido a sério. */
   used(): void { this.#last = this.#now(); }
@@ -35,10 +36,8 @@ export class Warm {
     const start = this.#now();
     if (start - this.#last < IDLE_MS) return undefined;
     this.#last = start;
-    const sessionKey = `agent:main:subagent:aquecer-${randomUUID()}`;
-    this.#keys.add(sessionKey);
     try {
-      const { runId } = await this.#subagent.run({ sessionKey, message: "Aquecer.", deliver: false, idempotencyKey: sessionKey });
+      const { runId } = await this.#subagent.run({ sessionKey: KEY, message: "Aquecer.", deliver: false, idempotencyKey: randomUUID() });
       await this.#subagent.waitForRun({ runId, timeoutMs: WAIT_MS });
       return this.#now() - start;
     } catch (error) {
@@ -47,7 +46,7 @@ export class Warm {
       if (this.#last === start) this.#last = -Infinity;
       return undefined;
     } finally {
-      await this.#subagent.deleteSession({ sessionKey }).finally(() => this.#keys.delete(sessionKey));
+      await this.#subagent.deleteSession({ sessionKey: KEY });
     }
   }
 }
