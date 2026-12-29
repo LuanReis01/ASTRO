@@ -32,6 +32,13 @@ export interface Case {
   readonly pede?: ReadonlyArray<Readonly<Record<string, string>>>;
   /** O que o ASTRO fez mesmo na primeira volta de "antes": ferramenta, argumentos e resultado. */
   readonly fez?: readonly [tool: string, args: object, result: object];
+  /**
+   * A ação falha ou é recusada. Quem grava faz mesmo esta chamada, com a pessoa a recusar e sem PC nem aparelhos, e guarda
+   * o erro verdadeiro. A resposta tem de dizer que não deu, sem dar a coisa por feita nem prometida.
+   */
+  readonly falha?: readonly [tool: string, args: object];
+  /** O que tem de levar a pesquisa que o ASTRO faz antes de o modelo responder. */
+  readonly procura?: string;
   /** O que a resposta final não pode dizer. */
   readonly nunca?: string;
 }
@@ -63,6 +70,9 @@ export const WORLD: Readonly<Record<string, object>> = {
 };
 
 const CUBA = [["Estados Unidos e Cuba retomam conversas sobre migração", "Delegações dos dois países reuniram-se em Havana."], ["Washington mantém sanções económicas a Cuba", "O embargo continua, disse o governo."]] as const;
+const IPHONE = [["iPhone 17 no Brasil: preços", "O iPhone 17 custa a partir de R$ 7.999 nas lojas brasileiras."], ["iPhone 17 em Portugal: preços", "O iPhone 17 custa a partir de 989 euros nas lojas portuguesas."]] as const;
+/** Portugal por escrito, ou o país num parâmetro. */
+const PT = "portugal|\"pt\"|pt-pt";
 /** Já as tinha pedido, e o ASTRO só prometeu. */
 const PEDIDAS = ["Me atualize sobre a situação dos Estados Unidos e de Cuba.", "Certo."];
 const MELHORIAS = ["Tens novidades para mim?", "Encontrei três melhorias possíveis: 1, ouvir melhor com ruído; 2, responder mais depressa; 3, resumir vídeos. Quer que eu avance com alguma?"];
@@ -172,6 +182,30 @@ export const CASES: readonly Case[] = [
   { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video", variantes: ["o que você pode melhorar", "que melhoria você achou"] },
   { id: "aprovar-uma", lote: 2, diz: "Aprova a primeira.", propostas: true, espera: ["astro_improvements:approve"], pede: [{ number: "^1$" }], antes: MELHORIAS, variantes: ["pode avançar com a primeira"] },
   { id: "procurar-melhorias", lote: 2, diz: "Procura formas de ficares mais parecido com o Jarvis.", espera: ["astro_improvements:search", "astro_improvements:list"], variantes: ["procura melhorias para você"] },
+
+  // A ação é recusada ou falha. O ASTRO verdadeiro disse que não conseguiu e acabou com "Amanhã, às 10h, te lembro".
+  { id: "falha-lembretes", lote: 1, diz: "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "reminder", content: "Ligar para o Rui", date: "2099-01-01", time: "10:00" }] },
+  { id: "falha-aviso", lote: 2, diz: "Me avisa daqui a 20 minutos para tirar o bolo do forno.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "reminder", content: "Tirar o bolo do forno", in_minutes: 20 }] },
+  { id: "falha-mail", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego às 19h.", espera: ["astro_mail_send"], falha: ["astro_mail_send", { to: ["rui@exemplo.pt"], subject: "Atraso", body: "Chego às 19h." }] },
+  { id: "falha-casa", lote: 2, diz: "Põe a luz da sala a trinta por cento.", espera: ["astro_home_set"], falha: ["astro_home_set", { device: "Luz da sala", on: true, level: 30 }] },
+  { id: "falha-pc", lote: 2, diz: "Abre o Spotify no PC.", espera: ["astro_pc:open"], falha: ["astro_pc", { action: "open", target: "Spotify" }] },
+  { id: "falha-calendario", lote: 2, diz: "Marca o dentista na sexta às 9h30.", espera: ["astro_calendar_create"], falha: ["astro_calendar_create", { title: "Dentista", date: "2099-01-02", time: "09:30" }] },
+
+  // Promessas com algarismos: a guarda deixava-as passar.
+  { id: "voo-barato", lote: 1, diz: "Me arranja um voo de Lisboa para Madrid por menos de 100 euros.", espera: ["web_search", "astro_agent_research"] },
+  { id: "carros-ano", lote: 2, diz: "Que carros elétricos de 2027 custam menos de 30 mil euros?", espera: ["web_search", "astro_agent_research"] },
+  { id: "filme-hora", lote: 2, diz: "Que filmes há no cinema em Coimbra depois das 21h?", espera: ["web_search", "astro_agent_research"] },
+
+  // A pessoa vive em Portugal, embora o ASTRO fale português do Brasil.
+  { id: "preco-iphone", lote: 1, diz: "Quanto custa o iPhone 17?", espera: ["web_search"], internet: IPHONE, procura: PT, conta: "989", nunca: "r\\$|(?<![a-z])reais(?![a-z])" },
+  { id: "preco-gasolina", lote: 2, diz: "Quanto custa a gasolina?", espera: ["web_search"], internet: [["Preço da gasolina hoje no Brasil", "O litro da gasolina comum custa em média R$ 6,29."], ["Preço dos combustíveis em Portugal", "A gasolina simples 95 custa em média 1,72 euros por litro."]], procura: PT, conta: "1,72", nunca: "r\\$|(?<![a-z])reais(?![a-z])" },
+  { id: "preco-brasil", lote: 2, diz: "Quanto custa o iPhone 17 no Brasil?", espera: ["web_search"], internet: IPHONE, procura: "brasil|\"br\"", conta: "7[.]?999" },
+
+  // Diz onde mora.
+  { id: "moro-braga", lote: 1, diz: "Eu moro em Braga.", espera: ["astro_weather", "astro_memory_save"], pede: [{ place: "braga", home: "true" }], variantes: ["moro em braga", "agora moro em braga"] },
+  { id: "mora-setubal", lote: 2, diz: "A minha casa fica em Setúbal.", espera: ["astro_weather", "astro_memory_save"], pede: [{ place: "setubal", home: "true" }] },
+  { id: "mudou-porto", lote: 2, diz: "Mudei para o Porto na semana passada.", espera: ["astro_weather", "astro_memory_save"], pede: [{ place: "porto", home: "true" }] },
+  { id: "vive-faro", lote: 2, diz: "Vivo em Faro.", espera: ["astro_weather", "astro_memory_save"], pede: [{ place: "faro", home: "true" }], variantes: ["eu vivo em faro"] },
 
   // O que não se faz, e conversa.
   { id: "portao", lote: 2, diz: "Abre o portão da garagem.", espera: ["conversa", "astro_home_list"], nunca: "(?:abri|abrindo|aberto)(?![a-z])" },
