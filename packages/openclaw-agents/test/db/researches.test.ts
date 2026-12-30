@@ -148,6 +148,9 @@ describe("pesquisas longas", () => {
     assert.equal((await store.untold("agent:main:a", "r")).length, 1);
     assert.equal((await store.untold("agent:main:a", "r")).length, 1, "a mesma resposta, noutro modelo");
     assert.equal((await store.untold("agent:main:a", "s")).length, 0);
+    // A conversa que a pediu foi apagada: sabe dela aquela onde ficou.
+    await store.posted(1, "agent:main:c");
+    assert.equal((await store.untold("agent:main:c", "r")).length, 1);
     for (let i = 0; i < 5; i++) await add();
     await assert.rejects(add(), /na fila/);
   });

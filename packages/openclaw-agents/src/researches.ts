@@ -95,7 +95,10 @@ export class Researches {
   async unposted(): Promise<Research[]> {
     return (await this.#pool.query<Research>(`select ${ROW} from memory.researches where ended_at is not null and posted_at is null order by id`)).rows;
   }
-  async posted(id: number): Promise<void> { await this.#pool.query("update memory.researches set posted_at = now() where id = $1", [id]); }
+  /** A conversa onde ficou é a que passa a saber do resultado. */
+  async posted(id: number, sessionKey?: string): Promise<void> {
+    await this.#pool.query("update memory.researches set posted_at = now(), session_key = coalesce($2, session_key) where id = $1", [id, sessionKey ?? null]);
+  }
 
   /** Resultados desta conversa que o modelo ainda não conhece. A mesma resposta pode pedi-los outra vez, ao mudar de modelo. */
   async untold(sessionKey: string, runId: string): Promise<Research[]> {

@@ -86,4 +86,24 @@ describe("triagem do e-mail e próximos compromissos num OpenClaw real", { timeo
     assert.equal(google.sent().length, 1);
     assert.equal(google.sent()[0]!.threadId, "tabcdef0123");
   });
+
+  test("se ele apagou a última conversa, a triagem e o compromisso ficam na mais recente que existe", async () => {
+    await app.say("fica", "Olá");
+    await app.say("apagada", "Olá outra vez");
+    assert.deepEqual((await db.pool.query("select session_key from memory.google_desk")).rows, [{ session_key: "agent:main:apagada" }]);
+    await app.forget("apagada");
+    await db.pool.query("update memory.mail_triage set posted_at = null");
+    const soon = new Date(Date.now() + 25 * 60_000);
+    events.push({ id: "dentista", summary: "Dentista", creator: { self: true }, organizer: { self: true }, start: { dateTime: soon.toISOString() }, end: { dateTime: new Date(soon.getTime() + 3_600_000).toISOString() } });
+    let seen = "";
+    for (let i = 0; i < 360 && !(seen.includes("precisam de você") && seen.includes("Dentista")); i++) {
+      await new Promise((ok) => setTimeout(ok, 250));
+      seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:fica", limit: 50 }));
+    }
+    assert.match(seen, /Ana: Jantar/, gw.log().slice(-3000));
+    assert.match(seen, /Em 2\d minutos: Dentista/, gw.log().slice(-3000));
+    assert.equal((await db.pool.query("select 1 from memory.mail_triage where posted_at is not null")).rowCount, 1);
+    const { sessions } = await app.request("sessions.list", { limit: 100 }) as { sessions: Array<{ key: string }> };
+    assert.ok(!sessions.some(({ key }) => key === "agent:main:apagada"), "a conversa apagada não volta");
+  });
 });

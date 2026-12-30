@@ -4,6 +4,7 @@ import type { Alert } from "./alerts.ts";
 import type { Context } from "./context.ts";
 import type { Host } from "./deliver.ts";
 import { isTask, TASK_MARK } from "./guard.ts";
+import { postNotice } from "./post.ts";
 
 const WORK_MS = 5 * 60_000;
 const BRIEF = "Esta é uma tarefa que o usuário agendou e que você está cumprindo agora, sem ninguém na conversa. "
@@ -19,7 +20,7 @@ export interface HostOptions {
 const agentOf = (sessionKey: string) => sessionKey.split(":")[1] ?? "main";
 
 export function createHost(api: OpenClawPluginApi, { isExposed, context, alert }: HostOptions): Host & { saw(sessionKey?: string, sessionId?: string): void } {
-  const { subagent, system } = api.runtime;
+  const { subagent } = api.runtime;
   /** As conversas das tarefas a correr, para saber se leram conteúdo externo. */
   const running = new Map<string, string | undefined>();
 
@@ -29,15 +30,7 @@ export function createHost(api: OpenClawPluginApi, { isExposed, context, alert }
 
     alert,
 
-    async post(notice, body) {
-      const generation = await system.captureSessionGeneration({ agentId: agentOf(notice.sessionKey), sessionKey: notice.sessionKey });
-      if (!generation) return undefined;
-      const result = await system.postSessionNotice({
-        generation, notice: { type: notice.kind, text: body, data: {} }, idempotencyKey: `astro-agenda:${notice.id}`,
-      });
-      if (result.status === "failed") throw new Error(String(result.error));
-      return result.status === "posted" ? notice.sessionKey : undefined;
-    },
+    post: (notice, body) => postNotice(api.runtime, notice.sessionKey, { type: notice.kind, text: body }, `astro-agenda:${notice.id}`),
 
     async work(notice, signal) {
       const wanted = `agent:${agentOf(notice.sessionKey)}${TASK_MARK}${notice.id}-${notice.attempts}`;

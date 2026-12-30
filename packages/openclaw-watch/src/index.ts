@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { postNotice } from "@astro/openclaw-agenda/post";
 import { Given } from "@astro/openclaw-agents/links";
 import { answered, isMine, isStopped, isTalk, lastAnswered, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -255,15 +256,8 @@ export default definePluginEntry({
       return lines.length ? { prependContext: lines.join("\n") } : undefined;
     }, { requiresToolAuthority: true });
 
-    /** Falso se a conversa foi apagada. */
-    async function post(sessionKey: string, type: string, text: string, key: string): Promise<boolean> {
-      const { system } = api.runtime;
-      const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
-      if (!generation) return false;
-      const result = await system.postSessionNotice({ generation, notice: { type, text, data: {} }, idempotencyKey: `astro-watch:${key}` });
-      if (result.status === "failed") throw new Error(String(result.error));
-      return result.status === "posted";
-    }
+    const post = (sessionKey: string, type: string, text: string, key: string) =>
+      postNotice(api.runtime, sessionKey, { type, text }, `astro-watch:${key}`);
 
     /** Uma vez por manhã, sem avisar o telemóvel: a esta hora ele pode estar a dormir. */
     async function headlines(signal: AbortSignal): Promise<void> {
@@ -280,10 +274,10 @@ export default definePluginEntry({
     async function tell(signal: AbortSignal): Promise<void> {
       for (let watch = await watches.untold(); watch && !signal.aborted; watch = await watches.untold()) {
         const news = newsOf(watch);
-        // Se a conversa foi apagada, fica o aviso no dispositivo, e o ASTRO sabe-o na próxima.
-        await post(watch.sessionKey, "watch", `👁️ **Vigia:** ${news}\n\n${watch.url}`, watch.id);
+        // Sem conversa nenhuma, fica o aviso no dispositivo, e o ASTRO sabe-o na próxima.
+        const sessionKey = await post(watch.sessionKey, "watch", `👁️ **Vigia:** ${news}\n\n${watch.url}`, watch.id);
         await watches.told(watch.id);
-        await askAlert({ title: "Vigia", text: news, spoken: news, sessionKey: watch.sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+        await askAlert({ title: "Vigia", text: news, spoken: news, sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
       }
     }
 

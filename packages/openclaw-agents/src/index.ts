@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { agentOf, isStopped, personSaid } from "@astro/policy";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { postNotice } from "@astro/openclaw-agenda/post";
 import { createExposure } from "@astro/memory/exposure";
 import { askDocument, askDocuments } from "@astro/openclaw-documents/bridge";
 import { createTool as createReader } from "@astro/openclaw-documents/tool";
@@ -186,19 +187,13 @@ export default definePluginEntry({
 
     /** Entrega os relatórios que acabaram. Um erro deixa-os para a próxima volta. */
     async function tell(): Promise<void> {
-      const { system } = api.runtime;
       for (const { id, title, status, report, sessionKey } of await store.unposted()) {
-        const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
-        // A conversa pode ter sido apagada: o relatório continua a poder ler-se com read.
-        if (generation) {
-          const result = await system.postSessionNotice({
-            generation, notice: { type: "research", text: `🔎 **${status === "done" ? "Pesquisa pronta" : "Pesquisa sem resultado"}:** ${title}\n\n${report}`, data: {} }, idempotencyKey: `astro-agents:pesquisa:${id}`,
-          });
-          if (result.status === "failed") throw new Error(String(result.error));
-        }
-        await store.posted(id);
+        const written = await postNotice(api.runtime, sessionKey,
+          { type: "research", text: `🔎 **${status === "done" ? "Pesquisa pronta" : "Pesquisa sem resultado"}:** ${title}\n\n${report}` }, `astro-agents:pesquisa:${id}`);
+        // Sem conversa nenhuma, o relatório continua a poder ler-se com read.
+        await store.posted(id, written);
         const spoken = status === "done" ? `Terminei a pesquisa sobre ${title}. O relatório está na conversa.` : `Não consegui terminar a pesquisa sobre ${title}.`;
-        await askAlert({ title: "Pesquisa", text: spoken, spoken, sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+        await askAlert({ title: "Pesquisa", text: spoken, spoken, sessionKey: written }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
       }
     }
 
