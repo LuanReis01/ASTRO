@@ -11,6 +11,7 @@
 | Rever o que ele sabe sobre mim | Na página, **Conversas**, **Memória**. Dá para corrigir, e para esquecer com o PIN |
 | Ver ou mudar tarefas e lembretes | Na página, **Conversas**, **Tarefas** |
 | Acender uma luz ou correr uma rotina sem falar | Na página, **Conversas**, **Dispositivos** |
+| Ver uma câmara do Smart Life | Na página, **Conversas**, **Dispositivos**, **Ver agora** |
 | Ver o que avariou, o disco e a última cópia | Na página, **Conversas**, **Estado** |
 | Esqueci o PIN | `sudo astro pin apagar`, e criar outro na página, em **Conversas**, **Segurança** |
 | O Gateway não arranca | `sudo astro registos` e mostrar as mensagens no projeto |

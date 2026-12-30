@@ -84,6 +84,7 @@ export interface Routine {
 export type House = { readonly installed: false } | {
   readonly installed: true;
   readonly devices: readonly Appliance[];
+  readonly cameras: ReadonlyArray<{ readonly id: string; readonly name: string; readonly available: boolean; readonly recording: boolean }>;
   readonly readings: ReadonlyArray<{ readonly name: string; readonly value: string }>;
   readonly alexas: ReadonlyArray<{ readonly name: string; readonly available: boolean }>;
   readonly others: readonly string[];

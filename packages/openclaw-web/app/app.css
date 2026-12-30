@@ -257,6 +257,8 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .sheet h2 .quiet { font-weight: 400; margin-left: .25rem; }
 .rows > li { padding: .75rem 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .rows > li > * + * { margin-top: .25rem; }
+.view { display: block; width: 100%; height: auto; border-radius: .5rem; }
+.view[hidden] { display: none; }
 .line { display: flex; align-items: center; gap: .75rem; }
 .rows .line > * { margin-top: 0; }
 .line > :is(.what, .body) { flex: 1; min-width: 0; }

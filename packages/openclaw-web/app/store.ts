@@ -853,6 +853,9 @@ export class Store {
   /** O que um módulo sabe agora, para as vistas do lado. */
   read<T>(method: string): Promise<T> { return this.#connection.request<T>(method, {}); }
 
+  /** A imagem de agora de uma câmera da casa. */
+  picture(id: string): Promise<{ type: string; data: string }> { return this.#connection.request("astro.home.camera", { id }, ACT_MS); }
+
   /** O que a pessoa mandou fazer com um botão. Passa pelos mesmos níveis do que ela pede na conversa. */
   async act(tool: string, args: object, pin?: string): Promise<Acted> {
     try {

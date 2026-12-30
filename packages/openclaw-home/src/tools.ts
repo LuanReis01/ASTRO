@@ -96,11 +96,11 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
 
   return [
     tool("astro_home_list", "Ver a casa",
-      "Lista os aparelhos de casa com o estado de agora, as temperaturas medidas e as Alexas.",
+      "Lista os aparelhos de casa com o estado de agora, as temperaturas medidas, as Alexas e as câmeras. A imagem de uma câmera só a pessoa a vê, na página, em Dispositivos.",
       object({}, []),
       () => home(async (send) => {
-        const { appliances, echoes, readings } = await readHome(send);
-        return { devices: appliances, readings, alexas: echoes.map(({ name, available }) => ({ name, available })) };
+        const { appliances, echoes, cameras, readings } = await readHome(send);
+        return { devices: appliances, ...(cameras.length ? { cameras: cameras.map(({ id: _, ...one }) => one) } : {}), readings, alexas: echoes.map(({ name, available }) => ({ name, available })) };
       })),
 
     tool("astro_home_set", "Mudar um aparelho",
@@ -149,9 +149,10 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         lastSync = Date.now();
         const { accounts, fresh } = await sources.sync();
         const welcome = await sources.welcome();
-        const { appliances, echoes, others } = await home(readHome);
+        const { appliances, echoes, cameras, others } = await home(readHome);
         return {
           ...(already ? { already_linked: LABELS[account!] } : {}), accounts, new: welcome?.devices.length ? welcome.devices.map(({ name }) => name) : fresh, ...(welcome?.back ? { back_online: welcome.back } : {}), alexa_search: welcome?.alexa ?? "failed", devices: appliances.map(({ name, kind, available }) => ({ name, kind, available })), alexas: echoes.map(({ name }) => name),
+          ...(cameras.length ? { cameras: cameras.map(({ name }) => name) } : {}),
           ...(others.length ? { cannot_control: others } : {}),
         };
       }),
