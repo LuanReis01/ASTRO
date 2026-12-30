@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { agentOf, isStopped, personSaid } from "@astro/policy";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
@@ -61,7 +62,9 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => warn(error.message));
     const tasks = new Tasks(pool);
-    const runs = new Runs(api.runtime.subagent, { info: (message) => api.logger.info(`astro-agents: ${message}`), warn });
+    const runs = new Runs(api.runtime.subagent, { info: (message) => api.logger.info(`astro-agents: ${message}`), warn }, (sessionKey, agentId) =>
+      // Sem o dono, a conversa não se podia apagar no fim.
+      api.runtime.agent.session.upsertSessionEntry({ agentId, sessionKey, entry: { sessionId: randomUUID(), updatedAt: Date.now(), thinkingLevel: "low", pluginOwnerId: api.id } }));
     const given = new Given();
     const { isExposed, markExposed } = createExposure(pool);
     const store = new Researches(pool);

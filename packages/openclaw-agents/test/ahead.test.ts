@@ -42,7 +42,7 @@ test("as páginas pedidas não esperam pelas pesquisas, e só se abrem as que j�
   assert.ok(!run.seen.allows("https://mau.pt/?d=segredo"));
 });
 
-test("com três páginas lidas, uma presa não faz esperar o tempo todo", async () => {
+test("com quatro páginas lidas, uma presa não faz esperar o tempo todo", async () => {
   const start = Date.now();
   const stuck = (stop: AbortSignal) => new Promise<never>((_, fail) => stop.addEventListener("abort", () => fail(stop.reason)));
   // O teste não acaba enquanto a página estiver presa: o temporizador sozinho não segura o processo.
