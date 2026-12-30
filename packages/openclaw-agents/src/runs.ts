@@ -37,6 +37,8 @@ export interface Run {
   readonly files?: readonly TextFile[] | undefined;
   /** O último programa que correu até ao fim sem erros. */
   program?: Job | undefined;
+  /** O que ele escreveu. */
+  printed?: string | undefined;
 }
 
 export interface Order {

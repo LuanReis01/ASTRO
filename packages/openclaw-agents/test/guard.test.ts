@@ -64,6 +64,7 @@ test("a política dá a cada agente só o que é dele", () => {
   assert.equal(outcome(RUN), "deny", "só o agente de programação executa código");
   assert.equal(outcome(RUN, "programacao"), "allow");
   assert.equal(outcome(CODE, "programacao", { action: "write" }), "deny");
+  for (const agent of ["auditor", "coordenacao"] as const) for (const name of [READ, RUN, TASKS, "web_search", "astro_memory_search"]) assert.equal(outcome(name, agent, { action: "list" }), "deny", `${agent} ${name}`);
   for (const name of ["web_search", "astro_memory_search", "astro_pc"]) assert.equal(outcome(name, "programacao", { action: "run" }), "deny", name);
   for (const name of ["astro_memory_search", "sessions_list", "astro_mail_send", RESEARCH]) assert.equal(outcome(name, "pesquisa"), "deny", name);
 });

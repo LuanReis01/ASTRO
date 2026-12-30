@@ -25,6 +25,7 @@
 | Pedir uma investigação | "Pesquisa a fundo qual é o melhor aspirador até 200 euros", ou mandar um link e perguntar. Um agente lê as páginas e o ASTRO resume, com os links. Costuma demorar menos de um minuto |
 | Analisar documentos longos ou comparar vários | Enviar os PDFs na página e pedir: "compara estes dois contratos". Um agente lê tudo e o ASTRO resume, com as páginas |
 | Entregar um trabalho com várias partes | "Prepara-me um dossiê sobre mudar para um carro elétrico: preços, contas a cinco anos e o que me compensa. Tens meia hora." Trabalha sozinho enquanto conversam, e o resultado aparece na conversa. Em **Tarefas**, na página, vê-se o que já fez, e pode pausar-se, acabar já ou parar |
+| Pensar melhor numa decisão importante | "Quero um crítico, um defensor e um juiz: vendo o carro e ando só de transportes?" Dois agentes defendem lados opostos sem se verem, e um terceiro decide |
 | Planear algo com muitos passos | "Planeia a minha mudança para dia 30 de janeiro". Os passos ficam na lista de tarefas, com prazos |
 | Usar a lista de tarefas | "Põe na lista comprar tinta", "o que tenho para fazer?", "já comprei a tinta". As de hoje entram no resumo da manhã. Para tocar a uma hora certa, pedir um lembrete |
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |

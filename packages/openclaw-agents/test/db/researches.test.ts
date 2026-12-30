@@ -23,7 +23,7 @@ describe("pesquisas longas", () => {
   let cost: number;
   const stageOf = ({ brief }: Order) => brief.includes("só planeia") ? "plan" : brief.includes("investiga só") ? "ask" : brief.includes("só revê") ? "review" : "write";
   const start = () => new LongResearch(store, {
-    documents: () => [], files: async () => [], save: async () => {}, resting: () => resting, paused: async () => paused, clock: () => "Agora", warn: () => {},
+    documents: () => [], pages: async () => undefined, files: async () => [], save: async () => {}, resting: () => resting, paused: async () => paused, clock: () => "Agora", warn: () => {},
     async work(order) {
       orders.push(order);
       const run: Run = { agent: "pesquisa", seen: new Seen(), calls: new Map(), texts: new Map([[PAGE, "O X custa 199 euros"]]), offline: order.offline ?? false, turns: 0 };

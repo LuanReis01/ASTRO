@@ -243,10 +243,10 @@ describe("agentes especializados com o OpenClaw real", () => {
   });
 
   test("um trabalho longo passa por vários agentes, prova o que fez e diz se ficou cumprido", async () => {
-    rehearse("Etapa a fazer: Descobrir o preço", `Custa 199 euros (${STORE}).`, call("astro_web_read", { searches: ["aspirador X preço"] }));
+    rehearse("Etapa a fazer: Descobrir o preço", `Custa 199 euros (${STORE}).`, call("astro_web_read", { searches: ["aspirador X para as contas"] }));
     rehearse("Etapa a fazer: Somar os sacos", "Fica em 229 euros.", call("astro_code_run", { language: "python", code: "print(199 + 30)" }));
-    rehearse("Quem pode fazer etapas novas", '{"met":true,"why":"Tem os dois","steps":[]}', call("web_search", { query: "não devia" }));
-    rehearse("Verificação:", `Com sacos fica em 229 euros; o aspirador custa 199 (${STORE}). Veja https://inventado.pt/x`);
+    rehearse("Quem pode fazer etapas novas", '{"met":true,"why":"Tem os dois","problems":[],"steps":[]}', call("web_search", { query: "não devia" }));
+    rehearse("Critério: Tem o preço e o total", `Com sacos fica em 229 euros; o aspirador custa 199 (${STORE}). Veja https://inventado.pt/x`);
     const task = rehearse("Prepare as contas do aspirador", JSON.stringify({ done_when: "Tem o preço e o total", steps: [{ agent: "pesquisa", goal: "Descobrir o preço" }, { agent: "programacao", goal: "Somar os sacos" }] }));
     await app.say("obra", script("Trata disto", call("astro_long", { action: "start", kind: "work", title: "Contas do aspirador", task, minutes: 10 })));
     for (const end = Date.now() + 90_000; !(await db.pool.query("select 1 from memory.researches where posted_at is not null")).rowCount;) {
@@ -255,15 +255,30 @@ describe("agentes especializados com o OpenClaw real", () => {
     }
     const { rows: [done] } = await db.pool.query("select status, report, log from memory.researches");
     assert.equal(done.status, "done", JSON.stringify(done));
-    assert.match(done.report, /229 euros.*\[endereço não confirmado\].*✅ Descobrir o preço \(1 página aberta\).*✅ Somar os sacos \(programa executado, guardado como.*Critério cumprido/s);
+    assert.match(done.report, /229 euros.*\[endereço não confirmado\].*✅ Descobrir o preço \(1 página aberta\).*✅ Somar os sacos \(programa executado, guardado como.*Auditor: critério cumprido/s);
     assert.equal(web.searches.length, 1, "a verificar não se pesquisa");
-    assert.equal(done.log.length, 6, JSON.stringify(done.log));
+    assert.equal(done.log.length, 7, JSON.stringify(done.log));
     // Quem planeia e verifica não tem ferramenta nenhuma.
-    const checked = model.requestsWith("Quem pode fazer etapas novas").filter(({ body }) => body.includes("Agente de coordenação"));
+    const checked = model.requestsWith("Quem pode fazer etapas novas").filter(({ body }) => body.includes("# Auditor"));
     assert.ok(checked.length > 0);
     for (const { tools } of checked) assert.deepEqual(tools, []);
+    assert.match(checked[0]!.body, /lidas agora outra vez.*58 dB/s, "o auditor lê a página, e não só o que o agente contou");
+    assert.match(checked[0]!.body, /program_wrote[^,}]*229/);
+    assert.doesNotMatch(checked[0]!.body, /Agente de coordenação/);
     assert.match((await db.pool.query("select code from memory.programs where name like 'Contas do aspirador (trabalho%'")).rows[0].code, /199 \+ 30/);
     assert.match(JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:obra" })), /Trabalho pronto.*Contas do aspirador/s);
+    assert.equal(app.approvals.length, 0);
+  });
+
+  test("o crítico e o defensor trabalham sem se ver, e o juiz decide", async () => {
+    const task = "Vender o carro e andar só de transportes";
+    rehearse("Caso contra (dados", "Não venda.");
+    rehearse(`Decisão: ${task}`, "Um argumento.");
+    await app.say("decidir", script("Quero um crítico, um defensor e um juiz", call("astro_agent_debate", { task })));
+    assert.match(model.lastRequest(), /against.*Um argumento.*in_favour.*judge.*Não venda/s);
+    const roles = model.requestsWith(`Decisão: ${task}`).filter(({ body }) => body.includes("# Auditor"));
+    assert.equal(roles.length, 3);
+    for (const { tools } of roles) assert.deepEqual(tools, []);
     assert.equal(app.approvals.length, 0);
   });
 

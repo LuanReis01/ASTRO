@@ -7,8 +7,10 @@ export const AGENT_TOOLS = {
   documentos: ["astro_document_pages"],
   tarefas: ["astro_tasks"],
   programacao: ["astro_code_run"],
-  // Só pensa e escreve: planeia os trabalhos longos e diz se estão feitos.
+  // Só pensa e escreve: planeia os trabalhos longos e redige o resultado.
   coordenacao: [],
+  // Confere o trabalho dos outros, e discute decisões, só com o que o código lhe entrega.
+  auditor: [],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type Agent = keyof typeof AGENT_TOOLS;

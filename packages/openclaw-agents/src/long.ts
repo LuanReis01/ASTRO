@@ -147,11 +147,12 @@ export class LongResearch {
   async #failed(id: number): Promise<void> {
     const research = await this.#store.get(id);
     if (!research) return;
-    const wait = RETRY_MINUTES[research.failures];
+    // Com o resultado já escrito, não se espera horas pelo auditor.
+    const wait = research.state.draft !== undefined && research.failures >= 2 ? undefined : RETRY_MINUTES[research.failures];
     if (wait !== undefined && !research.finish) return this.#store.delay(id, wait, `Os agentes não responderam. Tento de novo em ${wait} minutos, de onde parei`);
     if (research.kind === "work") {
       const made = plainWork(research.state);
-      await this.#store.end(id, made ? "done" : "failed", made ? `Não consegui escrever o resultado final, por isso aqui está o que cada etapa entregou:\n\n${made}` : "Não consegui fazer este trabalho: os agentes não responderam. O plano pode ter chegado ao limite.");
+      await this.#store.end(id, made ? "done" : "failed", made ? `${research.state.draft ? "O auditor não respondeu, por isso isto vai sem ser conferido." : "Não consegui escrever o resultado final, por isso aqui está o que cada etapa entregou:"}\n\n${made}` : "Não consegui fazer este trabalho: os agentes não responderam. O plano pode ter chegado ao limite.");
       return;
     }
     const findings = research.state.findings ?? [];

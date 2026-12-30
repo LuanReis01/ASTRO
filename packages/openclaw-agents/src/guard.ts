@@ -20,6 +20,7 @@ export interface GuardResult {
 
 export const RESEARCH = "astro_agent_research";
 export const DOCUMENT = "astro_agent_document";
+export const DEBATE = "astro_agent_debate";
 export const PAGES = "astro_document_pages";
 /** Pesquisa e abre páginas de uma só vez. Só o agente de pesquisa a tem. */
 export const READ = "astro_web_read";
@@ -30,7 +31,7 @@ export const LONG = "astro_long";
 export const CODE = "astro_code";
 /** Prova um programa na oficina. Só o agente de programação a tem. */
 export const RUN = "astro_code_run";
-export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS, PROJECTS, CODE];
+export const TOOLS = [RESEARCH, LONG, DOCUMENT, DEBATE, PLAN, TASKS, PROJECTS, CODE];
 
 /** Limites de cada trabalho, para um agente às voltas não gastar o plano do dono. */
 const MOST_CALLS: Readonly<Record<string, number>> = { web_search: MOST_IN_ALL.web_search, [READ]: 8, [PAGES]: 20, [TASKS]: 12, [RUN]: 10 };
