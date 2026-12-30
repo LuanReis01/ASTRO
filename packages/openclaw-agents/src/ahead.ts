@@ -15,14 +15,16 @@ export interface Web {
 
 export const MOST_SEARCHES = 3;
 export const MOST_PAGES = 5;
+/** Antes de o agente começar leem-se mais: ler custa pouco, e pedir mais uma vez custa uma volta ao modelo. */
+const PAGES_AHEAD = 8;
 const MOST_PER_SITE = 2;
 /** Os limites do trabalho inteiro, seja quem for que pede. */
 export const MOST_IN_ALL = { web_search: 8, pages: 20 } as const;
 /** O que demorar mais do que isto fica de fora: o agente ainda pode pedi-lo. */
 const SEARCH_MS = 4_000;
 const PAGES_MS = 5_000;
-/** Com três páginas lidas, as que faltam só têm mais um instante: uma presa não atrasa as outras. */
-const ENOUGH_PAGES = 3;
+/** Com quatro páginas lidas, as que faltam só têm mais um instante: uma presa não atrasa as outras. */
+const ENOUGH_PAGES = 4;
 const GRACE_MS = 1_500;
 /** Menos do que isto é um aviso ou uma página que só se vê com JavaScript. */
 const LEAST_TEXT = 100;
@@ -51,6 +53,8 @@ export interface Wanted {
   readonly pages: readonly string[];
   /** Foi a pessoa que as pediu: tenta-se mesmo num site que costuma recusar. */
   readonly insist?: boolean;
+  /** Quantas páginas se abrem ao mesmo tempo. */
+  readonly places?: number;
   readonly mayOpen: boolean;
   readonly signal: AbortSignal | undefined;
 }
@@ -60,7 +64,7 @@ export interface Wanted {
  * volta ao modelo, e as ferramentas do OpenClaw correm uma a uma mesmo quando ele as pede juntas.
  * Quando uma página falha, abre-se logo o resultado seguinte, sem ficar num só site.
  */
-export async function gather(web: Web, run: Run, { searches: queries, pages: asked, insist = false, mayOpen, signal }: Wanted) {
+export async function gather(web: Web, run: Run, { searches: queries, pages: asked, insist = false, places = MOST_PAGES, mayOpen, signal }: Wanted) {
   const within = (ms: number) => AbortSignal.any([AbortSignal.timeout(ms), ...(signal ? [signal] : [])]);
   const left = (tool: keyof typeof MOST_IN_ALL) => Math.max(0, MOST_IN_ALL[tool] - (run.calls.get(tool) ?? 0));
   const count = (tool: string, times: number) => { if (times > 0) run.calls.set(tool, (run.calls.get(tool) ?? 0) + times); };
@@ -99,7 +103,7 @@ export async function gather(web: Web, run: Run, { searches: queries, pages: ask
     const refuse = (failed: string) => refused.push({ url, failed });
     if (!mayOpen || !page || !run.seen.allows(url)) refuse("só pode abrir um endereço que apareceu em um resultado ou em uma página já lida, copiado tal e qual");
     else if (!page.startsWith("https://")) refuse("só abre endereços https");
-    else if (direct.length >= Math.min(MOST_PAGES, left("pages"))) refuse("páginas demais de uma vez, ou limite deste trabalho");
+    else if (direct.length >= Math.min(places, left("pages"))) refuse("páginas demais de uma vez, ou limite deste trabalho");
     else if (!insist && web.refuses(url)) refuse("este site não deixa ler: use outra fonte");
     else direct.push(url);
   }
@@ -111,11 +115,11 @@ export async function gather(web: Web, run: Run, { searches: queries, pages: ask
     return { searches, candidates: mayOpen ? rank(searches) : [], stop: AbortSignal.any([within(PAGES_MS), enough.signal]) };
   });
 
-  // Cinco lugares: primeiro as páginas pedidas, que não esperam pelas pesquisas, e depois os melhores resultados.
+  // Os lugares são primeiro para as páginas pedidas, que não esperam pelas pesquisas, e depois para os melhores resultados.
   // Quando uma não abre, o lugar fica com o resultado seguinte, enquanto houver tempo.
   const first = within(PAGES_MS);
   const started = direct.map((url) => open(url, first));
-  await Promise.all(Array.from({ length: MOST_PAGES }, async (_, place) => {
+  await Promise.all(Array.from({ length: places }, async (_, place) => {
     if (started[place] && "text" in await started[place]) return;
     const { candidates, stop } = await searched;
     while (!stop.aborted && left("pages") > 0) {
@@ -140,7 +144,7 @@ export async function gather(web: Web, run: Run, { searches: queries, pages: ask
 export async function lookAhead(web: Web, run: Run, task: string, queries: readonly string[], mayOpen: boolean, signal: AbortSignal | undefined): Promise<string | undefined> {
   // Só os endereços que a pessoa escreveu: o pedido foi escrito por um modelo.
   const asked = mayOpen ? linksIn(task).filter((link) => run.seen.allows(link)) : [];
-  const { searches, pages } = await gather(web, run, { searches: queries, pages: asked, insist: true, mayOpen, signal });
+  const { searches, pages } = await gather(web, run, { searches: queries, pages: asked, insist: true, places: PAGES_AHEAD, mayOpen, signal });
   const results = searches.filter((one) => one.results.length > 0);
   if (results.length === 0 && !pages.some((page) => "text" in page)) return undefined;
   return JSON.stringify({ searches: results, ...(pages.length > 0 && { pages }) });

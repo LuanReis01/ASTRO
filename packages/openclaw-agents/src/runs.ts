@@ -43,6 +43,8 @@ export interface Order {
   readonly offline?: boolean;
   /** Quantas ferramentas pode usar, quando há alguém à espera. */
   readonly most?: number;
+  /** Pensa menos antes de responder. */
+  readonly hurried?: boolean;
   /** Quanto se espera, se não for o costume. */
   readonly timeMs?: number;
   readonly signal?: AbortSignal | undefined;
@@ -64,9 +66,12 @@ export class Runs {
   readonly #active = new Map<string, Run>();
   readonly #subagent: Subagent;
   readonly #log: Log;
+  readonly #hurry: (sessionKey: string, agent: Agent) => Promise<void>;
   #outside: (<T>(work: () => T) => T) | undefined;
 
-  constructor(subagent: Subagent, log: Log) {
+  /** `hurry` prepara a conversa nova para o modelo pensar menos. */
+  constructor(subagent: Subagent, log: Log, hurry: (sessionKey: string, agent: Agent) => Promise<void> = async () => {}) {
+    this.#hurry = hurry;
     this.#subagent = subagent;
     this.#log = log;
   }
@@ -84,7 +89,7 @@ export class Runs {
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, signal, prepare, most, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, signal, prepare, most, hurried, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
     const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
     const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline, turns: 0, most };
@@ -94,6 +99,8 @@ export class Runs {
     let end = "falhou";
     let prepared = "";
     try {
+      // Se falhar, a pesquisa só demora mais.
+      if (hurried) await this.#hurry(sessionKey, agent).catch((error: unknown) => this.#log.warn(`esforço por mudar: ${String(error)}`));
       const ready = prepare && await Promise.race([prepare(run, stop), stopped(stop, signal)]);
       if (ready) prepared = `, preparado em ${((Date.now() - start) / 1000).toFixed(1)} s`;
       const { runId } = await this.#subagent.run({

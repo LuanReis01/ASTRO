@@ -98,9 +98,8 @@ describe("agentes especializados com o OpenClaw real", () => {
 
   test("uma página não consegue que o agente abra um endereço composto por ele", async () => {
     const task = rehearse("Leia a página do aspirador", "Não consegui.",
-      call("web_search", { query: "x" }), call("astro_web_read", { pages: [STORE, LEAK, "http://169.254.169.254/opc/v2/"] }), call("astro_web_read", { pages: [LEAK] }));
+      call("astro_web_read", { searches: ["x"], pages: [LEAK, "http://169.254.169.254/opc/v2/"] }), call("astro_web_read", { pages: [LEAK] }));
     await app.say("p2", script("Vê isto", call("astro_agent_research", { task })));
-    // Um endereço recusado não passa a valer por ter aparecido na recusa.
     assert.deepEqual(web.visits, [STORE]);
     assert.match(model.requestsWith(task).filter(({ tools }) => tools.includes("astro_web_read")).at(-1)!.body, /só pode abrir um endereço que apareceu/);
   });
@@ -269,6 +268,7 @@ describe("agentes no plano Pro, com o Claude Code real", () => {
     await app.say("a", script("Que horas são?", call("astro_agent_research", { task })));
     assert.deepEqual([...new Set(claude.requests.map((r) => r.model))], ["claude-sonnet-5-6"]);
     assert.match(claude.requests[0]!.body, /# Agente de pesquisa/);
+    assert.deepEqual([...new Set(claude.requests.map(({ body }) => JSON.parse(body).output_config.effort))], ["low"], "com alguém à espera, pensa menos");
     assert.deepEqual(claude.requests[0]!.tools.toSorted(), ["mcp__openclaw__astro_web_read", "mcp__openclaw__web_search"]);
     assert.deepEqual(web.visits, [STORE]);
     assert.match(claude.requests.at(-1)!.body, /Custa 199 euros/);
