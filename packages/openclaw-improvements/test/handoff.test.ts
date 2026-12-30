@@ -45,7 +45,7 @@ describe("entrega à tarefa do Claude na nuvem", () => {
   });
 
   test("o pedido leva o que se aprovou, com os ajustes", () => {
-    const order = orderFor({ number: 3, title: "Voz", news: "n", benefit: "b", change: "c", risk: "r", sources: ["https://exemplo.org/"], status: "approved", adjustments: "só no PC" });
+    const order = orderFor({ number: 3, title: "Voz", news: "n", benefit: "b", change: "c", risk: "r", sources: ["https://exemplo.org/"], status: "approved", adjustments: "só no PC", asked: false, outcome: null });
     assert.deepEqual(JSON.parse(order), { melhoria: 3, titulo: "Voz", novidade: "n", beneficio: "b", mudanca: "c", riscos: "r", fontes: ["https://exemplo.org/"], ajustes_do_dono: "só no PC" });
   });
 });

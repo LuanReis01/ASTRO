@@ -124,5 +124,5 @@ export function newsOf({ label, wanted, ended, lastPrice, currency }: Watch): st
   if (ended === "unreadable") return `${label}: há três dias que não consigo ler a página. Parei de vigiar.`;
   if (wanted === "price_below") return `${label}: o preço baixou para ${money(lastPrice!, currency)}.`;
   if (wanted === "in_stock") return `${label}: já está disponível.`;
-  return `${label}: apareceu na página o que você esperava.`;
+  return `${label}: apareceu na página o que o senhor esperava.`;
 }

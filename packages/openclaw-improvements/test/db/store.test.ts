@@ -4,7 +4,7 @@ import { recordApproval } from "@astro/policy";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import type { Proposal } from "../../src/research.ts";
 import { Improvements } from "../../src/store.ts";
-import { alertOf, bodyOf, deliveryOf } from "../../src/tell.ts";
+import { alertOf, bodyOf, deliveryOf, endedOf, listOf } from "../../src/tell.ts";
 import { createTool } from "../../src/tools.ts";
 
 const LISBON = "Europe/Lisbon";
@@ -96,7 +96,7 @@ describe("propostas de melhoria", () => {
   test("aprovar exige a autorização da pessoa e o título certo; recusar não", async () => {
     await store.prepare(MONDAY);
     await store.finish([proposal("Voz"), proposal("Casa")], undefined);
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {} }, false);
+    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => [], expose: async () => {} }, false);
     const approve = { action: "approve", number: 1, title: "Voz", adjustments: " só no PC " };
     await assert.rejects(tool.execute("c", approve), /Falta a autorização/);
     recordApproval("r", "c");
@@ -111,6 +111,55 @@ describe("propostas de melhoria", () => {
     // Uma recusada conta como conhecida, para não voltar a ser proposta.
     assert.deepEqual(await store.titles(), ["Voz", "Casa"]);
     await assert.rejects(tool.execute("e", { action: "apagar" }), /desconhecida/);
+  });
+
+  test("uma proposta já feita ou posta de parte fecha-se com a atualização, e conta-se uma vez", async () => {
+    await store.prepare(MONDAY);
+    await store.finish(["Voz", "Casa", "Carro", "Barco"].map(proposal), undefined);
+    await store.decide(2, "Casa", "approved");
+    const settled = [{ title: "voz", status: "done", outcome: "já faço isso." }, { title: "Casa", status: "rejected", outcome: "não compensa." }, { title: "Outra", status: "done", outcome: "x" }] as const;
+    const updated = new Improvements(db.pool, LISBON, settled);
+    await updated.follow("agent:main:a");
+    const { sessionKey, ended } = (await updated.untoldEnded())!;
+    assert.equal(sessionKey, "agent:main:a");
+    assert.equal(endedOf(ended), "🛠️ **Melhorias resolvidas**\n\n**1. Voz:** já faço isso.\n\n**2. Casa:** não compensa.");
+    await updated.toldEnded(ended.map(({ number }) => number));
+    assert.equal(await updated.untoldEnded(), undefined);
+    assert.deepEqual((await updated.open()).map((p) => p.number), [3, 4]);
+    assert.equal(await updated.claimDelivery(MONDAY), undefined, "a aprovada já não se entrega");
+    assert.equal(await updated.decide(1, "Voz", "approved"), "ended");
+    // Se ele voltar a pedir a que se pôs de parte, reiniciar não a fecha outra vez.
+    assert.equal((await updated.suggest("Casa", "quero mesmo isto")).status, "proposed");
+    const again = new Improvements(db.pool, LISBON, settled);
+    await again.prepare(MONDAY);
+    assert.deepEqual((await again.open()).map((p) => p.number), [2, 3, 4]);
+    assert.equal(await again.untoldEnded(), undefined);
+  });
+
+  test("um pedido do dono fica registado com as palavras dele, e só se entrega depois de aprovado", async () => {
+    await store.prepare(MONDAY);
+    let said: string[] = [];
+    let exposed = 0;
+    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => said, expose: async () => { exposed++; } }, true);
+    const suggest = { action: "suggest", title: "Reconhecer a sua voz" };
+    await assert.rejects(tool.execute("c", suggest), /do próprio usuário/);
+    said = ["Quero aprovar por voz.", "Implemente também a opção reconhecimento por voz."];
+    assert.deepEqual((await tool.execute("c", suggest)).details, {
+      number: 1, title: "Reconhecer a sua voz", status: "proposed", note: ((await tool.execute("c", suggest)).details as { note: string }).note,
+    });
+    assert.deepEqual(await store.waiting(), [1]);
+    assert.equal(await store.untold(), undefined, "não se anuncia como novidade");
+    assert.match(listOf(await store.open()), /^Há uma melhoria à espera.*\*\*1\. Reconhecer a sua voz\.\*\* Foi você que pediu\./s);
+    await tool.execute("c", { action: "list" });
+    assert.equal(exposed, 0, "só tem palavras dele");
+    assert.equal(await store.claimDelivery(MONDAY), undefined);
+    await store.decide(1, "Reconhecer a sua voz", "approved", "só a minha");
+    assert.equal((await store.claimDelivery(MONDAY))!.adjustments, `${said.join("\n")}\nsó a minha`);
+    await store.finish([proposal("Casa")], undefined);
+    await tool.execute("c", { action: "list" });
+    assert.equal(exposed, 1);
+    assert.match(listOf(await store.open()), /\*\*2\. Casa\.\*\* Bom\..*Já aprovadas, e por construir: 1, Reconhecer a sua voz\./s);
+    assert.match(listOf([]), /nenhuma melhoria/);
   });
 
   describe("entregar a quem constrói", () => {

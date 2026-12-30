@@ -29,11 +29,18 @@ const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode t
 const UNNAMED = " A conversa já estava aberta, por isso a pessoa não precisou de dizer o seu nome. Se for claramente a televisão ou uma conversa com outra pessoa, "
   + "não use ferramentas e responda só com “…”.";
 
+/** A pessoa fez uma pausa curta, o princípio seguiu sozinho e ela continuou antes de ouvir a resposta. */
+const continued = (before: string) => ` Esta mensagem é a continuação da anterior: a pessoa só fez uma pausa, e não ouviu nenhuma resposta ao princípio. `
+  + `Antes disse: ${JSON.stringify(before)}. Junte as duas partes e responda a tudo como um pedido só, sem falar da pausa. `
+  + "Se já fez uma parte com uma ferramenta, não a faça outra vez: diga o resultado.";
+
 /** Dá ouvidos e voz à página, na própria VM, e avisa o modelo de que a conversa é falada. */
 export function registerVoice(api: OpenClawPluginApi, path: string, socket: string): void {
   registerSpeech(api, path, socket);
   /** Cada envio falado, e se começou pelo nome do ASTRO. */
   const spoken = new Map<string, boolean>();
+  /** O que a pessoa disse logo antes de cada envio que é uma continuação. */
+  const befores = new Map<string, string>();
   /** O que se está a transcrever enquanto a pessoa fala, por envio e parte. */
   const hearing = new Map<string, AbortController>();
 
@@ -73,6 +80,17 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     }
   }, { scope: "operator.write" });
 
+  api.registerGatewayMethod("astro.voice.before", ({ params, respond }) => {
+    const { sendId, text } = params;
+    if (typeof sendId !== "string" || sendId.length > 100 || typeof text !== "string" || !text.trim() || text.length > MAX_TEXT) {
+      return respond(false, undefined, { code: "INVALID_REQUEST", message: "Continuação inválida." });
+    }
+    befores.set(sendId, text);
+    if (befores.size > MAX_REMEMBERED) befores.delete(befores.keys().next().value!);
+    api.logger.info("astro-web: continuação de um pedido, depois de uma pausa");
+    respond(true, {});
+  }, { scope: "operator.write" });
+
   api.registerGatewayMethod("astro.voice.note", ({ params, respond }) => {
     const { over } = params;
     const about = NOTES[String(over)];
@@ -89,8 +107,11 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
   }, { scope: "operator.write" });
 
   // O identificador do envio é também o da resposta que ele desencadeia.
-  api.on("before_prompt_build", (_event, { runId }) =>
-    runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN + (spoken.get(runId) ? "" : UNNAMED) } : undefined);
+  api.on("before_prompt_build", (_event, { runId }) => {
+    if (runId === undefined || !spoken.has(runId)) return undefined;
+    const before = befores.get(runId);
+    return { prependContext: SPOKEN + (spoken.get(runId) ? "" : UNNAMED) + (before === undefined ? "" : continued(before)) };
+  });
 }
 
 interface Speech {

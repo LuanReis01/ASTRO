@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
+import { SETTLED } from "../../../packages/openclaw-improvements/src/settled.ts";
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { answer, script, startFakeModel } from "../fake-model.ts";
 import { startFakeSearch } from "../fake-search.ts";
@@ -105,6 +106,33 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
     assert.equal(cloud.asked(), 0);
   });
 
+  test("\"Quais são as melhorias que estão à espera?\" lê a lista verdadeira, sem o modelo", async () => {
+    const before = model.requestCount();
+    await app.request("astro.mine", { runId: app.nextId("quais") });
+    await app.say("quais", "Quais são as três melhorias que estão à espera?");
+    const seen = await eventually(gw, "mostrar a lista", async () => {
+      const text = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:quais", limit: 20 }));
+      return text.includes("à espera da sua decisão") ? text : undefined;
+    });
+    assert.match(seen, /Há uma melhoria à espera da sua decisão.*1\. Voz mais natural.*A fala soa mais humana/s);
+    assert.equal(model.requestCount(), before);
+    await app.say("quais", "E então?");
+    assert.match(model.lastRequest(), /já viu a lista verdadeira/);
+  });
+
+  test("um pedido dele para o ASTRO passar a fazer algo fica registado, sem cartão, e aprová-lo pede o sim", async () => {
+    const title = "Reconhecer a sua voz";
+    app.approvals.length = 0;
+    await app.say("pedido", script("Implemente também a opção reconhecimento por voz.", { tool: "astro_improvements", args: { action: "suggest", title } },
+      { tool: "astro_improvements", args: { action: "approve", number: 2, title } }));
+    assert.deepEqual((await db.pool.query("select number, title, status, split_part(adjustments, ' PASSOS:', 1) as adjustments from memory.improvements where asked")).rows,
+      [{ number: 2, title, status: "proposed", adjustments: "Implemente também a opção reconhecimento por voz." }]);
+    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-policy"]);
+    assert.match(app.approvals[0]!.description, /Reconhecer a sua voz/);
+    app.approvals.length = 0;
+    await db.pool.query("delete from memory.improvements where asked");
+  });
+
   test("um dispositivo com acesso limitado não vê nem decide", async () => {
     const guest = await pair(gw, { limited: true, answer: "allow-once" });
     try {
@@ -138,6 +166,34 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
       yes.close();
     }
   });
+});
+
+test("as três primeiras propostas, já resolvidas, fecham-se ao atualizar e a pessoa sabe-o", { timeout: 120_000 }, async () => {
+  const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+  await db.pool.query("insert into memory.improvement_plan (next_at, session_key) values (now() + interval '1 day', 'agent:main:fim')");
+  const { rows: [run] } = await db.pool.query("insert into memory.improvement_runs (told_at) values (now()) returning id");
+  for (const [i, { title }] of SETTLED.entries()) {
+    await db.pool.query(`insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, status, decided_at)
+      values ($1, $2, $3, 'n', 'b', 'c', 'r', '[]', 'approved', now())`, [i + 1, run.id, title]);
+    await db.pool.query("insert into memory.improvement_handoffs (number, state, next_at, url, told_at) values ($1, 'sent', now(), 'https://claude.ai/code/session_1', now())", [i + 1]);
+  }
+  const gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+  const app = await pair(gw, { answer: "deny" });
+  try {
+    await app.say("fim", "Bom dia");
+    assert.doesNotMatch(model.lastRequest(), /à espera da decisão/);
+    const seen = await eventually(gw, "contar o fim", async () => {
+      const text = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:fim", limit: 20 }));
+      return text.includes("Melhorias resolvidas") ? text : undefined;
+    });
+    assert.match(seen, /1\. ASTRO percebe.*já faço isso.*3\. Testar a versão nova.*não compensa/s);
+    assert.deepEqual((await db.pool.query("select status from memory.improvements order by number")).rows.map((row) => row.status), ["done", "done", "rejected"]);
+  } finally {
+    app.close();
+    await gw.stop();
+    await model.stop();
+    await db.drop();
+  }
 });
 
 test("com o Claude ligado, a avaliação corre no modelo de raciocínio e sem ferramentas", { timeout: 120_000 }, async () => {

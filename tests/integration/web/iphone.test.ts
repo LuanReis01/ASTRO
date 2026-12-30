@@ -304,5 +304,37 @@ describe("a página no iPhone", { timeout: 240_000 }, () => {
     await shot(phone, "iphone-deitado");
   });
 
+  test("lê a localização só quando o pedido precisa, e nunca no computador", async () => {
+    const watch = (page: Page) => page.evaluate(() => {
+      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      (window as any).looked = 0;
+      navigator.geolocation.getCurrentPosition = (...args) => { (window as any).looked++; real(...args); };
+    });
+    const looked = (page: Page) => page.evaluate(() => (window as any).looked as number);
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 38.571, longitude: -7.9135 });
+    await Promise.all([watch(phone), watch(pc)]);
+    const ask = async (page: Page, said: string, text: string) => {
+      await write(page, answer(said, { text }));
+      await reply(page, text).waitFor();
+    };
+    await ask(phone, "Me conta uma história", "Era uma vez.");
+    assert.equal(await looked(phone), 0);
+    await ask(phone, "Há uma farmácia aqui perto?", "Há uma na praça.");
+    assert.equal(await looked(phone), 1);
+    assert.match(model.lastRequest(), /A pessoa está agora em Évora, Portugal/);
+    assert.doesNotMatch(model.lastRequest(), /38\.57|7\.91/);
+    await ask(pc, "E um banco aqui perto?", "Há um na avenida.");
+    assert.equal(await looked(pc), 0);
+    assert.match(model.lastRequest(), /A pessoa está no computador, em casa/);
+    // Se a pessoa não deixa, o pedido segue na mesma, e o ASTRO diz como se liga.
+    await context.clearPermissions();
+    await phone.evaluate(() => {
+      navigator.geolocation.getCurrentPosition = (_ok, no) => no!({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError);
+    });
+    await ask(phone, "E um café aqui perto?", "Preciso da localização.");
+    assert.match(model.lastRequest(), /não deixou ler a localização/);
+  });
+
   test("a página não teve erros", () => assert.deepEqual(errors, []));
 });

@@ -39,6 +39,15 @@ interface Asked {
   readonly sent: number;
 }
 
+/** O último pedido falado. */
+interface Said {
+  /** O que disse, com as partes a que este deu continuação. */
+  readonly whole: string;
+  readonly sent: number;
+  /** Já se começou a ouvir a resposta. */
+  heard: boolean;
+}
+
 interface Part {
   readonly audio: Float32Array;
   readonly heard: Promise<Transcript>;
@@ -140,6 +149,9 @@ export class Voice {
   #listeningTo = 0;
   /** O pedido falado que está a ser respondido. */
   #asked: Asked | undefined;
+  #last: Said | undefined;
+  /** Quando começou o que se está a ouvir. */
+  #began: number | undefined;
   #offer: Offer | undefined;
   #offerEnds: ReturnType<typeof setTimeout> | undefined;
   /** Está a percorrer tudo o que espera por autorização, e não só o deste pedido falado. */
@@ -480,6 +492,7 @@ export class Voice {
     this.#answering ??= this.#awaits();
     this.#free ??= this.#scene() === "open";
     this.#mixed ??= this.#scene() === "speaking";
+    this.#began ??= performance.now();
     if (event.sure) {
       this.#mouth?.pause();
       this.#set({ problem: undefined });
@@ -507,6 +520,7 @@ export class Voice {
       this.#answering = undefined;
       this.#free = undefined;
       this.#mixed = undefined;
+      this.#began = undefined;
       if (this.#mouth?.busy) this.#store.note("engano");
       this.#mouth?.resume();
     }
@@ -545,6 +559,8 @@ export class Voice {
     this.#free = undefined;
     const mixed = this.#mixed === true;
     this.#mixed = undefined;
+    const began = this.#began ?? silent;
+    this.#began = undefined;
     const talk = last && this.#talk?.last?.audio === last ? this.#talk : undefined;
     this.#talk = undefined;
     const id = talk?.id ?? crypto.randomUUID();
@@ -617,6 +633,9 @@ export class Voice {
     const running = this.#store.get().run !== undefined;
     if (running) await this.#store.stop();
     this.#until = undefined;
+    // Só fez uma pausa: o que disse antes ainda não teve resposta que se ouvisse, e não se pode perder.
+    const paused = free && called === undefined && this.#last && !this.#last.heard && began - this.#last.sent < GOES_ON_MS ? this.#last.whole : undefined;
+    this.#last = undefined;
     if (isBye(wanted)) {
       this.#endConversation();
       this.#sayReady(BYE);
@@ -627,10 +646,11 @@ export class Voice {
     if (isHush(wanted)) return this.#settle();
 
     this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
+    this.#last = { whole: paused === undefined ? wanted : `${paused} ${wanted}`, sent: this.#asked.sent, heard: false };
     this.#chat = this.#store.get().current;
     this.#settle();
     if (this.#session) void this.#prepare(this.#session.signal);
-    if (await this.#store.send(wanted, id)) return;
+    if (await this.#store.send(wanted, id, paused)) return;
     if (this.#asked?.id !== id) return;
     this.#forget();
     this.#set({ problem: "Não consegui enviar o pedido. Ele está na conversa, para tentar de novo." });
@@ -821,7 +841,11 @@ export class Voice {
     if (sentences.length && !asked.answered) {
       const since = (at: number) => Math.round(at - asked.silent);
       const times = { sent: since(asked.sent), text: since(performance.now()) };
-      first = () => this.#store.times({ ...times, sound: since(performance.now()) });
+      const last = this.#last;
+      first = () => {
+        if (last) last.heard = true;
+        this.#store.times({ ...times, sound: since(performance.now()) });
+      };
     }
     if (sentences.length) asked.answered = true;
     // Achou que não era com ele, e respondeu só com reticências: a conversa acabou.

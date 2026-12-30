@@ -39,7 +39,7 @@ describe("triagem do e-mail e próximos compromissos num OpenClaw real", { timeo
   test("de manhã separa os e-mails, sem ferramentas, e escreve-os na conversa", async () => {
     await app.say("manha", "Bom dia");
     let seen = "";
-    for (let i = 0; i < 360 && !seen.includes("precisam de você"); i++) {
+    for (let i = 0; i < 360 && !seen.includes("precisam do senhor"); i++) {
       await new Promise((ok) => setTimeout(ok, 250));
       seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:manha", limit: 50 }));
     }
@@ -96,7 +96,7 @@ describe("triagem do e-mail e próximos compromissos num OpenClaw real", { timeo
     const soon = new Date(Date.now() + 25 * 60_000);
     events.push({ id: "dentista", summary: "Dentista", creator: { self: true }, organizer: { self: true }, start: { dateTime: soon.toISOString() }, end: { dateTime: new Date(soon.getTime() + 3_600_000).toISOString() } });
     let seen = "";
-    for (let i = 0; i < 360 && !(seen.includes("precisam de você") && seen.includes("Dentista")); i++) {
+    for (let i = 0; i < 360 && !(seen.includes("precisam do senhor") && seen.includes("Dentista")); i++) {
       await new Promise((ok) => setTimeout(ok, 250));
       seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:fica", limit: 50 }));
     }

@@ -80,7 +80,7 @@ export const senderOf = (from: string) => plain(from.replace(/<[^>]*>\s*$/, "").
 
 /** O que a pessoa lê na conversa. */
 export const bodyOf = (items: readonly Item[]) => [
-  "📬 **E-mails que precisam de você**",
+  "📬 **E-mails que precisam do senhor**",
   ...items.map(({ from, subject, why, reply }, n) =>
     [`**${n + 1}. ${senderOf(from)}: ${plain(subject)}**`, plain(why), ...(reply ? [`Resposta pronta:\n\n${withoutLinks(reply).split("\n").map((line) => `> ${line}`).join("\n")}`] : [])].join("\n\n")),
   ...(items.some(({ reply }) => reply) ? ["Para enviar uma, diga por exemplo “responde ao 1”. Você ainda vê o texto e autoriza antes de sair."] : []),

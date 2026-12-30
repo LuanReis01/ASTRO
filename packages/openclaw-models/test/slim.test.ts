@@ -63,6 +63,13 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.match(run([user("Olá")]).system, /Não é a pessoa.*Não contorne uma recusa.*Parte nova do OpenClaw\nNão a conheço/s);
   });
 
+  test("as instruções dos hábitos só vão quando há um para oferecer", () => {
+    const systemPrompt = `${SYSTEM}## Hábitos\nOfereça uma vez.\n# Identidade\nASTRO\n`;
+    const system = (body: string) => slim({ systemPrompt, messages: [user("Apaga a luz"), context(body)], tools }, said).systemPrompt!;
+    assert.doesNotMatch(system("nada"), /Ofereça|Identidade/);
+    assert.match(system("Pedido que o usuário repete (contado por você): {}"), /Ofereça uma vez/);
+  });
+
   test("abre pelas palavras do pedido, com as instruções dessas ferramentas", () => {
     const { names, system } = run([user("Chegou algum e-mail da Ana?")]);
     assert.ok(names.includes("astro_mail_search"));
