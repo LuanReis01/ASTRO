@@ -60,6 +60,11 @@ casa_instalar() {
   systemctl enable --quiet --now astro-casa-contas.socket
 }
 
+# Para a casa e deixa-a parada, mesmo que a VM reinicie. As contas ficam ligadas.
+casa_parar() {
+  systemctl disable --quiet --now astro-casa-contas.socket astro-casa && systemctl stop astro-casa-contas.service
+}
+
 # Tira tudo da VM. As contas têm de ser desligadas antes, com o serviço a trabalhar.
 casa_remover() {
   systemctl disable --quiet --now astro-casa-contas.socket astro-casa 2>/dev/null || true

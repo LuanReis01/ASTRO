@@ -261,6 +261,10 @@ instalar_voz() {
 
 atualizar_casa() {
   casa_ligada || return 0
+  if [[ -e $DADOS/policy/brake ]] && ! systemctl is-enabled --quiet astro-casa; then
+    echo "A casa fica parada, como o ASTRO: foi feita aqui a cópia para mudar de VM."
+    return
+  fi
   passo "Casa: Home Assistant"
   casa_instalar || echo "Aviso: a casa não ficou a funcionar. O resto do ASTRO funciona sem ela."
 }

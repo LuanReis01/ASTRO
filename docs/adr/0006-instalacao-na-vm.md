@@ -12,6 +12,7 @@
 - O travão é um ficheiro do `root` numa pasta em que o serviço escreve, mas não apaga o que não é seu.
 - O Tailscale Serve é configurado pelo `root`, não pelo OpenClaw. Assim, o serviço não tem poder sobre a rede e arranca mesmo com o Tailscale em baixo.
 - As cópias são cifradas com uma chave pública. A chave que as abre não fica na VM.
+- **Para mudar de VM há um só comando, `astro copia mudar` (2026-12-30).** Para o ASTRO e a casa antes da última cópia, e assim ficam mesmo que a VM reinicie. O travão sozinho deixava o Home Assistant a renovar o acesso ao Smart Life e à Amazon, e duas VMs com as mesmas contas podiam invalidar-se.
 
 ## O caminho /tools
 

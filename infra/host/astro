@@ -130,6 +130,8 @@ cmd_travar() {
 
 cmd_soltar() {
   rm -f "$TRAVAO" "$PAUSA"
+  # Parada por "copia mudar".
+  if casa_ligada && ! systemctl is-enabled --quiet astro-casa; then casa_instalar || echo "Aviso: a casa não ficou a funcionar. Corre: sudo astro casa testar"; fi
   systemctl start astro-gateway || erro "O Gateway não arrancou. Ver: sudo astro registos"
   ok "Travão solto. O ASTRO está a funcionar."
 }
@@ -506,6 +508,21 @@ copia_criar() (
   ok "Cópia criada: $destino ($(du -h "$destino" | cut -f1))"
 )
 
+# A última cópia antes de deixar esta VM, que fica parada: duas a trabalhar com as mesmas contas estragavam-se uma à outra.
+copia_mudar() {
+  local ficheiro
+  [[ -s $CFG/copia.pub ]] || erro "Falta a chave das cópias: sudo astro copia chave"
+  if [[ -t 0 ]]; then confirmar mudar "O ASTRO e a casa vão parar nesta VM e assim ficam, mesmo que ela reinicie. Para voltar atrás: sudo astro soltar"; fi
+  cmd_travar
+  # O travão só para o ASTRO. A casa renova sozinha o acesso às contas da luz e da Alexa.
+  if casa_ligada; then casa_parar || erro "A casa não parou e a cópia não foi feita. Para voltar a ligar o ASTRO: sudo astro soltar"; fi
+  # À parte, porque o "||" desligava o "set -e" dentro de copia_criar.
+  /usr/local/bin/astro copia criar || erro "A cópia não ficou feita. O ASTRO continua parado. Para o voltar a ligar: sudo astro soltar"
+  ficheiro=$(find "$COPIAS" -name 'astro-*.tar.age' | sort | tail -1)
+  echo "Nome do ficheiro: $(basename "$ficheiro")"
+  echo "Soma SHA-256:     $(sha256sum "$ficheiro" | cut -d' ' -f1)"
+}
+
 # Abre e verifica uma cópia numa pasta temporária. Não toca nos dados em uso.
 copia_abrir() { # copia_abrir FICHEIRO PASTA
   local chave
@@ -609,10 +626,11 @@ cmd_copia() {
   case ${1:-} in
     chave) copia_chave ;;
     criar) copia_criar ;;
+    mudar) copia_mudar ;;
     listar) find "$COPIAS" -name '*.age' -printf '%f  %k KB\n' | sort ;;
     testar) copia_testar "${@:2}" ;;
     repor) copia_repor "${@:2}" ;;
-    *) erro "Uso: sudo astro copia chave|criar|listar|testar|repor" ;;
+    *) erro "Uso: sudo astro copia chave|criar|mudar|listar|testar|repor" ;;
   esac
 }
 
@@ -813,6 +831,7 @@ Uso: sudo astro COMANDO
   casa testar | desligar     Confirma as ligações | retira tudo
   copia chave                Cria a chave que cifra as cópias de segurança
   copia criar | listar       Faz uma cópia agora | mostra as que existem
+  copia mudar                Para o ASTRO e faz a última cópia, para passar a outra VM
   copia testar FICHEIRO      Confirma que uma cópia se consegue abrir
   copia repor FICHEIRO       Volta aos dados de uma cópia
   alertas                    Define para onde vão os avisos

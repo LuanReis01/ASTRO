@@ -40,6 +40,7 @@
 | Ligar a aplicação do OpenClaw no telemóvel | `sudo astro telemovel`, ler o código na aplicação e escolher o acesso **Full**. Depois, `sudo astro dispositivos` e `sudo astro aprovar ID` |
 | Mudar a voz do ASTRO | `sudo astro voz faber`. A voz própria é a `astro`. As outras são `cadu`, `faber`, `jeff` e `dii` |
 | Confirmar que uma cópia abre | `sudo astro copia testar /var/backups/astro/FICHEIRO` |
+| Passar para outra VM, ou guardar o ASTRO porque a VM vai acabar | [Mudar para outra VM](#mudar-para-outra-vm) e [Guardar o ASTRO até haver uma VM](#guardar-o-astro-até-haver-uma-vm) |
 | Voltar aos dados de uma cópia | `sudo astro copia repor /var/backups/astro/FICHEIRO` |
 | O Tailscale falhou e não consigo entrar | Consola da Oracle, na página da VM: **Console connection > Launch Cloud Shell connection**. Entrar com `ubuntu` e a palavra-passe do guia, e correr `sudo astro ssh abrir` |
 
@@ -64,27 +65,44 @@ A monitorização corre dentro da VM. Se a VM inteira parar, não chega nenhum a
 
 Para passar, por exemplo, de uma VM temporária para a definitiva. As duas podem ter processadores diferentes (x86_64 e ARM64). O endereço do ASTRO fica igual, e por isso o PC e o iPhone não deviam precisar de códigos novos.
 
-Uma VM temporária é apagada com tudo o que tem dentro. Enquanto a usares, copia as cópias de segurança para o PC todas as semanas ([passo 4 do guia](instalar-na-vm.md#4-ativar-as-cópias-de-segurança)) e faz esta mudança antes de ela acabar.
+Uma VM temporária é apagada com tudo o que tem dentro. Enquanto a usares, copia as cópias de segurança para o PC todas as semanas ([passo 4 do guia](instalar-na-vm.md#4-ativar-as-cópias-de-segurança)). Se a VM nova não aparecer a tempo, segue [Guardar o ASTRO até haver uma VM](#guardar-o-astro-até-haver-uma-vm).
 
-1. **Na VM antiga**, corre o instalador mais recente, para as duas terem a mesma versão.
-2. **Na VM nova**, faz só o passo 1 do [guia de instalação](instalar-na-vm.md), pelo endereço público dela.
-3. **Na VM antiga**, para o ASTRO e faz a última cópia. A partir daqui, ele não responde até ao passo 6:
+**O que não vai na cópia:** a entrada na conta Claude, o PIN e os pedidos por autorizar. Responde primeiro aos pedidos, em **Conversas**, **Segurança**.
+
+### Na VM antiga
+
+1. Corre o instalador mais recente. Usa o mesmo ficheiro na VM nova, para as duas terem a mesma versão.
+2. Na VM nova, faz só o passo 1 do [guia de instalação](instalar-na-vm.md), pelo endereço público dela. Assim o ASTRO fica menos tempo parado.
+3. Na VM antiga, faz a última cópia:
 
    ```bash
-   sudo astro travar
-   sudo astro copia criar
-   sudo astro copia listar
+   sudo astro copia mudar
    ```
 
-4. **No PC**, troca `FICHEIRO` pelo último nome da lista e `IP_DA_VM_NOVA` pelo endereço público da nova:
+   O comando para o ASTRO e a ligação à luz e à Alexa, faz a cópia e mostra o nome do ficheiro e a soma. A partir daqui o ASTRO não responde até ao fim da mudança. As duas VMs nunca devem estar a trabalhar ao mesmo tempo.
+
+4. **No PC**, troca `FICHEIRO` pelo nome que apareceu:
 
    ```powershell
    New-Item -ItemType Directory -Force "$HOME\ASTRO-copias" | Out-Null
    scp -i "$HOME\.ssh\astro_oci" "ubuntu@astro:/var/backups/astro/FICHEIRO" "$HOME\ASTRO-copias\"
-   scp -i "$HOME\.ssh\astro_oci" "$HOME\ASTRO-copias\FICHEIRO" ubuntu@IP_DA_VM_NOVA:
+   (Get-FileHash "$HOME\ASTRO-copias\FICHEIRO").Hash
    ```
 
-5. **Na VM nova**, repõe a cópia, com a chave das cópias, e volta a entrar na conta Claude:
+   As letras e os números têm de ser os da soma que a VM mostrou. Maiúsculas ou minúsculas não contam.
+
+5. Na [lista de máquinas do Tailscale](https://login.tailscale.com/admin/machines), no menu **...** da máquina `astro`, escolhe **Edit machine name** e muda-o para `astro-antigo`. Se a VM antiga já não existir, escolhe antes **Remove**. Sem isto, a nova fica com outro endereço e é preciso ligar todos os aparelhos outra vez.
+
+### Na VM nova
+
+1. **No PC**, troca `FICHEIRO` pelo nome da cópia e `IP_DA_VM_NOVA` pelo endereço público:
+
+   ```powershell
+   scp -i "$HOME\.ssh\astro_oci" "$HOME\ASTRO-copias\FICHEIRO" ubuntu@IP_DA_VM_NOVA:
+   ssh -i "$HOME\.ssh\astro_oci" ubuntu@IP_DA_VM_NOVA
+   ```
+
+2. **Na VM nova**, repõe a cópia, com a chave das cópias, e volta a entrar na conta Claude:
 
    ```bash
    sudo astro copia repor ~/FICHEIRO
@@ -92,27 +110,55 @@ Uma VM temporária é apagada com tudo o que tem dentro. Enquanto a usares, copi
    sudo astro modelo testar
    ```
 
-6. Passa o nome `astro` para a VM nova, por esta ordem:
-   1. Na [lista de máquinas do Tailscale](https://login.tailscale.com/admin/machines), no menu **...** da máquina `astro`, escolhe **Edit machine name** e muda-o para `astro-antigo`.
-   2. **Na VM nova**, corre `sudo astro rede`. O endereço no fim tem de ser o mesmo de antes. Se aparecer um aviso de que já há outra máquina chamada astro, para aqui e mostra-o no projeto.
-   3. Na mesma lista, na máquina `astro`, escolhe **Disable key expiry**.
-7. **No PC**, corre `ssh-keygen -R astro`. Sem isto, o SSH recusa a ligação, porque a máquina com esse nome mudou.
-8. Abre a página do ASTRO no PC e no iPhone e pergunta-lhe uma coisa que ele já soubesse.
-9. **Na VM nova**, fecha a porta SSH pública (passo 3 do guia de instalação).
+3. Liga-a à rede privada:
 
-Para voltar atrás: `sudo astro travar` na nova, trocar os nomes no Tailscale e `sudo astro soltar` na antiga, a que chegas com `ubuntu@astro-antigo`. As duas nunca devem estar a funcionar ao mesmo tempo.
+   ```bash
+   sudo astro rede
+   ```
+
+   O endereço no fim tem de ser o mesmo de antes. Se aparecer um aviso de que já há outra máquina chamada astro, para aqui e mostra-o no projeto.
+
+4. Na lista de máquinas do Tailscale, na máquina `astro`, escolhe **Disable key expiry**.
+5. **No PC**, corre `ssh-keygen -R astro`. Sem isto, o SSH recusa a ligação, porque a máquina com esse nome mudou.
+6. Abre a página do ASTRO no PC e no iPhone e pergunta-lhe uma coisa que ele já soubesse. Em **Conversas**, **Segurança**, cria o PIN outra vez.
+7. **Na VM nova**, corre `sudo astro estado` e, se tiveres a casa ligada, `sudo astro casa testar`.
+8. **Na VM nova**, fecha a porta SSH pública ([passo 3 do guia](instalar-na-vm.md#3-fechar-a-porta-ssh-pública)). Inclui a palavra-passe da consola de emergência, que é própria de cada VM.
+9. Apaga o ficheiro da cópia que ficou na pasta do utilizador: `rm ~/FICHEIRO`.
+
+**Para voltar atrás:** `sudo astro copia mudar` na nova, trocar os nomes no Tailscale e `sudo astro soltar` na antiga, a que chegas com `ubuntu@astro-antigo`. O que tiveres dito ao ASTRO na nova fica só nela e na cópia que esse comando fez.
 
 Apaga a VM antiga só depois de uns dias sem problemas.
 
-## Reconstruir numa VM nova
+## Guardar o ASTRO até haver uma VM
 
-Para quando a antiga já não existe.
+Para quando a VM vai acabar e ainda não há outra. O ASTRO para, mas nada se perde: volta igual quando houver uma VM, mesmo com outro processador.
 
-1. Criar a VM e seguir o [guia de instalação](instalar-na-vm.md) até ao passo 3.
-2. Copiar do PC a cópia mais recente: `scp -i "$HOME\.ssh\astro_oci" "$HOME\ASTRO-copias\FICHEIRO" ubuntu@astro:`
-3. Na VM: `sudo astro copia repor ~/FICHEIRO`, com a chave das cópias.
+São precisas **três coisas**, todas fora da VM. Falta uma, e o ASTRO não volta:
 
-Voltam a memória, as conversas, os documentos, os dispositivos, os nomes dos aparelhos da rede de casa, o token, as contas de IA e o registo de decisões. A conta Claude é a exceção: entra-se outra vez com `sudo astro modelo claude`. A rede privada liga-se de novo no passo 2 do guia.
+| O quê | Onde |
+| --- | --- |
+| A última cópia, `astro-....tar.age` | PC, e uma segunda cópia noutro sítio teu, por exemplo uma pen. Está cifrada |
+| O instalador **da mesma versão** da cópia, `astro-instalador.tar.gz` | Ao lado da cópia. Um mais novo pode recusá-la |
+| A chave das cópias, `AGE-SECRET-KEY-...` | Só no teu gestor de palavras-passe, nunca ao lado da cópia |
+
+1. **Semanas antes**, confirma na VM que a chave que guardaste abre as cópias. É a única das três que não se consegue refazer depois:
+
+   ```bash
+   sudo astro copia listar
+   sudo astro copia testar /var/backups/astro/FICHEIRO
+   ```
+
+   Tem de acabar em `A cópia abre e as bases de dados estão íntegras`. Se a chave não servir, cria outra com `sudo astro copia chave`, faz uma cópia nova e repete.
+
+2. **Uns dias antes de a VM acabar**, segue os passos 3 e 4 de [Na VM antiga](#na-vm-antiga). Testa essa cópia com `sudo astro copia testar`, como acima, antes de a VM desaparecer.
+3. Se ainda sobrarem dias, `sudo astro soltar` volta a ligar o ASTRO. No último dia, repete o passo 2: só fica guardado o que existia na última cópia.
+4. Guarda o instalador na mesma pasta, e copia os dois ficheiros para o segundo sítio.
+
+Os lembretes que passaram enquanto esteve parado aparecem uma vez, quando ele voltar, com a data para que eram.
+
+**Quando houver VM:** instala com esse instalador (passo 1 do [guia](instalar-na-vm.md)), retira a máquina `astro` antiga no Tailscale (passo 5 de [Na VM antiga](#na-vm-antiga)) e segue [Na VM nova](#na-vm-nova). Só depois de tudo funcionar é que se corre um instalador mais recente.
+
+Se a VM antiga desaparecer sem aviso, é o mesmo, com a cópia mais recente que houver no PC.
 
 ## Atualizar
 

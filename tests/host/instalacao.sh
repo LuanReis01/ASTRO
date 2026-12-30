@@ -426,7 +426,7 @@ casa_ligar() {
   astro estado | grep -E "Casa: +a funcionar" && astro casa testar && pronto
 }
 casa_acender() {
-  : >"$casa_pedidos"
+  rm -f "$casa_pedidos"
   invocar astro_home_set '{"device":"Luz do quarto","on":true}' | grep -F 'confirmed\":true' && grep -F switch_led "$casa_pedidos"
 }
 casa_sincronizar() {
@@ -571,7 +571,6 @@ casa_desligar() {
 }
 if [[ ${TESTE_CASA:-} == 1 ]]; then
   teste "casa: instalar outra vez mantém as ligações" casa_reposta
-  teste "casa: desligar apaga as contas e a imagem" casa_desligar
 fi
 
 # --- Mudar de máquina, também entre processadores diferentes ---
@@ -580,22 +579,30 @@ preparar_migracao() {
   local para=$ASTRO_MIGRACAO_PARA
   mkdir -p "$para"
   # Como no guia: a máquina antiga para primeiro, para nada mudar depois da cópia.
-  astro travar && astro copia criar || return 1
+  astro copia mudar || return 1
+  ! pronto || { echo "o ASTRO não parou"; return 1; }
+  if [[ ${TESTE_CASA:-} == 1 ]]; then
+    ! systemctl is-active --quiet astro-casa && ! systemctl is-enabled --quiet astro-casa && [[ ! -e /run/astro-casa-contas.sock ]] || { echo "a casa não parou"; return 1; }
+  fi
   cp "$(find /var/backups/astro -name '*.age' | sort | tail -1)" "$para/copia.age" || return 1
   cp "$trabalho/copia.key" "$para/copia.key"
   uname -m >"$para/processador"
   token >"$para/token"
   identidade >"$para/identidade"
-  astro soltar && pronto && factos_sao 2
+  astro soltar && pronto && factos_sao 2 || return 1
+  if [[ ${TESTE_CASA:-} == 1 ]]; then casa_reposta && [[ -S /run/astro-casa-contas.sock ]] && systemctl is-enabled --quiet astro-casa; fi
 }
-if [[ -n ${ASTRO_MIGRACAO_PARA:-} ]]; then teste "migração: faz a cópia com o ASTRO parado" preparar_migracao; fi
+if [[ -n ${ASTRO_MIGRACAO_PARA:-} ]]; then teste "migração: para tudo, faz a cópia, e soltar desfaz" preparar_migracao; fi
+if [[ ${TESTE_CASA:-} == 1 ]]; then teste "casa: desligar apaga as contas e a imagem" casa_desligar; fi
 migrar() {
   local de=$ASTRO_MIGRACAO_DE
   echo "de $(<"$de/processador") para $(uname -m)"
+  rm -rf /var/lib/astro/documentos/0a1b2c3d4e5f /var/lib/astro/pc/rede.json
   guardar "Facto que só existe na máquina nova" && factos_sao 3 || return 1
   [[ $(token) != "$(<"$de/token")" && $(identidade) != "$(<"$de/identidade")" ]] || { echo "não é outra máquina"; return 1; }
   grep '^AGE-SECRET-KEY-' "$de/copia.key" | astro copia repor "$de/copia.age" || return 1
   [[ $(token) == "$(<"$de/token")" && $(identidade) == "$(<"$de/identidade")" ]] || { echo "token ou estado não reposto"; return 1; }
+  grep -qx carta /var/lib/astro/documentos/0a1b2c3d4e5f/ficheiro && grep -qF "Tablet do quarto" /var/lib/astro/pc/rede.json || { echo "os documentos ou os nomes da rede não vieram"; return 1; }
   pronto && factos_sao 2 && recordar && falar_e_ouvir
 }
 if [[ -n ${ASTRO_MIGRACAO_DE:-} ]]; then teste "migração: repõe a cópia de uma máquina $(cat "$ASTRO_MIGRACAO_DE/processador")" migrar; fi
