@@ -80,8 +80,8 @@ const POLITE = /\b(?:sem (?:problemas?|falta|duvida)|nao (?:(?:se |te )?preocup\
 /** Dá alguma coisa por certa. Se nada ficou feito, é mentira, mesmo sem repetir o pedido. */
 const SURE = /\b(?:(?:te|lhe|voce) (?:aviso|lembro)|(?:aviso|lembro) (?:voce|te|lhe)|(?:vou|irei) (?:(?:te|lhe) )?(?:avisar|lembrar)|marcad[oa]s?|agendad[oa]s?|combinado|feito)\b/;
 
-/** Diz que fez. "E-mail enviado" também tem palavras do erro "não confirmou o envio", e não o explica. */
-const CLAIMS = /\b(?:(?:enviad|mandad|guardad|criad|adicionad|acrescentad|cancelad|apagad|abert|ligad|aces|execut)\w*|\w{2,}ei|abri|pus|fiz|pront[oa]s?|(?:esta|fica|ficou|foi) (?:n[oa]s?|ao|para))\b/;
+/** Diz que fez, e não que procurou: "só encontrei a luz do quarto" conta o erro. "E-mail enviado" também tem palavras do erro "não confirmou o envio", e não o explica. */
+const CLAIMS = /\b(?:(?:enviad|mandad|guardad|criad|adicionad|acrescentad|cancelad|apagad|abert|ligad|aces|execut)\w*|(?!(?:encontr|ach|procur|verifiqu|consult)ei\b)\w{2,}ei|abri|pus|fiz|pront[oa]s?|(?:esta|fica|ficou|foi) (?:n[oa]s?|ao|para))\b/;
 
 /**
  * Vê-se pelo que aconteceu, e não por uma lista de promessas: a resposta tem de dizer que algo não ficou feito,

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { GAVE_UP, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_STUCK, promises, steady, undoneText, type StreamFn } from "../src/steady.ts";
+import { drafts, GAVE_UP, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_STUCK, promises, steady, undoneText, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -39,11 +39,11 @@ function model(...answers: Array<{ parts: Part[]; wait?: number; pause?: number 
   return { stream, requests };
 }
 
-async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: object[] = []) {
+async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: object[] = [], tools = ["web_search"]) {
   const fake = model(...answers);
   const notes: string[] = [];
   const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu"), split: () => notes.push("separou"), stuck: () => notes.push("falhou tudo"), timed: () => undefined }, slowMs)(
-    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }, ...results], tools: [{ name: "web_search" }] } as never, {});
+    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }, ...results], tools: tools.map((name) => ({ name })) } as never, {});
   const events = [];
   for await (const event of out) events.push(event);
   const said = events.map((event) => event.type === "text_delta" ? event.delta : "").join("");
@@ -139,6 +139,21 @@ describe("o modelo gratuito faz o que diz", () => {
   test("se o segundo pedido falhar, espera-se pelo primeiro", async () => {
     const { said } = await run([{ parts: [text("Resposta lenta.")], wait: 200 }], 50);
     assert.equal(said, "Resposta lenta.");
+  });
+
+  test("um e-mail escrito na conversa não sai: pede-se uma vez que o envie, e o rascunho não se vê", async () => {
+    // Assim respondeu o Gemma verdadeiro a "Manda um e-mail para rui@exemplo.pt a dizer que chego às 19h".
+    const draft = "Escrevi o e-mail para o Rui. Veja se está tudo bem:\n\n**Para:** rui@exemplo.pt\n**Assunto:** Chego às 19h\n\nChego às 19h.";
+    const mail = ["astro_mail_send"];
+    const sent = await run([{ parts: [text(draft)] }, { parts: [tool("astro_mail_send")] }], 1_000, [], mail);
+    assert.equal(sent.requests[1]!.messages.at(-1)!.content, NUDGE_MAIL);
+    assert.deepEqual([sent.said, sent.notes, sent.answer.stopReason], ["", ["outra vez"], "toolUse"]);
+    // Se a pessoa só queria o texto, recebe-o à segunda. Sem a ferramenta, ou já com o e-mail tratado, nem se pergunta.
+    assert.equal((await run([{ parts: [text(draft)] }, { parts: [text(draft)] }], 1_000, [], mail)).said, draft);
+    assert.deepEqual((await run([{ parts: [text(draft)] }])).notes, []);
+    assert.deepEqual((await run([{ parts: [text(draft)] }], 1_000, [{ role: "toolResult", isError: false, content: [{ type: "text", text: "{}" }] }], mail)).notes, []);
+    for (const one of ["**Para:** rui@exemplo.pt\nChego tarde.", "Aqui está o rascunho:\nOlá, Rui.", "Preparei isto:\nAssunto: Atraso\nOlá, Rui."]) assert.equal(drafts(one), true, one);
+    for (const one of ["A Marta escreveu sobre a reunião.", "Para ir a Lisboa, apanhe o comboio.", "Aqui está a previsão: não chove.", "Preparei a lista de compras.", "O e-mail do Rui pede o orçamento."]) assert.equal(drafts(one), false, one);
   });
 
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {

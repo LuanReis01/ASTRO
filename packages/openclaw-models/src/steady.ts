@@ -22,12 +22,15 @@ export const NO_WORDS = "Fiquei sem palavras agora. Pergunte de novo, por favor.
 const MOST_FAILURES = 3;
 export const NUDGE_STUCK = "[Sistema, não é a pessoa] As ferramentas falharam várias vezes seguidas e não vale a pena insistir. Diga agora à pessoa, numa ou duas frases, o que conseguiu e o que não deu, sem inventar nada e sem prometer que vai tentar outra vez.";
 export const NUDGE_INTENT = "[Sistema, não é a pessoa] Se isso precisa de uma ferramenta, use-a agora, sem anunciar. Se não precisa, responda já à pessoa.";
+/** Escreveu o e-mail na conversa em vez de o enviar: a pessoa nunca via o pedido de autorização. */
+export const NUDGE_MAIL = "[Sistema, não é a pessoa] Você escreveu o e-mail na conversa, e assim ele não sai. Se a pessoa pediu para enviar, chame agora astro_mail_send com esse texto, sem anunciar: ela vê tudo e autoriza antes de sair. Se só pediu um rascunho, ou falta saber o endereço, responda outra vez.";
+const MAIL = "astro_mail_send";
 interface Undone { readonly tool: string; readonly refused: boolean; readonly unsure: boolean }
 const namesOf = (failed: readonly Undone[]) => [...new Set(failed.map(({ tool }) => tool))].join(", ");
 export const nudgeUndone = (failed: readonly Undone[]) => {
   const [lost, undone] = [failed.filter(({ unsure }) => unsure), failed.filter(({ unsure }) => !unsure)];
   return ["[Sistema, não é a pessoa]",
-    undone.length && `Isto falhou e NÃO ficou feito: ${namesOf(undone)}. Se foi só um erro nos dados, corrija e chame outra vez. Se foi recusado, negado ou ninguém respondeu, não repita: diga à pessoa, numa ou duas frases, que não ficou feito e porquê. Não diga que vai lembrar, avisar ou fazer, nem que está marcado.`,
+    undone.length && `Isto falhou e NÃO ficou feito: ${namesOf(undone)}. Se foi só um erro nos dados, corrija e chame outra vez. Se foi recusado, negado ou ninguém respondeu, não repita: diga à pessoa, numa ou duas frases, que não ficou feito e porquê. Não diga que vai lembrar, avisar ou fazer, nem que está marcado. Fale como no Brasil e trate-a por você.`,
     lost.length && `Não se sabe se isto ficou feito, porque a confirmação não chegou: ${namesOf(lost)}. Não repita a chamada. Diga à pessoa que não teve a confirmação, e onde ela pode ver se ficou.`,
   ].filter(Boolean).join(" ");
 };
@@ -60,6 +63,13 @@ export const promises = (text: string, acted = true) => short(text)
   && (PROMISE.test(plain(text)) && !informs(text) || !acted && CHANGE.test(plain(text)));
 /** Parece que só promete, mas pode ser conversa. */
 export const intends = (text: string) => short(text) && INTENT.test(plain(text)) && !/:/.test(text) && !informs(text);
+
+const WROTE = `^${START}(?:ja )?(?:escrevi|preparei|redigi|aqui (?:esta|vai)|segue|(?:o |um )?(?:rascunho|e-?mail))\\b`;
+const DRAFT = new RegExp(`${WROTE}[^.!?\\n]{0,40}?\\b(?:e-?mail|rascunho)|${WROTE}(?=[^]*\\bassunto\\W*:)|^\\W*(?:para|assunto)\\W*:`);
+/** Mostra um e-mail por enviar. */
+export const drafts = (text: string) => DRAFT.test(plain(text));
+/** Ainda pode vir a ser um e-mail por enviar: não se mostra já. */
+const drafting = (text: string) => drafts(text) || new RegExp(WROTE).test(plain(text)) && text.length < 60 && !/[.!?]\s/.test(text);
 
 /** Com este princípio ainda não se sabe se é uma promessa. */
 function undecided(text: string, acted: boolean): boolean {
@@ -192,6 +202,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
     const acted = turn.some((message) => message.role === "toolResult");
     const giveUp = stuck(turn);
     const { failed, done } = outcome(turn);
+    const mails = !acted && given.tools?.some(({ name }) => name === MAIL) === true;
     const undone = nudgeUndone(failed);
     const context = giveUp ? answerNow(given) : failed.length ? remark(given, undone) : given;
     if (giveUp) notes.stuck();
@@ -220,7 +231,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
             state = "acting";
             gone = new Set(held.filter((one) => one.type === "text_start").map((one) => one.contentIndex)).size;
             for (const one of held) if (!one.type.startsWith("text_")) out.push(without(one, one.type === "start" ? 0 : gone));
-          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted)) {
+          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said))) {
             state = "open";
             for (const one of held) out.push(one);
           }
@@ -233,8 +244,9 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const empty = hollow(ended);
         const lies = !calls(ended) && !empty && !honest(words, failed, done);
         const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
+        const draft = tries === 0 && mails && !calls(ended) && drafts(words);
         const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
-        if (!empty && !lies && !promised && !maybe) {
+        if (!empty && !lies && !promised && !maybe && !draft) {
           for (const one of held) out.push(one);
           return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
@@ -242,7 +254,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
         notes.promised(!last);
         if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed) : GAVE_UP }] });
-        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : NUDGE_INTENT);
+        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
         sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }
