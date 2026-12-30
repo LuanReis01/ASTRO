@@ -132,6 +132,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
     OPENCLAW_SKIP_CHANNELS: "1",
     OPENCLAW_NO_RESPAWN: "1",
     ASTRO_DATABASE_URL: options.memory?.databaseUrl ?? "postgres://ninguem@127.0.0.1:1/nada",
+    ASTRO_WORKSHOP_SOCKET: join(home, "sem-oficina.sock"),
     ASTRO_VOICE_SOCKET: options.voiceSocket ?? join(home, "sem-voz.sock"),
     ...options.accounts?.env,
     ...options.env,

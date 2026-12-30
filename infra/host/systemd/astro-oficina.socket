@@ -1,0 +1,15 @@
+[Unit]
+Description=ASTRO: entrada da oficina, só para o Gateway
+
+[Socket]
+ListenStream=/run/astro-oficina.sock
+SocketUser=astro
+SocketGroup=astro
+SocketMode=0600
+RemoveOnStop=yes
+# Cada pedido tem uma oficina nova, que desaparece no fim.
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target
