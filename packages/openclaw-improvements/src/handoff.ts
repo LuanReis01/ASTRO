@@ -81,7 +81,12 @@ export async function check(task: Task): Promise<void> {
   throw new Error(REFUSED[response.status] ?? `o serviço respondeu com o erro ${response.status}. Tenta mais tarde`);
 }
 
+/** Sem isto, o ASTRO instalava a função e não sabia dizer ao dono que já a tinha. */
+const WHEN_DONE = "O dono pediu isto ao ASTRO e espera que ele o avise. No mesmo pull request, acrescenta a packages/openclaw-improvements/src/settled.ts "
+  + "uma entrada com este título, sem lhe mudar nada, status done e, em outcome, uma ou duas frases em português do Brasil que digam como usar a função. "
+  + "Se concluíres que não se deve ou não se consegue fazer, abre um pull request só com a entrada, com status rejected e o porquê em palavras simples.";
+
 /** O que a tarefa recebe. Quem manda no trabalho é o texto do guia; isto é só a descrição do que se aprovou. */
-export function orderFor({ number, title, news, benefit, change, risk, sources, adjustments }: Improvement): string {
-  return JSON.stringify({ melhoria: number, titulo: title, novidade: news, beneficio: benefit, mudanca: change, riscos: risk, fontes: sources, ajustes_do_dono: adjustments }, null, 2);
+export function orderFor({ number, title, news, benefit, change, risk, sources, adjustments, asked }: Improvement): string {
+  return JSON.stringify({ melhoria: number, titulo: title, novidade: news, beneficio: benefit, mudanca: change, riscos: risk, fontes: sources, ajustes_do_dono: adjustments, ...(asked && { ao_acabar: WHEN_DONE }) }, null, 2);
 }

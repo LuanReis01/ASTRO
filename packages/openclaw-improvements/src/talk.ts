@@ -5,7 +5,7 @@ const ABOUT = /novidade|melhoria|melhor(?:ar|e)(?![a-z])|propost|aprov|recus|rej
 export const HOW_TO_DECIDE = "Se o usuário quiser uma, várias ou todas, chame approve já, uma vez para cada uma, com o número e o título. "
   + "A autorização aparece na tela dele. Sem essa chamada nada fica registrado: nunca diga que registrou.";
 
-const HOW_TO_SUGGEST = "Se ele pedir que você passe a fazer algo que ainda não faz, chame suggest com um título curto, em vez de só dizer que não consegue: fica registrado como pedido dele.";
+const HOW_TO_SUGGEST = "Se ele pedir algo que você ainda não sabe fazer, chame suggest com um título curto, em vez de só dizer que não consegue: o pedido segue para o Claude construir.";
 
 const normal = (message: string) => message.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 /** Só estas palavras: "aprova as melhorias" ou "melhorias para a cozinha" já são outra coisa. */
@@ -31,6 +31,11 @@ export class Talk {
     return this.#last.has(sessionKey);
   }
 }
+
+/** Uma função que ele pediu acaba de chegar: basta um "sim" para cumprir o pedido, sem ele o repetir. */
+export const readyHint = (ready: ReadonlyArray<{ readonly title: string; readonly words: string | null }>) => ready.length === 0 ? undefined
+  : `Funções novas que ele tinha pedido e já estão prontas: ${ready.map(({ title, words }) => `${title}${words ? ` (ele disse: ${JSON.stringify(words)})` : ""}`).join("; ")}. `
+    + "Você já o avisou e perguntou se ele quer usar agora. Se ele responder que sim, cumpra já o que ele tinha pedido, com a ferramenta certa. Se falar de outra coisa, não insista.";
 
 /** Só os números: o texto das propostas vem de fora e só entra quando o modelo as lê. */
 export function hintFor(waiting: readonly number[], about: boolean): string | undefined {

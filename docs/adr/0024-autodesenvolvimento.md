@@ -1,6 +1,6 @@
 # 24. O ASTRO propõe melhorias, e o dono decide
 
-**Estado:** aceite (2026-12-28). O dono escolheu no mesmo dia como uma proposta passa a código.
+**Estado:** aceite (2026-12-28). O dono escolheu no mesmo dia como uma proposta passa a código. Alargado pela [decisão 53](0053-autodidata.md).
 
 ## Contexto
 
@@ -17,7 +17,7 @@ O dono quer que o ASTRO se informe de novidades para ficar cada vez mais parecid
 - **Aprovar é de nível 2:** a página mostra a proposta e os ajustes pedidos, e só o toque do dono a aprova. Recusar é de nível 1. Uma proposta recusada não volta com o mesmo título.
 - **Nas outras conversas, o modelo só recebe os números das propostas à espera.** Ver o texto marca a conversa como tendo lido conteúdo externo.
 - **"Quais são as melhorias à espera?" responde-se sem o modelo**, com a lista da base de dados. A 30 de dezembro, o modelo gratuito inventou três.
-- **O dono também pode pedir uma melhoria.** Fica registada com as palavras dele, tiradas da conversa pelo código, e não com um resumo do modelo. Só se constrói depois de aprovada, com o mesmo cartão.
+- **O dono também pode pedir uma melhoria.** Fica registada com as palavras dele, tiradas da conversa pelo código, e não com um resumo do modelo. Se foi ele a pedir naquela volta, segue logo para quem a constrói ([decisão 53](0053-autodidata.md)). Sem essa prova, precisa do mesmo cartão.
 - **`src/settled.ts` diz como acabaram as propostas tratadas fora do ASTRO**, já feitas ou postas de parte. Ao atualizar, o ASTRO fecha-as, avisa o dono uma vez e deixa de pedir aprovação. Quem junta uma melhoria, ou decide não a fazer, acrescenta-a lá.
 - **`src/about.ts` diz o que o ASTRO já faz e o que não se propõe.** Atualiza-se quando ganha uma capacidade.
 

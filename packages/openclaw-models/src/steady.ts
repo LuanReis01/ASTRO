@@ -153,7 +153,7 @@ function answerNow({ tools: _, ...context }: Context): Context {
 const remark = (context: Context, content: string): Context => ({ ...context, messages: [...context.messages, { role: "user", content, timestamp: Date.now() }] });
 
 /** O que se vai entregando a quem pediu a resposta. */
-class Relay implements AsyncIterable<Event> {
+export class Relay implements AsyncIterable<Event> {
   readonly #events: Event[] = [];
   #more: (() => void) | undefined;
   #ended = false;
