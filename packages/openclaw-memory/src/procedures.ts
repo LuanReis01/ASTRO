@@ -1,5 +1,6 @@
 import { mentions, type Procedure, type Procedures } from "@astro/memory";
 import { consumeApproval, keepUndo } from "@astro/policy";
+import { readyNamed, recallReady } from "./ready.ts";
 import type { ToolSession } from "./tools.ts";
 
 export const PROCEDURE_TOOLS = ["astro_procedure_read", "astro_procedure_save", "astro_procedure_forget"];
@@ -29,10 +30,10 @@ export function createProcedureTools(procedures: Procedures, session: ToolSessio
   });
 
   return [
-    tool("astro_procedure_read", "Ler um procedimento", "Lê os passos de um procedimento que o usuário ensinou.",
+    tool("astro_procedure_read", "Ler um procedimento", "Lê os passos de um procedimento.",
       object({ name: NAME }),
       async ({ name }) => {
-        const found = await procedures.get(name!);
+        const found = await procedures.get(name!) ?? readyNamed(name!);
         if (!found) throw new Error("Não existe um procedimento com esse nome.");
         return filled(found);
       }),
@@ -70,20 +71,32 @@ export function createProcedureTools(procedures: Procedures, session: ToolSessio
       object({ name: NAME }),
       async ({ name }, toolCallId) => {
         authorize(toolCallId);
-        if (!(await procedures.forget(name!))) throw new Error("Não existe um procedimento com esse nome.");
+        if (!(await procedures.forget(name!))) {
+          throw new Error(readyNamed(name!) ? "Esse já vem com o ASTRO e não se apaga. Ensinar outro com o mesmo nome fica no lugar dele." : "Não existe um procedimento com esse nome.");
+        }
         return { forgotten: name };
       }),
   ];
 }
 
-/** Os nomes de todos, e os passos dos que a mensagem refere, para poupar uma volta ao modelo. */
+const stepsOf = (one: Procedure) => {
+  const { name, useWhen: _, steps, ...more } = filled(one);
+  return `Passos de ${JSON.stringify(name)}: ${JSON.stringify(steps)}${Object.keys(more).length ? ` ${JSON.stringify(more)}` : ""}`;
+};
+
+/** Os nomes dos que a pessoa ensinou, e os passos dos que a mensagem refere, para poupar uma volta ao modelo. Dos que já vêm com o ASTRO, só o que o pedido chama. */
 export async function recallProcedures(procedures: Procedures, message: string): Promise<string | undefined> {
   const all = await procedures.list();
-  if (all.length === 0) return undefined;
   const wanted = all.filter(({ name }) => mentions(message, name)).slice(0, 2);
-  return [
-    "Procedimentos que o usuário ensinou (siga-os quando o pedido for esse; os passos leem-se com astro_procedure_read):",
-    JSON.stringify(all.map(({ name, useWhen }) => ({ name, use_when: useWhen }))),
-    ...wanted.map((one) => { const { name, useWhen: _, steps, ...more } = filled(one); return { name, steps, more }; }).map(({ name, steps, more }) => `Passos de ${JSON.stringify(name)}: ${JSON.stringify(steps)}${Object.keys(more).length ? ` ${JSON.stringify(more)}` : ""}`),
-  ].join("\n");
+  const { one, names } = wanted.length ? {} : recallReady(message, all);
+  const lines = [
+    ...all.length ? [
+      "Procedimentos que o usuário ensinou (siga-os quando o pedido for esse; os passos leem-se com astro_procedure_read):",
+      JSON.stringify(all.map(({ name, useWhen }) => ({ name, use_when: useWhen }))),
+    ] : [],
+    ...wanted.map(stepsOf),
+    ...one ? ["Procedimento que você já traz para um pedido destes. O que o usuário disser, ou tiver ensinado, vale mais. Se fizer uma pergunta, releia os passos com astro_procedure_read depois da resposta:", stepsOf(one)] : [],
+    ...names ? [`Procedimentos que você já traz: ${JSON.stringify(names)}`] : [],
+  ];
+  return lines.length ? lines.join("\n") : undefined;
 }

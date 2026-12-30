@@ -1,6 +1,6 @@
 # 52. As "skills" do ASTRO são os procedimentos
 
-**Estado:** aceite (2026-12-30). Alarga a [decisão 16](0016-procedimentos.md).
+**Estado:** aceite (2026-12-30). Alarga a [decisão 16](0016-procedimentos.md). Completada pela [decisão 56](0056-procedimentos-de-origem.md), que traz seis de origem.
 
 ## Contexto
 
@@ -18,6 +18,5 @@ O dono pediu "skills" reutilizáveis, com conhecimento, instruções, ferramenta
 
 ## Limitações
 
-- Só há os procedimentos que o dono ensinar: não vem nenhum de origem.
 - Reconhecer um procedimento sem o nome depende do modelo.
 - Na página veem-se e esquecem-se. Mudar pede-se na conversa.
