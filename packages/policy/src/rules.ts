@@ -76,6 +76,8 @@ export const RULES: Rules = {
   astro_home_set: 1,
   astro_home_sync: 1,
   astro_home_say: 1,
+  // Não é uma ferramenta do modelo: é o botão da página que mostra uma câmera ao dono. Aqui para ficar no registo e parar com o travão.
+  astro_home_camera: 1,
   astro_home_alexa: 2,
   // Autoriza-se uma rotina ao guardá-la, com todos os passos à vista. Depois corre sem perguntar.
   astro_home_routine: { actions: { list: 1, run: 1, save: 2, delete: 2 } },

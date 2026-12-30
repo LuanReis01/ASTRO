@@ -73,11 +73,11 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "casa",
-    about: "ver e mudar os aparelhos de casa (luzes, tomadas, ar, cortinas), procurar aparelhos novos, rotinas, falar pela Alexa e dar-lhe ordens (música, volume)",
+    about: "ver e mudar os aparelhos de casa (luzes, tomadas, ar, cortinas, câmeras), procurar aparelhos novos, rotinas, falar pela Alexa e dar-lhe ordens (música, volume)",
     tools: ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine"],
     words: words(
       "luz(?:es)?(?![a-z])", "lampada", "candeeiro", "abajur", "ilumin", "acend", "acenda", "apag", "deslig", "lig(?:a|ue|ar|uem|a-)", "brilho", "escur", "clar[ao]", "alexa", "casa(?![a-z])", "sala", "quarto(?![a-z])", "cozinha",
-      "music", "toc(?:a|ar|que)", "volume", "aparelho", "dispositivo", "sincroniz", "conect", "smart", "tomada", "ventila", "cortina", "persiana", "estore", "ar[ -]condicionado", "aquec", "esfri", "graus",
+      "music", "toc(?:a|ar|que)", "volume", "aparelho", "dispositivo", "sincroniz", "conect", "smart", "tomada", "camera", "ventila", "cortina", "persiana", "estore", "ar[ -]condicionado", "aquec", "esfri", "graus",
       "rotina", "boa noite", "bom dia", "televis", "tv(?![a-z])", "anunci",
     ),
     sections: ["Casa"],

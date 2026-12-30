@@ -4,6 +4,7 @@ import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
+import { takePicture } from "./camera.ts";
 import { HOME_URL, withHome } from "./connection.ts";
 import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
@@ -97,11 +98,23 @@ export default definePluginEntry({
       // Sem a base de dados, os aparelhos veem-se na mesma.
       const [house, saved] = await Promise.all([home(readHome), routines.list().catch(() => undefined)]);
       return {
-        installed: true, devices: house.appliances, readings: house.readings, others: house.others,
+        installed: true, cameras: house.cameras, devices: house.appliances, readings: house.readings, others: house.others,
         alexas: house.echoes.map(({ name, available }) => ({ name, available })),
         routines: saved?.map(({ name, steps, time, days, lastAt, lastFailures }) => ({ name, steps, time, days, lastAt: lastAt?.getTime() ?? null, lastFailures })) ?? null,
       };
     });
+
+    // Só o dono, na página, com um toque: o modelo não tem ferramenta para isto. Conta para o registo e o travão.
+    api.registerGatewayMethod("astro.home.camera", async ({ params, respond }) => {
+      try {
+        const id = String(params["id"] ?? "");
+        if (!allowedByPolicy({ toolName: "astro_home_camera", params: { device: id } })) throw new Error("a política não deixou");
+        respond(true, await home((send) => takePicture(url, token, send, id)));
+      } catch (error) {
+        api.logger.warn(`astro-home: a câmera não respondeu: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "A câmera não respondeu." });
+      }
+    }, { scope: "operator.admin" });
 
     /** As palavras da pessoa em cada pedido, só enquanto ele corre. */
     const said = new Map<string, string>();
