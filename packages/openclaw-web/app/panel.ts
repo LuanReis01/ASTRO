@@ -40,7 +40,7 @@ export interface TaskList { readonly today: string; readonly projects: readonly 
 /** packages/openclaw-agents/src/tools.ts, `shown` */
 export interface LongWork {
   readonly id: number;
-  readonly kind: "research" | "work";
+  readonly kind: "research" | "work" | "errand";
   readonly title: string;
   readonly status: "waiting" | "running" | "paused" | "done" | "stopped" | "failed";
   readonly minutes: number;
@@ -54,7 +54,7 @@ const LONG_STATUS = { waiting: "à espera de vez", running: "a trabalhar", pause
 /** "a trabalhar · 2 de 5 etapas · 7 de 15 min" */
 export function aboutLong({ kind, status, steps, worked, minutes }: LongWork): string {
   const did = steps.filter((step) => step.status).length;
-  return [LONG_STATUS[status], ...(steps.length ? [`${did} de ${steps.length} ${kind === "work" ? "etapas" : "perguntas"}`] : []), `${worked} de ${minutes} min`].join(" · ");
+  return [LONG_STATUS[status], ...(steps.length ? [`${did} de ${steps.length} ${kind === "work" ? "etapas" : "perguntas"}`] : []), ...(kind === "errand" ? [] : [`${worked} de ${minutes} min`])].join(" · ");
 }
 export const isOpen = ({ status }: LongWork) => status === "waiting" || status === "running" || status === "paused";
 

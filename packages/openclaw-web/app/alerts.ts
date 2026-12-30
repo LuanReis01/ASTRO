@@ -22,14 +22,14 @@ const bytes = (base64url: string) => Uint8Array.from(atob(base64url.replace(/-/g
 /** Os avisos deste navegador: lembretes e tarefas prontas, com a página aberta ou fechada. */
 export class Alerts {
   readonly #store: Store;
-  readonly #speak: (text: string) => void;
+  readonly #speak: (text: string, id?: string) => void;
   /** Tocou-se num aviso: é para mostrar o que ele diz. */
   onOpen: (() => void) | undefined;
   readonly #watchers = new Set<() => void>();
   #state: AlertsState = { mode: "working", problem: undefined };
   #renewed = false;
 
-  constructor(store: Store, speak: (text: string) => void) {
+  constructor(store: Store, speak: (text: string, id?: string) => void) {
     this.#store = store;
     this.#speak = speak;
     store.watch(() => void this.#renew());
@@ -52,7 +52,7 @@ export class Alerts {
       if (data.kind === "open") {
         this.#store.open(data.sessionKey);
         this.onOpen?.();
-      } else this.#speak(data.spoken);
+      } else this.#speak(data.spoken, data.id);
     });
     try {
       await navigator.serviceWorker.register("sw.js", { scope: "./", updateViaCache: "none" });

@@ -7,6 +7,8 @@ export interface Alert {
   readonly text: string;
   /** Para uma página que esteja a ouvir o poder dizer em voz alta. */
   readonly spoken: string;
+  /** Chega à página por dois caminhos: com isto, só o diz uma vez. */
+  readonly id?: string | undefined;
   /** A conversa a abrir com um toque. */
   readonly sessionKey?: string | undefined;
 }

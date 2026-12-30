@@ -15,7 +15,8 @@ interface Direct {
 /** Cada plugin leva a sua cópia deste módulo, por isso fica no processo. */
 const KEY = Symbol.for("astro.policy.mine");
 const DIRECT = Symbol.for("astro.policy.direct");
-const shared = globalThis as { [KEY]?: Map<string, number>; [DIRECT]?: Map<string, Direct[]> };
+const SPOKEN = Symbol.for("astro.policy.spoken");
+const shared = globalThis as { [KEY]?: Map<string, number>; [SPOKEN]?: Set<string>; [DIRECT]?: Map<string, Direct[]> };
 const mine = () => (shared[KEY] ??= new Map());
 const direct = () => (shared[DIRECT] ??= new Map());
 
@@ -28,6 +29,16 @@ export function isMine(runId: string | undefined, now = Date.now()): boolean {
   const at = runId === undefined ? undefined : mine().get(runId);
   return at !== undefined && now - at <= MINE_MS;
 }
+
+const MOST_SPOKEN = 50;
+/** Este pedido foi dito em voz alta: quem o disse não quer ficar calado à espera. */
+export function markSpoken(runId: string): void {
+  const spoken = (shared[SPOKEN] ??= new Set());
+  spoken.delete(runId);
+  spoken.add(runId);
+  if (spoken.size > MOST_SPOKEN) spoken.delete(spoken.values().next().value!);
+}
+export const isSpoken = (runId: string | undefined): boolean => runId !== undefined && shared[SPOKEN]?.has(runId) === true;
 
 const MOST_TALKS = 50;
 const MOST_NOTES = 5;

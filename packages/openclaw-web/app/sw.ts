@@ -4,11 +4,12 @@ export interface Alert {
   readonly title: string;
   readonly text: string;
   readonly spoken: string;
+  readonly id?: string;
   readonly sessionKey?: string;
 }
 
 /** O que diz às páginas abertas. */
-export type WorkerMessage = { readonly kind: "alert"; readonly spoken: string } | { readonly kind: "open"; readonly sessionKey: string };
+export type WorkerMessage = { readonly kind: "alert"; readonly spoken: string; readonly id?: string | undefined } | { readonly kind: "open"; readonly sessionKey: string };
 
 interface Page { readonly focused: boolean; focus(): Promise<unknown>; postMessage(message: WorkerMessage): void }
 interface Waiting { waitUntil(work: Promise<unknown>): void }
@@ -31,11 +32,11 @@ scope.addEventListener("activate", (event) => event.waitUntil(scope.clients.clai
 
 scope.addEventListener("push", (event) => {
   if (!event.data) return;
-  const { title, text, spoken, sessionKey } = event.data.json();
+  const { title, text, spoken, id, sessionKey } = event.data.json();
   event.waitUntil((async () => {
     // O iPhone retira a autorização a quem recebe avisos e não os mostra.
     await scope.registration.showNotification(title, { body: text, icon: "icon-180.png", lang: "pt-BR", data: sessionKey });
-    if (spoken) for (const page of await pages()) page.postMessage({ kind: "alert", spoken });
+    if (spoken) for (const page of await pages()) page.postMessage({ kind: "alert", spoken, id });
   })());
 });
 
