@@ -6,6 +6,7 @@ export const AGENT_TOOLS = {
   pesquisa: ["web_search", "astro_web_read"],
   documentos: ["astro_document_pages"],
   tarefas: ["astro_tasks"],
+  programacao: ["astro_code_run"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;
 
 export type Agent = keyof typeof AGENT_TOOLS;

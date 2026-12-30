@@ -37,7 +37,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-pc/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-documents/dist/office.worker.js && -f $PACOTE/packages/openclaw-documents/dist/make.worker.js && -f $PACOTE/packages/openclaw-documents/dist/data.trie && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-agents/dist/index.js && -f $PACOTE/agents/pesquisa/AGENTS.md && -f $PACOTE/agents/documentos/AGENTS.md && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/cli.js && -f $PACOTE/packages/openclaw-watch/dist/index.js && -f $PACOTE/packages/openclaw-watch/dist/lugares.tsv.gz && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro-br.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-pc/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-documents/dist/office.worker.js && -f $PACOTE/packages/openclaw-documents/dist/make.worker.js && -f $PACOTE/packages/openclaw-documents/dist/data.trie && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-agents/dist/index.js && -f $PACOTE/agents/pesquisa/AGENTS.md && -f $PACOTE/packages/openclaw-agents/dist/oficina.mjs && -f $PACOTE/agents/programacao/AGENTS.md && -f $PACOTE/agents/documentos/AGENTS.md && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/cli.js && -f $PACOTE/packages/openclaw-watch/dist/index.js && -f $PACOTE/packages/openclaw-watch/dist/lugares.tsv.gz && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro-br.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -48,7 +48,7 @@ instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
   apt_get update -q
   apt_get -qy -o Dpkg::Options::=--force-confold upgrade
-  apt_get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
+  apt_get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector python3 unattended-upgrades xz-utils
   timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
 }
 
@@ -191,6 +191,9 @@ instalar_astro() {
   chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages /opt/astro/agents
   install -m 755 "$ORIGEM/astro" /usr/local/bin/astro
   install -d -m 755 /opt/astro/bin
+  # A raiz vazia da oficina: o systemd monta lá só o que um programa pode ver.
+  install -d -m 755 /opt/astro/oficina
+  setfacl -b -k /opt/astro/oficina
   ln -sfn "../runtime/$(claude_binario)" /opt/astro/bin/claude
 
   # A configuração é do root: o serviço lê-a, mas não a altera.
@@ -264,11 +267,12 @@ atualizar_casa() {
 
 arrancar() {
   passo "Arrancar"
-  systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-backup.timer astro-monitor.timer
+  systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-oficina.socket astro-backup.timer astro-monitor.timer
   systemctl restart astro-firewall
   systemctl stop astro-voz.service
   systemctl restart astro-voz.socket
   systemctl start astro-voz.service
+  systemctl restart astro-oficina.socket || echo "Aviso: a oficina não arrancou. O ASTRO funciona, mas não executa programas."
   voz_esperar || echo "Aviso: a voz não respondeu. O resto do ASTRO funciona sem ela."
   if [[ -e $DADOS/policy/brake ]]; then
     echo "O travão está puxado: o ASTRO fica parado."

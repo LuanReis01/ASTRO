@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { Agent } from "@astro/policy";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import type { Job } from "./box/protocol.ts";
 import { Seen } from "./links.ts";
+import type { TextFile } from "./workshop.ts";
 
 /** Quanto se espera por um agente. Quem pediu está à espera da resposta. */
-const WORK_MS: Readonly<Partial<Record<Agent, number>>> = { pesquisa: 5 * 60_000, documentos: 5 * 60_000 };
+const WORK_MS: Readonly<Partial<Record<Agent, number>>> = { pesquisa: 5 * 60_000, documentos: 5 * 60_000, programacao: 6 * 60_000 };
 const DEFAULT_MS = 3 * 60_000;
 /** Três a pedido da conversa e uma pesquisa longa. */
 const MOST_AT_ONCE = 4;
@@ -30,6 +32,10 @@ export interface Run {
   /** Quantas vezes já usou uma ferramenta, e quantas pode usar ao todo. */
   turns: number;
   readonly most?: number | undefined;
+  /** O que os programas deste trabalho podem ler. */
+  readonly files?: readonly TextFile[] | undefined;
+  /** O último programa que correu até ao fim sem erros. */
+  program?: Job | undefined;
 }
 
 export interface Order {
@@ -40,6 +46,7 @@ export interface Order {
   /** Os endereços que a pessoa escreveu. */
   readonly links?: readonly string[];
   readonly documents?: Handed | undefined;
+  readonly files?: readonly TextFile[] | undefined;
   readonly offline?: boolean;
   /** Quantas ferramentas pode usar, quando há alguém à espera. */
   readonly most?: number;
@@ -89,10 +96,10 @@ export class Runs {
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, signal, prepare, most, hurried, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, files, signal, prepare, most, hurried, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
     const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
-    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline, turns: 0, most };
+    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, files, texts: new Map(), offline, turns: 0, most };
     this.#active.set(sessionKey, run);
     const stop = AbortSignal.any([AbortSignal.timeout(timeMs), ...(signal ? [signal] : [])]);
     const start = Date.now();

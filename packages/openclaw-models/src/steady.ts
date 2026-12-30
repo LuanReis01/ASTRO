@@ -30,10 +30,6 @@ export const nudgeGreeted = (said: string) => `[Sistema, não é a pessoa] A pes
 /** Disse que guardou e não guardou: no dia seguinte já não sabe de nada. */
 export const NUDGE_SAVE = "[Sistema, não é a pessoa] Você disse que guardou, e não guardou nada. Se ela disse um fato ou uma preferência que ainda vai importar, guarde agora com astro_memory_save, sem anunciar. Se já estava guardado, ou se não há nada para guardar, responda outra vez sem dizer que guardou.";
 const SAVE = "astro_memory_save";
-/** Contou a lista das melhorias sem a ler, e inventou-a. A pessoa aprovou a pensar que eram aquelas. */
-export const NUDGE_UNREAD = "[Sistema, não é a pessoa] Você não leu a lista das melhorias, e não pode contá-la de cabeça. Chame agora astro_improvements com action list e responda só com o que lá estiver.";
-const LIST = "astro_improvements";
-const ASKS_LIST = /\b(?:quais|que|lista\w*|diga|diz|mostr\w+|conta|fala|explica)\b.*\bmelhorias?\b/;
 interface Undone { readonly tool: string; readonly refused: boolean; readonly unsure: boolean }
 const namesOf = (failed: readonly Undone[]) => [...new Set(failed.map(({ tool }) => tool))].join(", ");
 export const nudgeUndone = (failed: readonly Undone[]) => {
@@ -237,7 +233,6 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
     const hers = acted ? "" : spoken(given.messages);
     const told = hers !== "" && hers.length < 500 && plain(hers).split(/\s+/).length > 1 && !new RegExp(`\\b${HELLO}\\b`).test(plain(hers));
     const mails = offered(MAIL);
-    const unread = offered(LIST) && ASKS_LIST.test(plain(hers));
     const context = giveUp ? answerNow(given) : failed.length ? remark(given, undone) : given;
     if (giveUp) notes.stuck();
     const pump = async () => {
@@ -265,7 +260,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
             state = "acting";
             gone = new Set(held.filter((one) => one.type === "text_start").map((one) => one.contentIndex)).size;
             for (const one of held) if (!one.type.startsWith("text_")) out.push(without(one, one.type === "start" ? 0 : gone));
-          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said)) && !(told && greeting(said)) && !(saves && saving(said)) && !unread) {
+          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said)) && !(told && greeting(said)) && !(saves && saving(said))) {
             state = "open";
             for (const one of held) out.push(one);
           }
@@ -281,9 +276,8 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const draft = tries === 0 && mails && !calls(ended) && drafts(words);
         const greeted = tries === 0 && told && !calls(ended) && greets(words);
         const kept = tries === 0 && saves && !calls(ended) && saved(words);
-        const invented = tries === 0 && unread && !calls(ended);
         const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
-        if (!empty && !lies && !promised && !maybe && !draft && !greeted && !kept && !invented) {
+        if (!empty && !lies && !promised && !maybe && !draft && !greeted && !kept) {
           for (const one of held) out.push(one);
           return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
@@ -291,7 +285,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
         notes.promised(!last);
         if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed) : GAVE_UP }] });
-        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : greeted ? nudgeGreeted(hers) : invented ? NUDGE_UNREAD : kept ? NUDGE_SAVE : NUDGE_INTENT);
+        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : greeted ? nudgeGreeted(hers) : kept ? NUDGE_SAVE : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
         sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }

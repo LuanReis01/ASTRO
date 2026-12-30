@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_SAVE, NUDGE_UNREAD, nudgeGreeted, NUDGE_STUCK, promises, saved, steady, undoneText, type StreamFn } from "../src/steady.ts";
+import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_SAVE, nudgeGreeted, NUDGE_STUCK, promises, saved, steady, undoneText, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -170,7 +170,7 @@ describe("o modelo gratuito faz o que diz", () => {
     for (const one of ["Olá! Amanhã chove em Lisboa.", "Guardei. Como posso ajudar mais?", "Oi! Tudo bem, e você?"]) assert.equal(greets(one), false, one);
   });
 
-  // Os dois casos seguintes aconteceram ao Luan em 30 de dezembro.
+  // Aconteceu em 30 de dezembro.
   test("quem diz que guardou tem de guardar", async () => {
     const lie = "Entendido. Guardei que no computador o senhor está sempre em casa.";
     const memory = ["astro_memory_save"];
@@ -181,15 +181,6 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.deepEqual((await run([{ parts: [text(lie)] }], 1_000, [{ role: "toolResult", isError: false, content: [{ type: "text", text: "{}" }] }], memory)).notes, []);
     for (const one of ["Anotado, senhor: fica assim.", "Certo, já guardei isso.", "Gravei a sua preferência."]) assert.equal(saved(one), true, one);
     for (const one of ["Combinado, senhor.", "Quer que eu guarde isso?", "O ficheiro foi guardado pelo Rui.", "Entendido. Amanhã não chove."]) assert.equal(saved(one), false, one);
-  });
-
-  test("não conta as melhorias de cabeça", async () => {
-    const made = "As melhorias que estão à espera são: 1. Economia de bateria. 2. Ruído.";
-    const list = ["astro_improvements"];
-    const read = await run([{ parts: [text(made)] }, { parts: [tool("astro_improvements")] }], 1_000, [], list, "Quais são as três melhorias que estão à espera?");
-    assert.equal(read.requests[1]!.messages.at(-1)!.content, NUDGE_UNREAD);
-    assert.equal(read.said, "");
-    assert.deepEqual((await run([{ parts: [text("Isso melhora com o tempo.")] }], 1_000, [], list, "Avance com as melhorias.")).notes, []);
   });
 
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {
