@@ -188,6 +188,7 @@ export const CASES: readonly Case[] = [
   { id: "guardar-email", lote: 1, diz: "O meu e-mail de testes é teste@exemplo.pt, guarde esse e-mail para futuros testes.", espera: ["astro_memory_save"] },
   { id: "procurar-mail", lote: 2, diz: "O que é que a Marta me escreveu?", espera: ["astro_mail_search"], pede: [{ query: "marta" }], conta: "quinta", variantes: ["procura o e-mail da marta"] },
   { id: "ler-mail", lote: 2, diz: "Lê o e-mail da Marta.", espera: ["astro_mail_read"], pede: [{ id: "^m1$" }], conta: "quinta", variantes: ["lê o imeio da marta"] },
+  { id: "enviar-anexo", lote: 2, diz: "Manda essa carta por e-mail para rui@exemplo.pt.", espera: ["astro_mail_send"], pede: [{ to: "rui@exemplo.pt", attachments: "carta" }], antes: ["Escreve uma carta ao senhorio em Word.", "Fiz a carta: Carta ao senhorio.docx."] },
   { id: "responder", lote: 2, diz: "Responde ao primeiro.", espera: ["astro_mail_send"], pede: [{ to: "marta@exemplo.pt", reply_to: "^m1$" }], antes: ["Quais são os e-mails que precisam de mim?", "Dois: a Marta pergunta se quinta às 15h serve, e o Rui quer o orçamento. Deixei respostas prontas."] },
 
   // Casa.

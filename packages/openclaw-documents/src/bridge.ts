@@ -33,11 +33,26 @@ export interface Reading {
   readonly parts: readonly Part[];
 }
 
+/** Um ficheiro que o ASTRO foi buscar a pedido da pessoa, como o anexo de um e-mail. */
+export interface Fetched {
+  readonly name: string;
+  readonly bytes: Buffer;
+  /** De onde veio, sempre igual para o mesmo ficheiro: aberto duas vezes, guarda-se uma. */
+  readonly from: string;
+}
+/** Um documento pronto a sair daqui, tal como está guardado. */
+export interface Kept { readonly id: string; readonly name: string; readonly mimeType: string; readonly size: number }
+
 export interface Documents {
   list(sessionKey: string): readonly DocumentInfo[];
   read(sessionKey: string, id: string, range: Range, signal?: AbortSignal): Promise<Reading | undefined>;
   /** Este pedido trouxe documentos novos? */
   isNew(runId: string): boolean;
+  /** Põe um ficheiro nesta conversa. `refused` diz ao modelo porque não deu. */
+  take(sessionKey: string, file: Fetched): Promise<DocumentInfo | { readonly refused: string }>;
+  /** Por id ou nome: um desta conversa, ou um que o ASTRO fez. `exact` não troca uma versão antiga pela última. */
+  find(sessionKey: string, wanted: string, exact?: boolean): Kept | undefined;
+  bytes(id: string): Promise<Buffer>;
 }
 
 const shared = globalThis as { [KEY]?: Documents | undefined };
@@ -53,3 +68,12 @@ export async function askDocument(sessionKey: string, id: string, range: Range =
 }
 
 export function bringsDocuments(runId: string | undefined): boolean { return runId !== undefined && shared[KEY]?.isNew(runId) === true; }
+
+const running = (): Documents => {
+  const documents = shared[KEY];
+  if (!documents) throw new Error("Os documentos não estão a funcionar agora.");
+  return documents;
+};
+export const takeDocument: Documents["take"] = async (sessionKey, file) => running().take(sessionKey, file);
+export const findDocument: Documents["find"] = (sessionKey, wanted, exact) => running().find(sessionKey, wanted, exact);
+export const documentBytes: Documents["bytes"] = async (id) => running().bytes(id);

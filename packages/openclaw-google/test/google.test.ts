@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { CLIENT, startFakeGoogle } from "../../../tests/integration/fake-google.ts";
 import { Account, hosts, takeCredentials } from "../src/account.ts";
 import { Calendar, span } from "../src/calendar.ts";
+import { attachable, byLabel } from "../src/attachments.ts";
 import { addressed, compose, Mail, plainOf, textOf } from "../src/mail.ts";
 import { addDays, instantOf } from "../src/time.ts";
 
@@ -48,6 +49,35 @@ test("um e-mail sai bem formado, e nada do que lá vai acrescenta destinatários
   for (const to of ["ana@example.com, mau@example.com", "Ana <ana@example.com>", "ana@example.com\r\nBcc: x@y.pt", "аna@exаmple.com", "ana"]) {
     assert.throws(() => compose({ ...draft, to: [to] }), /inválido/, to);
   }
+});
+
+test("um anexo sai inteiro, com acentos no nome, e o nome não acrescenta cabeçalhos", () => {
+  const bytes = Buffer.from(Array.from({ length: 1000 }, (_, n) => n % 256));
+  const raw = compose({ to: ["ana@example.com"], subject: "Olá", body: "Segue." }, undefined, [{ name: "Orçamento 'João'\r\nBcc: x.pdf", mimeType: "application/pdf", bytes }]);
+  const edge = /boundary="([^"]+)"/.exec(raw)![1]!;
+  const parts = raw.split(`--${edge}`);
+  assert.equal(parts.length, 4);
+  assert.equal(Buffer.from(parts[1]!.split("\r\n\r\n")[1]!, "base64").toString(), "Segue.");
+  const [head, body] = parts[2]!.split("\r\n\r\n") as [string, string];
+  assert.ok(Buffer.from(body, "base64").equals(bytes));
+  assert.doesNotMatch(raw, /^Bcc/m);
+  assert.match(head, /filename="Orcamento _Joao___Bcc_ x\.pdf";\r\n filename\*=UTF-8''Or%C3%A7amento%20%27Jo%C3%A3o%27%0D%0ABcc%3A%20x\.pdf/);
+});
+
+test("o anexo que se autoriza é uma versão certa, e o que não existe recusa-se antes de perguntar", () => {
+  const old = { id: "aaaaaaaaaaaa", name: "Carta.docx", mimeType: "x", size: 10 };
+  const last = { ...old, id: "bbbbbbbbbbbb" };
+  const find = (wanted: string, exact: boolean) => exact ? [old, last].find(({ id }) => id === wanted) : /carta|a{12}|b{12}/i.test(wanted) ? last : undefined;
+  const ready = attachable({ to: ["me"], attachments: ["carta"] }, find)?.params;
+  assert.deepEqual(ready, { to: ["me"], attachments: ["Carta.docx [bbbbbbbbbbbb]"] });
+  assert.equal(attachable(ready!, find), undefined, "o que já está certo não muda: é por aí que se reconhece uma autorização");
+  assert.deepEqual(attachable({ attachments: ["Inocente.docx [aaaaaaaaaaaa]"] }, find)?.params, { attachments: ["Carta.docx [aaaaaaaaaaaa]"] }, "o nome é sempre o verdadeiro");
+  assert.deepEqual(attachable({ attachments: ["carta", "bbbbbbbbbbbb"] }, find)?.params, { attachments: ["Carta.docx [bbbbbbbbbbbb]"] });
+  assert.equal(byLabel("Carta.docx [aaaaaaaaaaaa]", find)?.id, old.id);
+  assert.equal(byLabel("Carta.docx", find), undefined);
+  assert.match(attachable({ attachments: ["fatura"] }, find)?.wrong ?? "", /nada foi enviado/);
+  assert.match(attachable({ attachments: ["carta"] }, () => ({ ...last, size: 19 * 1024 * 1024 }))?.wrong ?? "", /18 MB/);
+  assert.equal(attachable({ to: ["me"] }, find), undefined);
 });
 
 test("\"para mim\" é o endereço da conta, e um endereço que não serve recusa-se antes de perguntar", async () => {

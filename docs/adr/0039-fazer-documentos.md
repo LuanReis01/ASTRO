@@ -31,6 +31,6 @@ O dono quer pedir, por voz ou por texto, "faz uma folha com as despesas do mês"
 - **Os ficheiros ficam um ano na VM.** Vão nas cópias de segurança.
 - **Só muda documentos que ele fez.** Um Word ou Excel enviado pela pessoa continua a ser recusado.
 - **Não põe imagens, gráficos nem logótipos**, e o máximo são 30 000 letras.
-- **Não guarda no PC nem anexa a um e-mail.** Baixa-se pela página.
+- **Não guarda no PC.** Baixa-se pela página ou [segue por e-mail](0021-google.md).
 - **A letra dos PDFs não tem emojis**, que são retirados.
 - **Testado com o OpenClaw e o Chrome verdadeiros e modelos falsos.** Os ficheiros foram abertos com o LibreOffice. Falta ver no Word e no Excel, num iPhone e com o Claude a escrever.

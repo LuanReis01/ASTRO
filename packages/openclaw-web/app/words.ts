@@ -70,7 +70,7 @@ const NAMES: Readonly<Record<string, string>> = {
   content: "conteúdo", origin: "origem", kind: "tipo", name: "nome", use_when: "quando usar", steps: "passos",
   date: "data", time: "hora", in_minutes: "daqui a (minutos)", repeat: "repete", days: "dias",
   task: "pedido", tasks: "tarefas",
-  to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail",
+  to: "para", cc: "cópia", subject: "assunto", body: "texto", reply_to: "responde ao e-mail", attachments: "anexos",
   title: "título", duration_minutes: "duração (minutos)", location: "local", notes: "notas",
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   do: "fazer", alexa: "Alexa", text: "texto",
