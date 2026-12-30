@@ -17,6 +17,7 @@ A fase 5 pede agentes especializados, com o ASTRO a decidir quando usar cada um.
 - **Os relatórios de pesquisa e de documentos são conteúdo externo.** Depois deles, guardar na memória, criar eventos e mudar a lista passam a pedir aprovação, como depois de uma pesquisa.
 - **A lista de tarefas fica na base de dados da memória** e entra nas cópias de segurança. Nada se apaga: uma tarefa conclui-se ou põe-se de parte. As de hoje e as atrasadas entram no resumo da manhã.
 - **Os agentes usam sempre o Claude Pro.** São trabalhos de raciocínio. Se o plano se esgotar, o ASTRO diz, em vez de trocar por um modelo mais fraco sem avisar.
+- **Um quarto agente, o de programação**, escreve e prova programas numa caixa isolada (2026-12-30, [decisão 47](0047-oficina.md)).
 - **Cada trabalho tem limites:** 5 minutos, 8 pesquisas e 20 páginas na pesquisa, contando as que não abrem, 5 minutos e 20 leituras nos documentos, 3 minutos e 12 consultas nas tarefas, e 3 agentes ao mesmo tempo.
 - **O agente corre em nome do plugin e não da mensagem.** Assim não herda a autoridade do dono, e pára quando este interrompe a resposta.
 - **O agente pesquisa e lê páginas com uma só ferramenta, `astro_web_read`** (2026-12-30). Faz até 3 pesquisas e abre até 5 páginas ao mesmo tempo, já com as melhores dos resultados. Substitui o `web_fetch`, que abria uma página de cada vez mesmo quando o agente pedia várias juntas: na VM, com as primeiras páginas já lidas em 1,3 segundos, o agente ainda gastou mais 30, em 8 pesquisas e 13 páginas.

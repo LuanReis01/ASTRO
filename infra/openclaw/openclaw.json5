@@ -14,7 +14,7 @@
     entries: {
       // Sem "workspace" aqui, o OpenClaw procurava a identidade em agents/astro/main e o ASTRO ficava sem ela.
       // Sem ferramentas de ficheiros não podia usar nenhuma "skill", e o OpenClaw procurava-as em cada mensagem.
-      main: { workspace: "/opt/astro/agents/astro", skills: [], tools: { deny: ["astro_web_read"] } },
+      main: { workspace: "/opt/astro/agents/astro", skills: [], tools: { deny: ["astro_web_read", "astro_code_run"] } },
       pesquisa: { workspace: "/opt/astro/agents/pesquisa", skills: [], tools: {
         allow: ["web_search", "astro_web_read"],
         // O Claude pesquisa com o astro_web_read, que faz tudo de uma vez. O web_search é para o modelo gratuito, que não abre páginas.
@@ -22,6 +22,7 @@
       } },
       documentos: { workspace: "/opt/astro/agents/documentos", skills: [], tools: { allow: ["astro_document_pages"] } },
       tarefas: { workspace: "/opt/astro/agents/tarefas", skills: [], tools: { allow: ["astro_tasks"] } },
+      programacao: { workspace: "/opt/astro/agents/programacao", skills: [], tools: { allow: ["astro_code_run"] } },
     },
   },
   gateway: {
@@ -62,12 +63,15 @@
       // Só os agentes as veem: ver "entries", acima.
       "astro_web_read",
       "astro_document_pages",
+      "astro_code_run",
       "astro_agent_research",
       "astro_research_long",
       "astro_agent_document",
       "astro_agent_plan",
       "astro_tasks",
       "astro_projects",
+      // Os programas correm no serviço astro-oficina, isolado (ver docs/adr/0047-oficina.md).
+      "astro_code",
       "astro_memory_search",
       "astro_memory_save",
       "astro_memory_correct",

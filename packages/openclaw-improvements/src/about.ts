@@ -8,6 +8,7 @@ const TODAY = [
   "agenda: lembretes, tarefas agendadas e resumo da manhã",
   "pesquisa na internet",
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",
+  "agente de programação: escreve programas em Python ou JavaScript, prova-os num serviço isolado da VM, sem rede, e guarda-os para voltar a correr",
   "lista de tarefas por projeto, com prazos, e projetos acompanhados com objetivo, diário e próximo passo",
   "ler PDFs, fotos, Word e planilhas enviados na página, e fazer documentos Word, Excel e PDF",
   "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada",
