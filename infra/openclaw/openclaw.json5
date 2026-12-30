@@ -199,7 +199,7 @@
       // Só mostra o ecrã se a mensagem da pessoa o pedir, por isso tem de a ler.
       "astro-screen": { enabled: true, hooks: { allowConversationAccess: true } },
       "astro-pc": { enabled: true, config: { dataDir: "/var/lib/astro/pc" } },
-      // Diz ao modelo que documentos há na conversa. Os enviados ficam 30 dias, os feitos por ele um ano, e não vão nas cópias de segurança.
+      // Diz ao modelo que documentos há na conversa. Os enviados ficam 30 dias e os feitos por ele um ano.
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar a triagem do e-mail.
       "astro-google": { enabled: true, hooks: { allowConversationAccess: true } },

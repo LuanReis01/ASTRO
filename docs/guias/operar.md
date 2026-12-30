@@ -112,7 +112,7 @@ Para quando a antiga já não existe.
 2. Copiar do PC a cópia mais recente: `scp -i "$HOME\.ssh\astro_oci" "$HOME\ASTRO-copias\FICHEIRO" ubuntu@astro:`
 3. Na VM: `sudo astro copia repor ~/FICHEIRO`, com a chave das cópias.
 
-Voltam a memória, as conversas, os dispositivos, o token, as contas de IA e o registo de decisões. A conta Claude é a exceção: entra-se outra vez com `sudo astro modelo claude`. A rede privada liga-se de novo no passo 2 do guia.
+Voltam a memória, as conversas, os documentos, os dispositivos, os nomes dos aparelhos da rede de casa, o token, as contas de IA e o registo de decisões. A conta Claude é a exceção: entra-se outra vez com `sudo astro modelo claude`. A rede privada liga-se de novo no passo 2 do guia.
 
 ## Atualizar
 

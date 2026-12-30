@@ -277,6 +277,8 @@ documentos() {
   ! journalctl -u astro-gateway | grep -i "astro-documents" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail"
 }
 teste "documentos: a pasta é só do ASTRO e o plugin arranca" documentos
+# Sem isto, repetia o mesmo aviso ao reiniciar.
+teste "avarias: o serviço consegue guardar o que já avisou" setpriv --reuid=astro --regid=astro --init-groups bash -c 'echo "{}" >/var/lib/astro/vigia/avarias.json'
 pc() {
   [[ $(stat -c '%a %U' /var/lib/astro/pc) == "700 astro" ]] || return 1
   ! journalctl -u astro-gateway | grep -i "astro-pc" | sed 's/FailedCount=0\.0//g' | grep -iE "error|fail" || return 1
@@ -410,6 +412,15 @@ age-keygen -o "$trabalho/outra.key" 2>/dev/null
 age-keygen -y "$trabalho/copia.key" >/etc/astro/copia.pub
 segredo() { grep '^AGE-SECRET-KEY-' "$trabalho/$1.key"; }
 echo '{"name":"PC de teste","keyHash":"00","since":"2026-12-28T00:00:00Z"}' | runuser -u astro -- tee /var/lib/astro/pc/computador.json >/dev/null
+echo '{"devices":{"02:00:00:00:00:01":{"number":1,"name":"Tablet da sala","ip":"192.168.1.9","first":1,"last":1,"told":true}}}' | runuser -u astro -- tee /var/lib/astro/pc/rede.json >/dev/null
+# Um documento como o ASTRO o guarda.
+documento() { # documento ID TEXTO
+  runuser -u astro -- mkdir -m 700 "/var/lib/astro/documentos/$1"
+  echo "{\"id\":\"$1\",\"name\":\"$2.pdf\",\"kind\":\"pdf\",\"pages\":1,\"mimeType\":\"application/pdf\",\"size\":5,\"at\":$(date +%s)000,\"sentAt\":$(date +%s)000,\"sendId\":\"teste\",\"sessionKey\":\"agent:main:main\"}" |
+    runuser -u astro -- tee "/var/lib/astro/documentos/$1/sobre.json" >/dev/null
+  echo "$2" | runuser -u astro -- tee "/var/lib/astro/documentos/$1/ficheiro" >/dev/null
+}
+documento 0a1b2c3d4e5f carta
 teste "cópia: cria com o serviço a trabalhar" astro copia criar
 copia=$(find /var/backups/astro -name '*.age' | sort | tail -1)
 teste "cópia: está cifrada" bash -c "head -c 21 '$copia' | grep -q age-encryption.org && ! grep -qa '$(token)' '$copia'"
@@ -432,10 +443,11 @@ repor_em_limpo() {
   systemctl stop astro-gateway astro-monitor.timer
   (cd / && runuser -u postgres -- dropdb --force astro) || return 1
   systemctl stop astro-casa 2>/dev/null
-  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /var/lib/astro/pc /etc/astro /var/lib/astro-casa
+  rm -rf /var/lib/astro/openclaw /var/lib/astro/policy /var/lib/astro/pc /var/lib/astro/documentos /etc/astro /var/lib/astro-casa
   instalar >"$trabalho/instalar2.log" 2>&1 || { tail -30 "$trabalho/instalar2.log"; return 1; }
   [[ $(token) != "$token_antigo" && $(identidade) != "$identidade_antiga" ]] || { echo "o ambiente não ficou limpo"; return 1; }
   ! recordar || { echo "a memória não ficou limpa"; return 1; }
+  documento ffffffffffff depois
   segredo copia | astro copia repor "$copia" >"$trabalho/repor.log" 2>&1 || { cat "$trabalho/repor.log"; return 1; }
   grep -F "falta entrar outra vez na conta Claude" "$trabalho/repor.log" || return 1
   [[ $(token) == "$token_antigo" ]] || { echo "token não reposto"; return 1; }
@@ -443,9 +455,24 @@ repor_em_limpo() {
   jq -e '.agents.defaults.model.primary == "workers-ai/@cf/google/gemma-4-26b-a4b-it"' /etc/astro/openclaw/modelo.json5 || return 1
   grep -qxF "CLOUDFLARE_API_TOKEN=$token_ia" /etc/astro/modelo.env && astro google testar || return 1
   grep -qF "PC de teste" /var/lib/astro/pc/computador.json && [[ $(stat -c '%a %U' /var/lib/astro/pc/computador.json) == "600 astro" ]] || { echo "o PC não ficou registado"; return 1; }
+  grep -qF "Tablet da sala" /var/lib/astro/pc/rede.json && [[ $(stat -c '%a %U' /var/lib/astro/pc/rede.json) == "600 astro" ]] || { echo "os nomes da rede de casa não vieram"; return 1; }
+  # Volta o que havia na cópia, e o de agora fica guardado à parte.
+  grep -qx carta /var/lib/astro/documentos/0a1b2c3d4e5f/ficheiro && [[ ! -e /var/lib/astro/documentos/ffffffffffff && $(stat -c '%a %U' /var/lib/astro/documentos) == "700 astro" && -z $(find /var/lib/astro/documentos ! -user astro) ]] || { ls -laR /var/lib/astro/documentos; return 1; }
+  compgen -G '/var/lib/astro/antes-de-repor-*/documentos/ffffffffffff/ficheiro' || { echo "os documentos de antes não ficaram guardados"; return 1; }
   compgen -G '/var/lib/astro/policy/reposto-*audit.jsonl' && pronto && recordar && grep -qx "ASTRO_VOICE=faber" /etc/astro/voz.env
 }
 teste "cópia: repõe tudo numa instalação limpa" repor_em_limpo
+nao_arranca() { # uma cópia com que o Gateway não arranca não pode deixar nada trocado
+  local abrir=$trabalho/abrir
+  mkdir "$abrir" && age -d -i "$trabalho/copia.key" "$copia" | tar -x -C "$abrir" || return 1
+  echo '{ invalida: ' >"$abrir/astro/etc/openclaw/modelo.json5"
+  tar -C "$abrir" -c astro openclaw | age -R /etc/astro/copia.pub -o "$trabalho/nao-arranca.age"
+  documento eeeeeeeeeeee novo
+  sed -i 's/Tablet da sala/Tablet do quarto/' /var/lib/astro/pc/rede.json
+  falha_com "Voltou aos dados anteriores" bash -c "grep '^AGE-SECRET-KEY-' '$trabalho/copia.key' | astro copia repor '$trabalho/nao-arranca.age'" || return 1
+  grep -qx novo /var/lib/astro/documentos/eeeeeeeeeeee/ficheiro && grep -qF "Tablet do quarto" /var/lib/astro/pc/rede.json && pronto && recordar
+}
+teste "cópia: se o ASTRO não arranca com ela, volta tudo ao que estava" nao_arranca
 if [[ ${TESTE_CASA:-} == 1 ]]; then
   casa_reposta() { astro casa testar && casa_acender; }
   teste "casa: a cópia repõe as ligações" casa_reposta

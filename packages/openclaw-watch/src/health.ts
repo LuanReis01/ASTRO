@@ -165,9 +165,12 @@ export function newsIn(problems: readonly Problem[], told: Told, awake: boolean,
 /** Fica num ficheiro e não na base de dados, que pode ser o que avariou. */
 export class ToldFile {
   readonly #file: string;
+  /** O último, mesmo que não tenha ficado escrito: com o disco cheio, o mesmo aviso saía a cada minuto. */
+  #last: Told | undefined;
   constructor(file: string) { this.#file = file; }
 
   read(): Told {
+    if (this.#last) return this.#last;
     try {
       return JSON.parse(readFileSync(this.#file, "utf8")) as Told;
     } catch (error) {
@@ -177,6 +180,7 @@ export class ToldFile {
   }
 
   write(told: Told): void {
+    this.#last = told;
     mkdirSync(dirname(this.#file), { recursive: true, mode: 0o700 });
     writeFileSync(`${this.#file}.novo`, JSON.stringify(told), { mode: 0o600 });
     renameSync(`${this.#file}.novo`, this.#file);

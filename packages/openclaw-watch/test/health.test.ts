@@ -122,6 +122,22 @@ describe("os avisos", () => {
   });
 });
 
+test("um aviso já dado não se repete, mesmo sem se conseguir guardar", () => {
+  const dir = mkdtempSync(join(tmpdir(), "astro-estado-"));
+  try {
+    // Uma pasta que não se pode criar.
+    const told = new ToldFile(join(dir, "ficheiro", "avarias.json"));
+    const before = told.read();
+    writeFileSync(join(dir, "ficheiro"), "");
+    const problems = [{ name: "voz", since: 0 }];
+    const now = 3_600_000;
+    const first = newsIn(problems, before, true, now);
+    assert.ok(first.news);
+    assert.throws(() => told.write(first.told), { code: "EEXIST" });
+    assert.equal(newsIn(problems, told.read(), true, now + 60_000).news, undefined);
+  } finally { rmSync(dir, { recursive: true }); }
+});
+
 test("os ficheiros: em falta ou estragados não derrubam nada", () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-estado-"));
   try {
