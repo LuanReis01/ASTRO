@@ -15,6 +15,7 @@ O dono quer dizer "lembra-me às 18h" ou "todos os dias às 8h faz isto", e rece
 - **Uma tarefa corre numa conversa à parte**, com o que a memória sabe e a agenda do dia, e entrega o resultado na conversa onde foi pedida. Só pode consultar: não guarda, não marca, não cancela e não envia nada.
 - **Depois de ler conteúdo externo, marcar ou cancelar pede aprovação.** Uma tarefa age mais tarde em nome do dono, e um texto malicioso podia marcá-la. Se o resultado de uma tarefa passou por conteúdo externo, a conversa que o recebe fica marcada como tal.
 - **Um lembrete com as palavras que a pessoa acabou de dizer não volta a perguntar (2026-12-29)**, mesmo depois de conteúdo externo. As notícias e as pesquisas marcam a conversa, e depois delas cada lembrete pedia um clique. Um lembrete só a avisa a ela, e desfaz-se. Uma tarefa, que o ASTRO faria sozinho, continua a perguntar.
+- **Se a conversa foi apagada, o aviso fica na mais recente que exista (2026-12-30).** Vale para lembretes, tarefas, e-mails, compromissos, notícias, vigias, pesquisas longas e melhorias: todos escrevem por `postNotice`. Não contam as conversas de agentes, de testes no terminal, arquivadas ou privadas.
 - **O resumo da manhã vai com a primeira mensagem do dia**, que começa às 4h, e não gasta um pedido a mais. Sem nada marcado, não há resumo.
 - **O modelo recebe as horas em cada mensagem.** O OpenClaw só lhe diz a data, e "daqui a 20 minutos" falhava.
 - **Se o ASTRO esteve parado**, cada entrada avisa uma vez ao voltar e diz para quando era.

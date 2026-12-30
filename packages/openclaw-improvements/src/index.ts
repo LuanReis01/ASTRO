@@ -1,4 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { postNotice } from "@astro/openclaw-agenda/post";
 import { isStopped, isTalk } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
@@ -111,18 +112,9 @@ export default definePluginEntry({
       else warn(`a melhoria ${next.number} não foi entregue: ${outcome.kind === "failed" ? outcome.why : "volto a tentar"}`);
     }
 
-    /** Escreve na conversa, uma só vez. Falso se ainda não há onde escrever. */
-    async function post(sessionKey: string | null, text: string, key: string): Promise<boolean> {
-      // Sem nenhuma conversa ainda, espera pela primeira.
-      if (sessionKey === null) return false;
-      const { system } = api.runtime;
-      const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
-      // A conversa foi apagada: a próxima em que ele falar toma o lugar dela.
-      if (!generation) return false;
-      const result = await system.postSessionNotice({ generation, notice: { type: "improvements", text, data: {} }, idempotencyKey: `astro-improvements:${key}` });
-      if (result.status === "failed") throw new Error(String(result.error));
-      return result.status === "posted";
-    }
+    /** Escreve na conversa, uma só vez. Sem nenhuma conversa ainda, espera pela primeira. */
+    const post = async (sessionKey: string | null, text: string, key: string) =>
+      sessionKey === null ? undefined : postNotice(api.runtime, sessionKey, { type: "improvements", text }, `astro-improvements:${key}`);
 
     async function tell(): Promise<void> {
       const delivery = await improvements.untoldDelivery();
@@ -130,9 +122,10 @@ export default definePluginEntry({
         await improvements.toldDelivery(delivery.number);
       }
       const news = await improvements.untold();
-      if (!news || !await post(news.sessionKey, bodyOf(news), news.id)) return;
+      const sessionKey = news && await post(news.sessionKey, bodyOf(news), news.id);
+      if (!news || !sessionKey) return;
       await improvements.told(news.id);
-      const alert = alertOf(news, news.sessionKey!);
+      const alert = alertOf(news, sessionKey);
       if (alert) await askAlert(alert).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
     }
 

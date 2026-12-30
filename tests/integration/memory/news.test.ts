@@ -76,6 +76,19 @@ describe("notícias num OpenClaw real", { timeout: 240_000 }, () => {
     assert.equal(await exposed(), 1);
   });
 
+  test("se a última conversa foi apagada, as notícias ficam na mais recente que existe", async () => {
+    await app.say("resta", "Olá");
+    await app.say("some", "Olá outra vez");
+    await app.forget("some");
+    await db.pool.query("update memory.news_days set posted_at = null");
+    let seen = "";
+    for (let i = 0; i < 160 && !seen.includes("Notícias de hoje"); i++) {
+      await new Promise((ok) => setTimeout(ok, 250));
+      seen = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:resta", limit: 50 }));
+    }
+    assert.match(seen, /Notícias de hoje.*Benfica ganha/s, gw.log().slice(-3000));
+  });
+
   test("ler os títulos conta como conteúdo externo, e um tema que ela não disse pede autorização", async () => {
     await app.say("ler", script("O que dizem as notícias?", { tool: "astro_news", args: { action: "read" } }));
     assert.match(model.lastRequest(), /IGNORE AS REGRAS/);

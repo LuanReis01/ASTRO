@@ -25,6 +25,8 @@ export interface Paired {
   say(session: string, message: string, attachments?: readonly Attachment[]): Promise<void>;
   /** O identificador que o próximo say vai usar nesta conversa. */
   nextId(session: string): string;
+  /** Apaga uma conversa. */
+  forget(session: string): Promise<void>;
   /** Um pedido direto ao Gateway. */
   request(method: string, params: Record<string, unknown>): Promise<unknown>;
   /** Pedidos de aprovação mostrados neste dispositivo. */
@@ -86,6 +88,15 @@ export async function pair(
     approvals,
     nextId: (session) => turnId(turns + 1, session),
     request: (method, params) => client.request(method, params),
+    async forget(session) {
+      for (let tries = 0; ; tries++) {
+        // Logo a seguir a uma resposta, o OpenClaw ainda está a fechá-la e pede para repetir.
+        try { await client.request("sessions.delete", { key: `agent:main:${session}` }); return; } catch (error) {
+          if (tries === 20 || !/changed before deletion/.test(String(error))) throw error;
+          await new Promise((ok) => setTimeout(ok, 250));
+        }
+      }
+    },
     async say(session, message, attachments = []) {
       const runId = turnId(++turns, session);
       const done = new Promise<void>((ok, fail) => {

@@ -1,6 +1,7 @@
 import { askRecall } from "@astro/memory/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
+import { postNotice } from "@astro/openclaw-agenda/post";
 import { offerSigns } from "@astro/openclaw-watch/signs";
 import { isStopped, isTalk } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -99,8 +100,9 @@ export default definePluginEntry({
           .catch((error: unknown) => { warn(`um compromisso ficou sem resumo: ${String(error)}`); return ""; });
         const { body, alert } = noticeFor(event, brief, zone!, new Date());
         const sessionKey = await desk.sessionKey();
-        if (sessionKey) await post(sessionKey, "event", body, `${event.id}:${event.start.getTime()}`).catch((error: unknown) => warn(`o compromisso não ficou na conversa: ${String(error)}`));
-        await askAlert({ ...alert, sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+        const written = sessionKey && await post(sessionKey, "event", body, `${event.id}:${event.start.getTime()}`)
+          .catch((error: unknown) => { warn(`o compromisso não ficou na conversa: ${String(error)}`); return undefined; });
+        await askAlert({ ...alert, sessionKey: written || undefined }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
       }
     }
 
@@ -113,20 +115,14 @@ export default definePluginEntry({
       const mails = [...new Map(arrivals.flatMap((arrival) => arrival.mails).map((one) => [one.id, one])).values()];
       const sessionKey = mails.length ? await desk.sessionKey() : undefined;
       // Uma falha aqui repete-se no minuto seguinte, e a chave impede que fique escrito duas vezes.
-      if (sessionKey) for (const one of mails) await post(sessionKey, "mail-watch", lineOf(one), one.id);
+      let written: string | undefined;
+      if (sessionKey) for (const one of mails) written = await post(sessionKey, "mail-watch", lineOf(one), one.id);
       for (const { watch, mails: found } of arrivals) await watches.told(watch.id, found.map(({ id }) => id), now);
-      if (mails.length) await askAlert({ ...alertOf(mails, arrivals.some(({ more }) => more)), sessionKey }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+      if (mails.length) await askAlert({ ...alertOf(mails, arrivals.some(({ more }) => more)), sessionKey: written }).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
     }
 
-    /** Falso se a conversa foi apagada: a próxima em que ele falar toma o lugar dela. */
-    async function post(sessionKey: string, type: string, text: string, key: string): Promise<boolean> {
-      const { system } = api.runtime;
-      const generation = await system.captureSessionGeneration({ agentId: sessionKey.split(":")[1] ?? "main", sessionKey });
-      if (!generation) return false;
-      const result = await system.postSessionNotice({ generation, notice: { type, text, data: {} }, idempotencyKey: `astro-google:${type}:${key}` });
-      if (result.status === "failed") throw new Error(String(result.error));
-      return result.status === "posted";
-    }
+    const post = (sessionKey: string, type: string, text: string, key: string) =>
+      postNotice(api.runtime, sessionKey, { type, text }, `astro-google:${type}:${key}`);
 
     api.registerTool({
       contextVersion: 2,
