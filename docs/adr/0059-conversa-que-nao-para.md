@@ -1,4 +1,4 @@
-# 56. Uma conversa que não para à espera do trabalho
+# 59. Uma conversa que não para à espera do trabalho
 
 **Estado:** aceite (2026-12-30). Muda o fim da conversa da [decisão 11](0011-palavra-astro.md) e a hora dos avisos da [decisão 13](0013-avisos.md). Usa a fila da [decisão 50](0050-trabalhos-longos.md).
 
@@ -9,7 +9,7 @@ O dono quer falar com o ASTRO como o El Gato fala com o Claude: pede uma coisa d
 ## Decisão
 
 - **Por voz, o que passa por um agente fica em segundo plano**: pesquisa, documentos, debate, plano e programas. A ferramenta responde logo, e o ASTRO diz numa frase o que ficou a fazer. É o Gateway que sabe que o pedido foi falado, e não o modelo. Um pedido escrito espera pela resposta inteira, como antes.
-- **A mesma fila dos trabalhos longos**, com `kind: errand` (migração 0029). Por isso resistem a um reinício, veem-se em **Tarefas** e param-se da mesma maneira. Correm dois de cada vez, com mais quatro à espera, e não esperam pelos trabalhos longos nem os atrasam.
+- **A mesma fila dos trabalhos longos**, com `kind: errand` (migração 0030). Por isso resistem a um reinício, veem-se em **Tarefas** e param-se da mesma maneira. Correm dois de cada vez, com mais quatro à espera, e não esperam pelos trabalhos longos nem os atrasam.
 - **O agente escreve a conclusão numa primeira linha própria**, e é essa que se ouve. O relatório fica na conversa. No ecrã bloqueado aparece só que acabou.
 - **As notícias dizem-se na primeira pausa.** Chegam às páginas abertas pelo Gateway e pela notificação, com o mesmo `id`, e ouvem-se uma vez.
 - **"Como vai isso?" e "para com isso" não passam pelo modelo**, se vierem da página do dono e houver algo a decorrer. O que se responde é o que está na fila. Com vários a decorrer, pergunta qual é para parar. Uma correção ("só até 200 euros") passa pelo modelo, que a acrescenta ao trabalho: um pedido curto recomeça com ela.
