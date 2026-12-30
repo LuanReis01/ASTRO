@@ -24,13 +24,16 @@ export interface Chat {
   readonly busy: boolean;
 }
 
+/** O princípio de um pedido que a pessoa continuou depois de uma pausa, e o envio que o levou. */
+interface Before { readonly text: string; readonly after: string }
+
 export interface Outgoing {
   readonly id: string;
   readonly text: string;
   readonly docs: readonly Doc[];
   readonly failed: boolean;
   /** O que a pessoa disse logo antes, se isto for a continuação. */
-  readonly before?: string | undefined;
+  readonly before?: Before | undefined;
   /** A conversa a que se destina. Numa nova, só se sabe depois de criada. */
   chat?: string;
 }
@@ -531,7 +534,7 @@ export class Store {
   // --- Escrever ---
 
   /** Diz se chegou ao Gateway. */
-  async send(text: string, id: string = crypto.randomUUID(), before?: string): Promise<boolean> {
+  async send(text: string, id: string = crypto.randomUUID(), before?: Before): Promise<boolean> {
     // Escrito ou falado, não espera pelo modelo.
     if (isStopAll(text)) return this.stopAll();
     // Quem fala não vê que um ficheiro ainda está a subir.
@@ -599,7 +602,7 @@ export class Store {
       }
       // Um pedido curto pode ter resposta sem o modelo: uma ordem para a casa, o tempo ou a agenda. Só ao dono.
       // Uma continuação é com o modelo, que sabe o que veio antes.
-      if (message.before) await this.#connection.request("astro.voice.before", { sendId: message.id, text: message.before }).catch(console.error);
+      if (message.before) await this.#connection.request("astro.voice.before", { sendId: message.id, ...message.before }).catch(console.error);
       else if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
@@ -703,7 +706,7 @@ export class Store {
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um pedido. */
-  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou" | "voz-estranha"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou" | "voz-estranha" | "so-na-tela" | "cedo"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
   times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }
@@ -865,6 +868,31 @@ export class Store {
     } catch (error) {
       console.error(error);
       return { problem: "Não consegui falar com o ASTRO. Tente de novo." };
+    }
+  }
+
+  // --- Os dados da pessoa ---
+
+  copyToPc(on: boolean): Promise<boolean> {
+    return this.#connection.request("astro.pc.copy.set", { on }, ACT_MS).then(() => true, (error: unknown) => { console.error(error); return false; });
+  }
+
+  async exportAll(): Promise<File> {
+    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.data.export", {}, 180_000);
+    const response = await fetch(`arquivo/${ticket}`);
+    if (!response.ok) throw new Error(`a exportação respondeu ${response.status}`);
+    const { year, month, day } = Object.fromEntries(new Intl.DateTimeFormat("en", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts().map(({ type, value }) => [type, value]));
+    return new File([await response.blob()], `ASTRO ${year}-${month}-${day}.zip`, { type: "application/zip" });
+  }
+
+  /** Diz o que ficou por apagar. */
+  async eraseAll(pin: string): Promise<{ readonly left: readonly string[]; readonly problem?: undefined } | { readonly problem: string }> {
+    try {
+      const answer = await this.#connection.request<{ ok: true; left: string[] } | { ok: false } & Refusal>("astro.data.erase", { pin }, ACT_MS);
+      return answer.ok ? { left: answer.left } : { problem: refusal(answer) };
+    } catch (error) {
+      console.error(error);
+      return { problem: "Não consegui apagar. Nada mudou, ou só uma parte: veja a memória e tente de novo." };
     }
   }
 

@@ -12,12 +12,16 @@ const UNCLOSED = /<\|channel>[\s\S]*$/;
 const MARK = /<\|[a-z_"]{1,20}\|?>|<[a-z_]{1,20}\|>/g;
 /** O fim do texto ainda pode vir a ser uma marca. */
 const MAYBE = /<(?:\||\|?[a-z_"]{1,20}\|?)?$/;
+/** A chamada a uma ferramenta escrita como texto, a imitar o histórico: "[tool call id=… name=astro_home_sync] {…}". Lia-se em voz alta. */
+const TYPED = /\[tool call[\s\S]*$/;
+const MAYBE_TYPED = /\[(?:t(?:o(?:o(?:l(?: (?:c(?:a(?:l)?)?)?)?)?)?)?)?$/;
+const typedCall = (text: string) => TYPED.test(text);
 
 /** O texto sem as marcas internas do modelo. A meio, segura o que ainda pode ser uma. */
 export function visible(text: string, ended: boolean): string {
-  if (!text.includes("<")) return text;
-  const clean = text.replace(THOUGHT, "").replace(UNCLOSED, "").replace(MARK, "");
-  const shown = clean.replace(ended ? /<\|[a-z_"]*$/ : MAYBE, "");
+  if (!/[<[]/.test(text)) return text;
+  const clean = text.replace(TYPED, "").replace(THOUGHT, "").replace(UNCLOSED, "").replace(MARK, "");
+  const shown = ended ? clean.replace(/<\|[a-z_"]*$/, "") : clean.replace(MAYBE, "").replace(MAYBE_TYPED, "");
   return /^\s*<\|?[a-z_"]+\|?>/.test(text) ? shown.trimStart() : shown;
 }
 
@@ -42,7 +46,7 @@ export function unglue(text: string): Record<string, unknown>[] | undefined {
   return depth === 0 && !text.slice(from).trim() && found.length > 0 ? found : undefined;
 }
 
-const tidy = (answer: Answer, ended: boolean): Answer => answer.content.some((part) => part.type === "text" && part.text.includes("<"))
+const tidy = (answer: Answer, ended: boolean): Answer => answer.content.some((part) => part.type === "text" && /[<[]/.test(part.text))
   ? { ...answer, content: answer.content.map((part) => part.type === "text" ? { ...part, text: visible(part.text, ended) } : part) }
   : answer;
 
@@ -81,7 +85,7 @@ function apart(answer: Answer, heard: ReadonlyMap<number, Heard>): { message: An
 }
 
 /** Arranja o que a Cloudflare manda mal, antes de alguém o usar. */
-export async function* mend(stream: AsyncIterable<Event>, onSplit: () => void): AsyncGenerator<Event> {
+export async function* mend(stream: AsyncIterable<Event>, onSplit: () => void, onTyped: () => void = () => {}): AsyncGenerator<Event> {
   const raw = new Map<number, string>();
   const calls = new Map<number, Heard>();
   for await (const event of stream) {
@@ -114,6 +118,8 @@ export async function* mend(stream: AsyncIterable<Event>, onSplit: () => void): 
         return;
       }
     }
+    // O fim do texto pode só chegar depois do resto, e o que se vê já vem limpo: conta o que se ouviu.
+    if (event.type === "done" && [...raw.values(), ...event.message.content.map((part) => part.type === "text" ? part.text : "")].some(typedCall)) onTyped();
     if (event.type === "done") yield { ...event, message: tidy(event.message, true) };
     else if ("partial" in event && event.partial) yield { ...event, partial: tidy(event.partial, false) } as Event;
     else yield event;

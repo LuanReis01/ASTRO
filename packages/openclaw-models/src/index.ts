@@ -10,6 +10,7 @@ import { readPlan } from "./claude.ts";
 import { stumbles } from "./classify.ts";
 import { Handover } from "./handover.ts";
 import { earlier } from "./history.ts";
+import { pursue, SUGGEST } from "./lacks.ts";
 import { createOpener } from "./opener.ts";
 import { createRouter } from "./router.ts";
 import { Said } from "./said.ts";
@@ -159,8 +160,10 @@ export default definePluginEntry({
           stuck: () => api.logger.info("astro-models: as ferramentas falharam de seguida, respondeu-se com o que havia"),
           promised: (again) => api.logger.info(`astro-models: prometeu e não fez, ${again ? "pediu-se outra vez" : "desistiu-se"}`),
         });
+        const able = pursue(firm, streamFn, (sent) => api.logger.info(`astro-models: disse que não consegue, ${sent ? "e pediu a função" : "e não falta função nenhuma"}`));
         return Object.assign(
-          ((model, context, options) => firm(model, slim(handover.clean(context as Request), said) as typeof context, options)) as typeof streamFn,
+          // A ferramenta das melhorias costuma ir escondida: leva-se à parte, para o caso de faltar uma função.
+          ((model, context, options) => able(model, slim(handover.clean(context as Request), said) as typeof context, options, context.tools?.find(({ name }) => name === SUGGEST))) as typeof streamFn,
           { preservesGenericCompatibility: true as const },
         );
       },

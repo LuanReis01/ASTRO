@@ -1,3 +1,4 @@
+import { offerErase } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { offerDocuments } from "./bridge.ts";
 import { contextFor } from "./context.ts";
@@ -22,7 +23,8 @@ export default definePluginEntry({
       read: (sessionKey, id, range, signal) => readPages(shelf, sessionKey, id, range, signal),
       isNew: (runId) => shelf.sent(runId),
     });
-    registerDoor(api, shelf, "/astro/arquivo");
+    offerErase("documents", async () => shelf.clear());
+    registerDoor(api, shelf, "/astro/arquivo", api.config.agents?.defaults?.userTimezone ?? "UTC");
 
     api.registerTool({
       contextVersion: 2,

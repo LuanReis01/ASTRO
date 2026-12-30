@@ -29,6 +29,8 @@
 | Pensar melhor numa decisão importante | "Quero um crítico, um defensor e um juiz: vendo o carro e ando só de transportes?" Dois agentes defendem lados opostos sem se verem, e um terceiro decide |
 | Planear algo com muitos passos | "Planeia a minha mudança para dia 30 de janeiro". Os passos ficam na lista de tarefas, com prazos |
 | Ensinar uma maneira de fazer | "Aprende como quero os dossiês de compra: três opções, custo por ano, e nunca lojas sem devolução." Depois basta "faz um dossiê de compra de uma máquina de lavar". Vê-se em **Memória**, na página |
+| Ler a memória no PC | Na página, **Memória**, **Ligar a cópia no PC**. Aparece a pasta `Memória do ASTRO` na tua pasta de utilizador. No Obsidian: **Abrir pasta como cofre** |
+| Levar ou apagar tudo | Na página, **Memória**, no fim: **Exportar tudo** e **Apagar tudo…** (pede o PIN) |
 | Usar a lista de tarefas | "Põe na lista comprar tinta", "o que tenho para fazer?", "já comprei a tinta". As de hoje entram no resumo da manhã. Para tocar a uma hora certa, pedir um lembrete |
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
 | O ASTRO diz que o Google recusou a ligação | `sudo astro google testar` diz porquê. Mudar a palavra-passe do Google retira o acesso: correr `sudo astro google` outra vez |
@@ -166,6 +168,8 @@ Os lembretes que passaram enquanto esteve parado aparecem uma vez, quando ele vo
 Se a VM antiga desaparecer sem aviso, é o mesmo, com a cópia mais recente que houver no PC.
 
 ## Atualizar
+
+Com as [atualizações ligadas](../../infra/melhorias/atualizar.md), o ASTRO avisa quando há uma versão nova e instala-a com o teu sim. À mão continua a ser assim:
 
 Correr o instalador novo por cima do antigo. Se o Ubuntu estiver a instalar atualizações sozinho, o instalador espera até 15 minutos. Antes de mudar qualquer coisa, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia. Se a versão instalada estiver tão avariada que a cópia não se consiga fazer, `sudo ASTRO_SEM_COPIA=1 ./astro/infra/host/instalar.sh` avança sem ela.
 

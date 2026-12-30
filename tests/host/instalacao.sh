@@ -241,6 +241,19 @@ travao_da_pagina() {
 }
 teste "soltar na VM desfaz também a paragem da página, e o PIN apaga-se" travao_da_pagina
 
+# --- Apagar tudo ---
+# Como a página faz: deixa o pedido e termina o processo. O systemd volta a abrir o serviço, e o que lá estava já não existe.
+apagar_conversas() {
+  local estado=/var/lib/astro/openclaw casa=/var/lib/astro/casa pedido=/var/lib/astro/policy/apagar-conversas
+  setpriv --reuid=astro --regid=astro --init-groups bash -c "mkdir -p $casa/.claude/projects && touch $estado/agents/conversa-de-teste $casa/.claude/projects/conversa-de-teste $casa/.claude/fica && touch $pedido" || return 1
+  kill -TERM "$(systemctl show -p MainPID --value astro-gateway)"
+  sleep 2
+  esperar 120 systemctl is-active --quiet astro-gateway && pronto || return 1
+  [[ ! -e $pedido && ! -e $estado/agents/conversa-de-teste && ! -e $casa/.claude/projects && -e $casa/.claude/fica ]] || { ls -la $estado/agents $casa/.claude; return 1; }
+  rm "$casa/.claude/fica"
+}
+teste "apagar tudo: as conversas saem do disco antes de o serviço reabrir" apagar_conversas
+
 # --- Modelo ---
 modelo_mau() { falha_com "não parece uma chave" bash -c 'echo curta | astro modelo anthropic anthropic/claude-sonnet-5-6' && falha_com "tem de começar por" bash -c 'echo x | astro modelo openai anthropic/x'; }
 teste "modelo: recusa dados errados" modelo_mau
@@ -565,6 +578,108 @@ atualizar_copia() { # a mesma versão não faz cópia; outra faz, e sem consegui
   [[ $(copias) == $((antes + 1)) && $(</opt/astro/VERSAO) != anterior ]] && pronto && recordar
 }
 teste "atualizar faz sempre uma cópia primeiro, e sem ela não avança" atualizar_copia
+
+# --- Atualizar com um sim do dono ---
+github=$trabalho/github
+codigo_github=github_pat_teste
+avisos=/var/lib/astro/atualizacao
+mkdir "$github"
+export ASTRO_GITHUB_FALSO=http://127.0.0.1:8790
+/opt/astro/node/bin/node "$aqui/github-falso.mjs" 8790 "$codigo_github" "$github" &
+github_pid=$!
+corrida() { # corrida VERSAO [RAMO] [EVENTO]
+  jq -n --arg v "$1" --arg b "${2:-main}" --arg e "${3:-push}" \
+    '{id: 5, head_branch: $b, event: $e, conclusion: "success", head_sha: ($v + "0000000000000000000000000000"), head_repository: {full_name: "LuanReis01/ASTRO"}}'
+}
+construir() { # construir VERSAO [COMANDO...] : um pacote mais novo, como o GitHub o entrega. O comando corre na pasta dele.
+  local pasta=$trabalho/construir versao=$1
+  shift
+  rm -rf "$pasta" && mkdir "$pasta" && cp -r "$trabalho/astro" "$pasta/" || return 1
+  echo "$versao" >"$pasta/astro/VERSAO"
+  echo $(($(</opt/astro/DATA) + 60)) >"$pasta/astro/DATA"
+  if (($#)); then (cd "$pasta/astro" && "$@") || return 1; fi
+  tar -C "$pasta" -czf "$pasta/astro-instalador.tar.gz" astro
+  (cd "$pasta" && python3 -m zipfile -c "$github/pacote.zip" astro-instalador.tar.gz)
+  corrida "$versao" | jq -s . >"$github/corridas.json"
+}
+atualizar_ligar() {
+  construir bbbbbbbbbbbb || return 1
+  falha_com "começa por github_pat_" bash -c "echo x | astro atualizar" || return 1
+  falha_com "não aceitou o código" bash -c "echo github_pat_errado | astro atualizar" || return 1
+  [[ ! -e /etc/astro/atualizar.env ]] || return 1
+  echo "$codigo_github" | astro atualizar >"$trabalho/atualizar.txt" 2>&1 || { cat "$trabalho/atualizar.txt"; return 1; }
+  ! grep -qF "$codigo_github" "$trabalho/atualizar.txt" && [[ $(stat -c '%a %U' /etc/astro/atualizar.env) == "600 root" ]] && systemctl is-enabled --quiet astro-procurar.timer
+}
+teste "atualizações: liga com um código que só lê, e protege-o" atualizar_ligar
+# O temporizador procurava no GitHub verdadeiro.
+systemctl stop astro-procurar.timer astro-procurar.service
+atualizar_recusar() { # nada fora do main, estragado ou mais antigo chega a ser oferecido
+  { corrida cccccccccccc outro; corrida cccccccccccc main pull_request; } | jq -s . >"$github/corridas.json"
+  astro atualizar procurar | grep -F "Ainda não há" || return 1
+  corrida cccccccccccc | jq -s . >"$github/corridas.json"
+  falha_com "não é da versão" astro atualizar procurar || return 1
+  corrida bbbbbbbbbbbb | jq -s . >"$github/corridas.json"
+  printf 'sha256:%064d' 0 >"$github/soma.txt"
+  falha_com "não corresponde ao que o GitHub construiu" astro atualizar procurar || return 1
+  rm "$github/soma.txt"
+  local data
+  data=$(</opt/astro/DATA)
+  echo 9999999999 >/opt/astro/DATA
+  astro atualizar procurar | grep -F "é mais nova" || return 1
+  echo "$data" >/opt/astro/DATA
+  [[ ! -e $avisos/pronta.json && ! -e /var/lib/astro-atualizar/novo && -z $(compgen -G '/var/lib/astro-atualizar/tmp.*') ]]
+}
+teste "atualizações: recusa o que não veio do main, está estragado ou é mais antigo" atualizar_recusar
+como_gateway() { setpriv --reuid=astro --regid=astro --init-groups "$@"; }
+atualizar_oferecer() {
+  astro atualizar procurar && jq -e '.versao == "bbbbbbbbbbbb" and (.novidades | length > 0)' "$avisos/pronta.json" || return 1
+  astro atualizar procurar | grep -F "nada de novo" || return 1
+  como_gateway cat "$avisos/pronta.json" >/dev/null || return 1
+  # O ASTRO não muda o que o root lá deixou, nem lê o pacote.
+  ! como_gateway bash -c "echo x >$avisos/pronta.json || rm -f $avisos/pronta.json || mv $avisos/pronta.json $avisos/outra.json || ls /var/lib/astro-atualizar" 2>/dev/null
+}
+teste "atualizações: oferece a versão, sem o ASTRO a poder trocar" atualizar_oferecer
+resultado() { jq -r '"\(.versao) \(.resultado)"' "$avisos/resultado.json" 2>/dev/null; }
+pedir() { como_gateway bash -c "echo -n $1 >$avisos/pedido"; }
+atualizar_acabou() { [[ ! -e $avisos/pedido && $(systemctl is-active astro-atualizar) != activating && $(resultado) == "$1" ]]; }
+atualizar_outra() {
+  local antes
+  antes=$(</opt/astro/VERSAO)
+  pedir dddddddddddd
+  esperar 30 bash -c "[[ ! -e $avisos/pedido ]]" || return 1
+  sleep 3
+  [[ $(</opt/astro/VERSAO) == "$antes" && ! -e $avisos/resultado.json ]] && pronto
+}
+teste "atualizações: um pedido para outra versão não faz nada" atualizar_outra
+systemctl reset-failed astro-atualizar 2>/dev/null
+atualizar_bem() {
+  pedir bbbbbbbbbbbb
+  esperar 900 atualizar_acabou "bbbbbbbbbbbb instalada" || { resultado; journalctl -u astro-atualizar -n 40 --no-pager; return 1; }
+  [[ $(</opt/astro/VERSAO) == bbbbbbbbbbbb && $(</var/lib/astro-atualizar/instalado/astro/VERSAO) == bbbbbbbbbbbb && ! -e /var/lib/astro-atualizar/ponto && ! -e $avisos/pronta.json ]] && pronto && recordar
+}
+teste "atualizações: com o sim, instala e continua a saber tudo" atualizar_bem
+estragar() { # muda a base de dados e a configuração, e depois não arranca
+  echo 'create table memory.sobra (x int); delete from memory.facts;' >packages/openclaw-memory/migrations/9999_estraga.sql
+  echo 'throw new Error("estragado");' >packages/openclaw-plugin/dist/index.js
+}
+atualizar_mal() {
+  local antes
+  antes=$(sha256sum /etc/astro/gateway.env /etc/astro/openclaw/base.json5)
+  construir eeeeeeeeeeee estragar && astro atualizar procurar || return 1
+  pedir eeeeeeeeeeee
+  esperar 1500 atualizar_acabou "eeeeeeeeeeee falhou" || { resultado; journalctl -u astro-atualizar -n 60 --no-pager; return 1; }
+  journalctl -u astro-atualizar --no-pager | grep -F "9999_estraga" || echo "aviso: a migração estragada não aparece no registo"
+  [[ $(</opt/astro/VERSAO) == bbbbbbbbbbbb && $antes == "$(sha256sum /etc/astro/gateway.env /etc/astro/openclaw/base.json5)" && ! -e /var/lib/astro-atualizar/ponto ]] || return 1
+  [[ -z $(cd / && runuser -u astro -- psql -qAtX -d astro -c "select to_regclass('memory.sobra')") ]] || { echo "a migração ficou"; return 1; }
+  pronto && recordar || return 1
+  astro atualizar procurar | grep -F "nada de novo"
+}
+teste "atualizações: se a versão não arranca, volta à anterior com os dados de antes, e não a oferece outra vez" atualizar_mal
+systemctl reset-failed astro-atualizar 2>/dev/null
+atualizar_desligar() { astro atualizar desligar && [[ ! -e /etc/astro/atualizar.env ]] && ! systemctl is-enabled --quiet astro-procurar.timer && pronto; }
+teste "atualizações: desligar apaga o código" atualizar_desligar
+kill "$github_pid"
+unset ASTRO_GITHUB_FALSO
 casa_desligar() {
   astro casa desligar && [[ ! -e /etc/astro/casa.env && ! -e /var/lib/astro-casa ]] && ! systemctl is-active --quiet astro-casa && [[ ! -e /run/astro-casa-contas.sock ]] &&
     [[ -z $(podman images -q) ]] && astro estado | grep -F "sudo astro casa luz" && pronto

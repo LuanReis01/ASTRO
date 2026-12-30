@@ -18,6 +18,8 @@ const READS = /^(?:web_|session|memory_|get_|astro_(?:weather|tools_open|screen_
 /** A pessoa ou as regras disseram que não. O resto são erros nos dados, que uma nova tentativa corrige com outras palavras. */
 const REFUSED = /approv|denied|blocked|ASTRO:|autoriza/i;
 const UNSURE = /não confirmou|pode tê-la cumprido|^(?!.*não chegou a receber).*não respondeu/is;
+/** Não chegou a perguntar-se à pessoa: faltou um dado certo. */
+const FIXABLE = /corrija e chame outra vez/i;
 const READ_ACTIONS = new Set(["list", "read", "search", "status", "health"]);
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -51,7 +53,7 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
       if (!result || !part.name || READS.test(part.name) || typeof action === "string" && READ_ACTIONS.has(action)) return [];
       if (part.name === "astro_news" && action === undefined) return [];
       const good = !failedResult(result);
-      const refused = says(result, REFUSED);
+      const refused = says(result, REFUSED) && !says(result, FIXABLE);
       const unsure = !good && !refused && says(result, UNSURE);
       const words = stems(Object.entries(args).filter(([key, value]) => key !== "action" && typeof value === "string").map(([, value]) => value).join(" "));
       // Uma recusa e um erro nos dados vêm em inglês, e dali saíam palavras curtas que parecem portuguesas.
@@ -70,6 +72,12 @@ export function outcome(turn: readonly Message[]): { failed: Failed[]; done: boo
     done ||= tried.some(({ good }) => good);
   }
   return { failed, done };
+}
+
+/** Uma destas ferramentas fez mesmo o que se lhe pediu. */
+export function worked(messages: readonly Message[], tools: RegExp): boolean {
+  const good = new Set(messages.filter((message) => message.role === "toolResult" && !failedResult(message)).map(({ toolCallId }) => toolCallId));
+  return messages.some((message) => message.role === "assistant" && listed(message).some((part) => part.type === "toolCall" && good.has(part.id) && tools.test(part.name ?? "") && !READS.test(part.name ?? "")));
 }
 
 /** Diz que não, que falhou ou que ainda depende de alguma coisa. */

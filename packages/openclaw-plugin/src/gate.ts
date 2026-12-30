@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  appendAudit, decide, describe, describeAll, grant, hasBankData, isBrakeEngaged, isTalk, ownerAsked, recordApproval, RULES, UNANSWERED, type ApprovalRequest, type Rules, type ToolCall,
+  appendAudit, decide, describe, describeAll, grant, hasBankData, isBrakeEngaged, isTalk, ownerAsked, prepareCall, recordApproval, RULES, UNANSWERED, type ApprovalRequest, type Rules, type ToolCall,
 } from "@astro/policy";
 import type { Later } from "./later.ts";
 
@@ -16,6 +16,8 @@ export interface GateCall extends ToolCall {
 }
 
 export interface GateResult {
+  /** O que passa a correr, quando se acertou a chamada antes de perguntar. */
+  params?: Record<string, unknown>;
   block?: boolean;
   blockReason?: string;
   requireApproval?: ApprovalRequest & { pluginId: string };
@@ -185,6 +187,20 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
           },
         },
       };
+    },
+
+    /** O mesmo, depois de acertar o que a chamada pede: um endereço errado não chega a gastar uma autorização. */
+    async prepared(call: GateCall): Promise<GateResult | undefined> {
+      // O que já se recusa por outra razão não precisa de mais nada.
+      if (decide(call, rules, stopped()).outcome === "deny") return this.evaluate(call);
+      const ready = await prepareCall(call.toolName, call.params);
+      if (ready?.wrong !== undefined) {
+        record(call, null, "deny", "Dados que não servem.");
+        return { block: true, blockReason: ready.wrong };
+      }
+      const params = ready?.params;
+      const result = this.evaluate(params ? { ...call, params } : call);
+      return params && !result?.block ? { ...result, params } : result;
     },
 
     /** Corre depois da aprovação: o travão pode ter sido puxado durante a espera, e o nível 3 precisa do PIN. */

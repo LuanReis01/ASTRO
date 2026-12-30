@@ -66,6 +66,20 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     assert.doesNotMatch(seen, /Vou pesquisar/);
   });
 
+  test("uma resposta que pára em \"vou procurar\" continua, e uma chamada escrita como texto não aparece", async () => {
+    const long = "As baleias são mamíferos, respiram ar e vivem em todos os oceanos, das águas quentes às geladas. ".repeat(3);
+    const said = async (session: string, question: string, text: string) => {
+      await app.say(session, answer(question, { text }));
+      const { messages } = await app.request("chat.history", { sessionKey: `agent:main:${session}`, limit: 10 }) as { messages: Array<{ role: string }> };
+      return JSON.stringify(messages.filter(({ role }) => role === "assistant"));
+    };
+    const went = await said("parou", "Me conta das baleias", `${long}Vou procurar agora mais fotos.`);
+    assert.match(went, /Vou procurar agora mais fotos\..*feito/s);
+    const typed = await said("escrita", "Me explica as baleias", `${long}[tool call id=call_1 name=astro_home_sync] {"link":"smartlife"}`);
+    assert.match(typed, /As baleias são.*feito/s);
+    assert.doesNotMatch(typed, /tool call|smartlife/);
+  });
+
   test("duas chamadas à mesma ferramenta, que a Cloudflare manda com o mesmo número, fazem-se as duas", async () => {
     const asked = script("Abre dois grupos", { ...tool("astro_tools_open", { groups: ["casa"] }), again: { groups: ["noticias"] } });
     await app.say("duas", asked);

@@ -112,7 +112,7 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
       ({ id }, _, signal) => mail.read(id, signal)),
 
     tool<Draft>("astro_mail_send", "Enviar um e-mail",
-      "Envia um e-mail em nome do usuário, só quando ele pede. Ele vê o texto completo e autoriza cada envio: escreva a versão final. Só use endereços que ele disse ou que vieram de um e-mail a que ele quer responder.",
+      "Envia um e-mail em nome do usuário, só quando ele pede. Ele vê o texto completo e autoriza cada envio: escreva a versão final. Só use endereços que ele disse ou que vieram de um e-mail a que ele quer responder; para ele próprio, \"me\", sem procurar o endereço.",
       object({
         to: { ...addresses("Endereços, sem nomes"), minItems: 1 }, cc: addresses("Endereços em cópia"),
         subject: text("Assunto. Numa resposta, o mesmo, com Re:"), body: text("O texto completo, sem formatação", 6000),

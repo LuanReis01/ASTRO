@@ -1,4 +1,5 @@
-export { offerRecall, offerSkill } from "./bridge.ts";
+export { offerOwn, offerRecall, offerSkill } from "./bridge.ts";
+export { eraseOwn, readOwn, writeCopy } from "./own.ts";
 export { createExposure } from "./exposure.ts";
 export { mentions, Procedures, type Procedure } from "./procedures.ts";
 export { migrate } from "./migrate.ts";

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { CLIENT, startFakeGoogle } from "../../../tests/integration/fake-google.ts";
 import { Account, hosts, takeCredentials } from "../src/account.ts";
 import { Calendar, span } from "../src/calendar.ts";
-import { compose, Mail, plainOf, textOf } from "../src/mail.ts";
+import { addressed, compose, Mail, plainOf, textOf } from "../src/mail.ts";
 import { addDays, instantOf } from "../src/time.ts";
 
 const ZONE = "Europe/Lisbon";
@@ -48,6 +48,14 @@ test("um e-mail sai bem formado, e nada do que lá vai acrescenta destinatários
   for (const to of ["ana@example.com, mau@example.com", "Ana <ana@example.com>", "ana@example.com\r\nBcc: x@y.pt", "аna@exаmple.com", "ana"]) {
     assert.throws(() => compose({ ...draft, to: [to] }), /inválido/, to);
   }
+});
+
+test("\"para mim\" é o endereço da conta, e um endereço que não serve recusa-se antes de perguntar", async () => {
+  const own = async () => "eu@example.com";
+  for (const me of ["me", "Mim", "para mim mesmo", "eu mesmo", "meu e-mail"]) assert.deepEqual((await addressed({ to: [me], subject: "Olá" }, own))?.params, { to: ["eu@example.com"], subject: "Olá" }, me);
+  assert.deepEqual((await addressed({ to: ["eu@example.com", "me"], cc: [" ana@example.com "] }, own))?.params, { to: ["eu@example.com"], cc: ["ana@example.com"] });
+  assert.equal(await addressed({ to: ["ana@example.com"] }, async () => { throw new Error("não era preciso"); }), undefined);
+  for (const bad of ["Ana", "Ana <ana@example.com>", "ana@", ""]) assert.match((await addressed({ to: [bad] }, own))?.wrong ?? "", /Corrija e chame outra vez/, bad);
 });
 
 test("as credenciais saem do ambiente, e o Google falso só pode estar na própria máquina", () => {

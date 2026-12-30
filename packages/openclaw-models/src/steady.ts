@@ -1,6 +1,6 @@
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { mend } from "./mend.ts";
-import { failedResult, honest, outcome } from "./outcome.ts";
+import { failedResult, honest, outcome, worked } from "./outcome.ts";
 
 type Wrap = NonNullable<Parameters<OpenClawPluginApi["registerProvider"]>[0]["wrapStreamFn"]>;
 export type StreamFn = NonNullable<Parameters<Wrap>[0]["streamFn"]>;
@@ -30,6 +30,13 @@ export const nudgeGreeted = (said: string) => `[Sistema, não é a pessoa] A pes
 /** Disse que guardou e não guardou: no dia seguinte já não sabe de nada. */
 export const NUDGE_SAVE = "[Sistema, não é a pessoa] Você disse que guardou, e não guardou nada. Se ela disse um fato ou uma preferência que ainda vai importar, guarde agora com astro_memory_save, sem anunciar. Se já estava guardado, ou se não há nada para guardar, responda outra vez sem dizer que guardou.";
 const SAVE = "astro_memory_save";
+/** Disse que fez uma coisa, e nem agora nem antes usou a ferramenta que a faz: "Sincronizei os aparelhos". */
+export const NUDGE_CLAIM = "[Sistema, não é a pessoa] Você disse que fez uma coisa, e nenhuma ferramenta a fez. Se é para fazer, chame agora a ferramenta certa, sem anunciar. Se não é, responda outra vez, sem dizer que fez.";
+/** Escreveu a chamada em vez de a fazer. */
+export const NUDGE_TYPED = "[Sistema, não é a pessoa] Você escreveu a chamada da ferramenta como texto, e assim ela não corre. Chame agora a ferramenta a sério, sem escrever mais nada.";
+export const NOT_DONE = "Isso ainda não ficou feito. Peça de novo, por favor.";
+/** A pessoa já ouviu a resposta: o que vier agora ouve-se a seguir. */
+const HEARD = " A pessoa já ouviu o que você disse: não o repita.";
 interface Undone { readonly tool: string; readonly refused: boolean; readonly unsure: boolean }
 const namesOf = (failed: readonly Undone[]) => [...new Set(failed.map(({ tool }) => tool))].join(", ");
 export const nudgeUndone = (failed: readonly Undone[]) => {
@@ -46,7 +53,7 @@ export const undoneText = (done: boolean, failed: readonly Undone[]) => failed.e
 export const GAVE_UP = "Não consegui fazer isso agora. Peça de novo daqui a pouco.";
 
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
-const START = "(?:(?:certo|claro|ok|okay|esta bem|tudo bem|tudo certo|pode deixar|entendi|perfeito|combinado|com certeza|sim|beleza|bom|olha)[,.!:; ]+)*(?:[a-z]+, )?";
+const START = "(?:(?:certo|claro|ok|okay|esta bem|tudo bem|tudo certo|pode deixar|entendi(?:do)?|perfeito|combinado|com certeza|sim|beleza|bom|olha|pronto|de nada|disponha|(?:peco |me )?desculp(?:as?|e)|perdao|compreendo|obrigad[oa])(?:,? senhor)?[,.!:; ]+)*(?:[a-z]+, )?";
 /** Procurar ou consultar, ou pedir para esperar. "Vou lembrar você às nove" não é disto. */
 const LOOK = "(?:pesquis|procur|busc|verific|consult|chec|confer|confir|olhad|investig|levant|reun|averigu|analis|abrir|acess|ver(?![a-z])|dar uma|tentar(?: de novo| outra vez| novamente|(?=[.!…]|$)))";
 const PROMISE = new RegExp(`^${START}(?:(?:ja |entao |agora )?(?:vou|irei|deixa|deixe|deixa-me|permita)\\b[^.!?…:]{0,40}?\\b${LOOK}|(?:ja )?(?:estou|to)(?: ja)? (?:vendo|pesquisando|procurando|buscando|verificando|consultando|checando|tentando)|(?:so )?(?:um|uns) (?:momento|momentinho|instante|instantinho|segundo|segundinho|minutinho)s?(?=$|[,.!…]| (?:por favor|so|que))|aguarde|espere? (?:ai|um))`);
@@ -80,8 +87,30 @@ const KEPT = "(?:guardei|anotei|gravei|registrei|registei|memorizei|salvei)";
 const SAVED = new RegExp(`(?:^|[.!,:;] *)(?:ja )?${KEPT}\\b|^(?:anotado|guardado|registrado|gravado)\\b`);
 /** Diz que guardou alguma coisa. */
 export const saved = (text: string) => SAVED.test(plain(text));
-/** "Entendido. Guardei que…": depois de concordar ainda pode dizer que guardou. */
-const saving = (text: string) => saved(text) || text.length < 48 && /^(?:entendido|combinado|perfeito|certo|ok|claro|esta bem|tudo bem|sim|com certeza|pode deixar|senhor)\b[^.!?]{0,20}[.!,]?\s*\S*$/.test(plain(text));
+
+const AGAIN = `(?:^|[.!?\\n] *)${START.slice(0, -"(?:[a-z]+, )?".length)}(?:(?:e|mas|eu|ja|tambem|agora) )*`;
+/** Uma ordem, e não a pergunta "já enviou?". */
+const orderOf = (stems: string) => new RegExp(`\\b(?:${stems})(?![a-z]*(?:ou|aste|este|ei|ado|ada)\\b)(?![^.!]*\\?)`);
+const SAVE_ORDER = orderOf("guard|anot|grav|regist|memoriz|salv|lembr");
+/** O texto que escreve para a pessoa pode dizer "enviei": não é ele que o diz. */
+const WRITES = /\b(?:escrev|redi[gj]|traduz|rascunh|texto|historia|poema|finge|frase)/;
+/** Foi feito sem o modelo, e o histórico não o mostra. */
+const ELSEWHERE = /Você já respondeu, antes desta mensagem|tinham ficado por autorizar/;
+/** O que diz que fez, que ferramentas o fazem, e como a pessoa o pediria. */
+const DEEDS = ([
+  ["sincronizei", /^astro_home_sync/, "sincroni"],
+  ["(?:enviei|mandei|encaminhei)", /^astro_(?:mail_send|home_|improvements|pc|agent_|long|undo)/, "envi|mand|encaminh"],
+  ["(?:des|re)?marquei|agendei", /^(?:cron|astro_(?:calendar_|agenda_|tasks|projects|network|undo))/, "marc|marqu|agend"],
+  ["(?:acendi|apaguei|liguei|desliguei)", /^(?:cron|astro_(?!mail_send|home_sync))/, "acend|apag|lig|deslig"],
+] as const).map(([verb, tools, order]) => ({ said: new RegExp(`${AGAIN}(?:${verb})\\b`), tools, order: orderOf(order) }));
+/** O que se faz em segundo plano, ou sozinho mais tarde: "vou procurar" pode ser verdade. */
+const LATER_TOOLS = /^astro_(?:long|agent_|watch|mail_watch|improvements|agenda_|news)/;
+const LATER = /\b(?:se|quando|caso|assim que|enquanto|amanha|depois|mais tarde|segundo plano|aviso|avisar)\b/;
+/** A última frase promete ir procurar, e a resposta acaba aí. */
+export const trails = (text: string) => {
+  const last = plain(text).split(/(?<=[.!?…])\s+/).at(-1) ?? "";
+  return last.length <= LONGEST && !/\?\W*$/.test(last) && PROMISE.test(last) && !LATER.test(last);
+};
 
 const HELLO = "(?:ola|oi|ei|bom dia|boa tarde|boa noite|tudo bem|tudo bom|e ai|obrigad[oa]|valeu)";
 const OFFER = new RegExp(`^${HELLO}\\b[^.!?]{0,20}[.!,]* *(?:como|em que|no que|o que)(?: e que)?(?: eu)? (?:posso|quer|precisa)\\b[^.!?]{0,50}\\?\\W*$`);
@@ -124,7 +153,7 @@ function answerNow({ tools: _, ...context }: Context): Context {
 const remark = (context: Context, content: string): Context => ({ ...context, messages: [...context.messages, { role: "user", content, timestamp: Date.now() }] });
 
 /** O que se vai entregando a quem pediu a resposta. */
-class Relay implements AsyncIterable<Event> {
+export class Relay implements AsyncIterable<Event> {
   readonly #events: Event[] = [];
   #more: (() => void) | undefined;
   #ended = false;
@@ -229,18 +258,36 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
     const { failed, done } = outcome(turn);
     const undone = nudgeUndone(failed);
     const offered = (tool: string) => !acted && given.tools?.some(({ name }) => name === tool) === true;
-    const saves = offered(SAVE);
+    /** Diz que fez o que nenhuma ferramenta fez. Guardar conta só nesta volta, porque é sempre de uma coisa nova. */
+    const claimed = (text: string): "save" | "deed" | undefined => {
+      if (WRITES.test(wish)) return undefined;
+      if (given.tools?.some(({ name }) => name === SAVE) && saved(text) && !worked(turn, /./)) return "save";
+      const flat = plain(text);
+      return given.tools?.length && !elsewhere && DEEDS.some(({ said, tools }) => said.test(flat) && !worked(given.messages, tools)) ? "deed" : undefined;
+    };
+    const wish = plain(spoken(given.messages.slice(0, given.messages.findLastIndex(({ role }) => role === "user") + 1)));
+    const elsewhere = given.messages.some((message) => message.role === "user" && ELSEWHERE.test(JSON.stringify(message.content)));
+    const ordered = (text: string) => saved(text) && SAVE_ORDER.test(wish) && !worked(given.messages, /^astro_memory_save$/) || DEEDS.some(({ said, order }) => said.test(plain(text)) && order.test(wish));
     const hers = acted ? "" : spoken(given.messages);
     const told = hers !== "" && hers.length < 500 && plain(hers).split(/\s+/).length > 1 && !new RegExp(`\\b${HELLO}\\b`).test(plain(hers));
     const mails = offered(MAIL);
     const context = giveUp ? answerNow(given) : failed.length ? remark(given, undone) : given;
     if (giveUp) notes.stuck();
+    /** A resposta que a pessoa já ouviu, quando ainda lhe faltava alguma coisa. */
+    let before: Answer | undefined;
     const pump = async () => {
       let asked: Context = context;
       let sending: Options = options;
+      const emit = (event: Event) => {
+        if (!before) return out.push(event);
+        if (event.type !== "start") out.push(after(event, before));
+      };
       for (let tries = 0; ; tries++) {
+        /** Escreveu a chamada como texto. */
+        let typed = false;
+        let more: string | undefined;
         const began = Date.now();
-        const events = await quickest(async (signal) => mend(await streamFn(model, asked, { ...sending, signal }), notes.split), options?.signal, slowMs, notes.slow);
+        const events = await quickest(async (signal) => mend(await streamFn(model, asked, { ...sending, signal }), notes.split, () => { typed = true; }), options?.signal, slowMs, notes.slow);
         const firstMs = Date.now() - began;
         const held: Event[] = [];
         let said = "";
@@ -249,8 +296,17 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         let gone = 0;
         let ended: Answer | undefined;
         const take = (event: Event) => {
-          if (state === "open") return out.push(event);
-          if (state === "acting") return out.push(without(event, gone));
+          if (state === "open") {
+            // Já se ouviu: se parou a meio, o que faltava vem a seguir, na mesma resposta.
+            if (event.type === "done" && tries === 0 && !giveUp && context.tools?.length && !calls(event.message)) {
+              const words = textOf(event.message);
+              const claim = claimed(words);
+              more = typed ? NUDGE_TYPED : claim ? claim === "save" ? NUDGE_SAVE : NUDGE_CLAIM : trails(words) && !worked(turn, LATER_TOOLS) ? NUDGE : undefined;
+              if (more) { before = event.message; return; }
+            }
+            return emit(event);
+          }
+          if (state === "acting") return emit(without(event, gone));
           if (event.type === "done") { ended = event.message; return; }
           held.push(event);
           if (event.type === "text_delta") said += event.delta;
@@ -259,40 +315,62 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
           if (acting && promises(said, acted) && !(tool?.type === "toolCall" && SLOW_TOOL.test(tool.name))) {
             state = "acting";
             gone = new Set(held.filter((one) => one.type === "text_start").map((one) => one.contentIndex)).size;
-            for (const one of held) if (!one.type.startsWith("text_")) out.push(without(one, one.type === "start" ? 0 : gone));
-          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said)) && !(told && greeting(said)) && !(saves && saving(said))) {
+            for (const one of held) if (!one.type.startsWith("text_")) emit(without(one, one.type === "start" ? 0 : gone));
+          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said)) && !(told && greeting(said)) && !claimed(said) && !typed) {
             state = "open";
-            for (const one of held) out.push(one);
+            for (const one of held) emit(one);
           }
         };
         for await (const event of events) take(event);
         notes.timed(firstMs, Date.now() - began);
+        if (more) {
+          notes.promised(true);
+          asked = remark({ ...context, messages: [...context.messages, before!] }, more + HEARD);
+          continue;
+        }
         if (state !== "holding") return;
         if (!ended) throw new Error("a resposta do modelo acabou a meio");
         const words = textOf(ended);
-        const empty = hollow(ended);
+        const wrote = typed && !calls(ended);
+        const empty = !wrote && hollow(ended);
+        // Já se ouviu uma resposta inteira, e não havia mais nada a dizer.
+        if (before && empty) return out.push({ type: "done", reason: "stop", message: before });
         const lies = !calls(ended) && !empty && !honest(words, failed, done);
         const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
         const draft = tries === 0 && mails && !calls(ended) && drafts(words);
         const greeted = tries === 0 && told && !calls(ended) && greets(words);
-        const kept = tries === 0 && saves && !calls(ended) && saved(words);
+        const claim = calls(ended) || lies ? undefined : claimed(words);
+        const kept = claim !== undefined && (tries === 0 || ordered(words));
         const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
-        if (!empty && !lies && !promised && !maybe && !draft && !greeted && !kept) {
-          for (const one of held) out.push(one);
-          return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
+        if (!wrote && !empty && !lies && !promised && !maybe && !draft && !greeted && !kept) {
+          for (const one of held) emit(one);
+          return emit({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
         // Uma resposta que diz feito o que falhou só se corrige uma vez: depois diz-se a verdade por ela.
         const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
         notes.promised(!last);
-        if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed) : GAVE_UP }] });
-        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : greeted ? nudgeGreeted(hers) : kept ? NUDGE_SAVE : NUDGE_INTENT);
+        if (last) return say(emit, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed) : kept && !promised ? NOT_DONE : GAVE_UP }] });
+        asked = remark(empty || wrote && !words ? context : { ...context, messages: [...context.messages, ended] }, wrote ? NUDGE_TYPED : empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : greeted ? nudgeGreeted(hers) : kept ? claim === "save" ? NUDGE_SAVE : NUDGE_CLAIM : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
         sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }
     };
-    void pump().catch((error: unknown) => out.push(failure(model, options?.signal?.aborted === true, error)));
+    void pump().catch((error: unknown) => out.push(before && !options?.signal?.aborted ? { type: "done", reason: "stop", message: before } : failure(model, options?.signal?.aborted === true, error)));
     return out;
   };
+}
+
+/** O mesmo acontecimento, a seguir a uma resposta que já se entregou. */
+function after(event: Event, before: Answer): Event {
+  const joined = (answer: Answer): Answer => {
+    const first = answer.content.findIndex((part) => part.type === "text" && part.text !== "");
+    return { ...answer, content: [...before.content, ...answer.content.map((part, at) => at === first && part.type === "text" ? { ...part, text: ` ${part.text}` } : part)] };
+  };
+  if (event.type === "done") return { ...event, message: joined(event.message) };
+  if (event.type === "error") return { ...event, error: joined(event.error) };
+  const partial = "partial" in event && event.partial ? { partial: joined(event.partial) } : {};
+  const text = event.type === "text_start" ? {} : event.type === "text_end" ? { content: ` ${event.content}` } : {};
+  return { ...event, ...text, ...partial, ..."contentIndex" in event && { contentIndex: event.contentIndex + before.content.length } } as Event;
 }
 
 /** Um acontecimento sem as partes de texto que vieram antes da ferramenta. */
@@ -303,13 +381,13 @@ function without(event: Event, gone: number): Event {
   return { ...event, ...partial, ..."contentIndex" in event && { contentIndex: event.contentIndex - gone } } as Event;
 }
 
-function say(out: Relay, message: Answer): void {
+function say(emit: (event: Event) => void, message: Answer): void {
   const text = textOf(message);
-  out.push({ type: "start", partial: { ...message, content: [] } });
-  out.push({ type: "text_start", contentIndex: 0, partial: { ...message, content: [{ type: "text", text: "" }] } });
-  out.push({ type: "text_delta", contentIndex: 0, delta: text, partial: message });
-  out.push({ type: "text_end", contentIndex: 0, content: text, partial: message });
-  out.push({ type: "done", reason: "stop", message });
+  emit({ type: "start", partial: { ...message, content: [] } });
+  emit({ type: "text_start", contentIndex: 0, partial: { ...message, content: [{ type: "text", text: "" }] } });
+  emit({ type: "text_delta", contentIndex: 0, delta: text, partial: message });
+  emit({ type: "text_end", contentIndex: 0, content: text, partial: message });
+  emit({ type: "done", reason: "stop", message });
 }
 
 function failure(model: Parameters<StreamFn>[0], aborted: boolean, error: unknown): Event {

@@ -4,7 +4,7 @@ import runtime from "../../../infra/host/runtime/package.json" with { type: "jso
 const TODAY = [
   "conversa por texto e voz, em português do Brasil, com a palavra de ativação \"ASTRO\" (openWakeWord), Whisper/sherpa-onnx e voz própria na VM",
   "página web instalável no iPhone e no PC, com histórico partilhado, autorizações e avisos (Web Push)",
-  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados (passos, o que saber, como tem de ficar e exemplos), que os trabalhos longos também seguem",
+  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados (passos, o que saber, como tem de ficar e exemplos), que os trabalhos longos também seguem", "cópia da memória no PC em Markdown, que abre no Obsidian, e exportar ou apagar tudo na página",
   "agenda: lembretes, tarefas agendadas e resumo da manhã",
   "pesquisa na internet",
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",
@@ -22,6 +22,8 @@ const TODAY = [
   "nota os pedidos que a pessoa repete e oferece uma rotina, uma tarefa agendada ou um procedimento",
   "estado do próprio ASTRO: \"relatório de sistemas\" respondido na hora, e aviso sozinho quando algo avaria (memória, voz, casa, rede, disco, cópias, Google) e quando volta",
   "escolha automática entre modelos gratuitos (Gemma na Cloudflare, ChatGPT) e o Claude Pro",
+  "quando lhe pedem algo que ainda não sabe fazer, envia o pedido ao Claude na nuvem, que escreve a função, e avisa quando ela chega",
+  "atualizações: avisa quando há uma versão nova já testada, instala-a com um sim e volta sozinho à anterior se falhar",
   "três níveis de autorização, com PIN para apagar e para o que é crítico, lista de pedidos por autorizar, registro de ações e parada de emergência por voz, na página e na VM",
 ];
 
@@ -30,7 +32,7 @@ const LIMITS = [
   "nada pago, com cartão, período de teste ou limite grátis pequeno: só código aberto ou serviços realmente grátis",
   "nada que precise de GPU ou de comprar equipamento: a VM é ARM64 com 2 CPUs e 12 GB, partilhados com tudo o resto",
   "nada que envie a memória, a voz ou os e-mails da pessoa para outro serviço",
-  "nada que tire autorizações ou deixe o ASTRO alterar-se sozinho",
+  "nada que tire autorizações ou deixe o ASTRO alterar-se sem o sim da pessoa",
   "não trocar OpenClaw, PostgreSQL, Tailscale, Home Assistant ou n8n; já foram recusados: Gemini, Nemotron, FreeLLMAPI, clicar e escrever nos programas do PC",
 ];
 

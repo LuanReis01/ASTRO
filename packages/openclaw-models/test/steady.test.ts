@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_SAVE, nudgeGreeted, NUDGE_STUCK, promises, saved, steady, undoneText, type StreamFn } from "../src/steady.ts";
+import { drafts, GAVE_UP, greets, intends, NOT_DONE, NUDGE, NUDGE_CLAIM, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_SAVE, nudgeGreeted, NUDGE_STUCK, NUDGE_TYPED, promises, saved, steady, undoneText, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -178,9 +178,61 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.equal(kept.requests[1]!.messages.at(-1)!.content, NUDGE_SAVE);
     assert.deepEqual([kept.said, kept.answer.stopReason], ["", "toolUse"]);
     // Depois de guardar mesmo, pode dizê-lo.
-    assert.deepEqual((await run([{ parts: [text(lie)] }], 1_000, [{ role: "toolResult", isError: false, content: [{ type: "text", text: "{}" }] }], memory)).notes, []);
+    assert.deepEqual((await run([{ parts: [text(lie)] }], 1_000, [message([tool("astro_memory_save")]), { role: "toolResult", toolCallId: "1", isError: false, content: [{ type: "text", text: "{}" }] }], memory)).notes, []);
     for (const one of ["Anotado, senhor: fica assim.", "Certo, já guardei isso.", "Gravei a sua preferência."]) assert.equal(saved(one), true, one);
     for (const one of ["Combinado, senhor.", "Quer que eu guarde isso?", "O ficheiro foi guardado pelo Rui.", "Entendido. Amanhã não chove."]) assert.equal(saved(one), false, one);
+  });
+
+  const good = { role: "toolResult", toolCallId: "1", isError: false, content: [{ type: "text", text: "{}" }] };
+  const home = ["astro_home_sync", "astro_memory_save"];
+  test("quem diz que sincronizou, enviou ou marcou tem de o ter feito", async () => {
+    const lie = "Pronto, senhor. Sincronizei os aparelhos.";
+    const fixed = await run([{ parts: [text(lie)] }, { parts: [tool("astro_home_sync")] }], 1_000, [], home, "Sincroniza os aparelhos");
+    assert.equal(fixed.requests[1]!.messages.at(-1)!.content, NUDGE_CLAIM);
+    assert.deepEqual([fixed.said, fixed.answer.stopReason], ["", "toolUse"]);
+    const insists = await run([{ parts: [text(lie)] }, { parts: [text(lie)] }, { parts: [text(lie)] }], 1_000, [], home, "Sincroniza os aparelhos");
+    assert.equal(insists.said, NOT_DONE);
+    // Feito agora, feito antes, perguntado depois ou escrito para outra pessoa: não se corrige.
+    assert.deepEqual((await run([{ parts: [text(lie)] }], 1_000, [message([tool("astro_home_sync")]), good], home)).notes, []);
+    assert.deepEqual((await run([{ parts: [text("Enviei o documento ontem. Abraço.")] }], 1_000, [], ["astro_mail_send"], "Escreve um recado ao Rui a dizer que enviei o documento")).notes, []);
+    assert.deepEqual((await run([{ parts: [text("Sim, apaguei a luz.")] }], 1_000, [], ["astro_home_set"], "Você já respondeu, antes desta mensagem: apagou a luz. Não repita.\nApagou a luz?")).notes, []);
+    // À pergunta, quem insiste não ouve que não foi feito: o histórico pode ter sido encurtado.
+    assert.equal((await run([{ parts: [text("Sim, sincronizei os aparelhos.")] }, { parts: [text("Sim, sincronizei os aparelhos.")] }], 1_000, [], home, "Já sincronizou os aparelhos?")).said, "Sim, sincronizei os aparelhos.");
+  });
+
+  test("\"De nada. Já guardei\" também tem de guardar", async () => {
+    const one = await run([{ parts: [text("De nada, senhor. Já guardei esse endereço para os próximos testes.")] }, { parts: [tool("astro_memory_save")] }], 1_000, [], home, "Obrigado, guarda esse e-mail para testes futuros");
+    assert.equal(one.requests[1]!.messages.at(-1)!.content, NUDGE_SAVE);
+    assert.equal(one.said, "");
+  });
+
+  test("uma chamada escrita como texto não se lê, e pede-se a sério", async () => {
+    const typed = '[tool call id=call_1 name=astro_home_sync] {"link":"smartlife"}';
+    const alone = await run([{ parts: [text(typed)] }, { parts: [tool("astro_home_sync")] }], 1_000, [], home, "Liga a Smart Life");
+    assert.equal(alone.requests[1]!.messages.at(-1)!.content, NUDGE_TYPED);
+    assert.deepEqual([alone.said, alone.answer.stopReason], ["", "toolUse"]);
+    const long = "O aparelho novo já aparece na aplicação do telemóvel e responde bem aos comandos. ".repeat(3);
+    const after = await run([{ parts: [text(long + typed)] }, { parts: [tool("astro_home_sync")] }], 1_000, [], home, "Liga a Smart Life");
+    assert.equal(after.said.trim(), long.trim());
+    assert.doesNotMatch(JSON.stringify(after.events), /tool call/);
+    assert.deepEqual(after.answer.content.map(({ type }) => type), ["text", "toolCall"]);
+    assert.equal((await run([{ parts: [text("A lista [a, b] tem dois elementos.")] }])).said, "A lista [a, b] tem dois elementos.");
+  });
+
+  test("não para em \"vou procurar\": procura, e continua a mesma resposta", async () => {
+    const start = "O envio falhou, porque o endereço não é válido e o Google não o aceita assim. ";
+    const promise = "Vou procurar agora o seu endereço nos seus e-mails.";
+    const went = await run([{ parts: [text(start + promise)] }, { parts: [tool("astro_mail_search")] }], 1_000, [], ["astro_mail_search"], "Envia um e-mail para mim");
+    assert.ok(went.requests[1]!.messages.at(-1)!.content!.toString().startsWith(NUDGE));
+    assert.equal(went.said, start + promise);
+    assert.deepEqual(went.answer.content.map(({ type }) => type), ["text", "toolCall"]);
+    assert.equal(went.answer.stopReason, "toolUse");
+    assert.deepEqual(went.events.filter(({ type }) => type === "start" || type === "done").map(({ type }) => type), ["start", "done"]);
+    const more = await run([{ parts: [text(start + promise)] }, { parts: [text("Qual é o endereço?")] }], 1_000, [], ["astro_mail_search"]);
+    assert.equal(more.answer.content.map((part) => part.type === "text" ? part.text : "").join(""), `${start + promise} Qual é o endereço?`);
+    // Se a segunda tentativa falha, fica a primeira resposta.
+    assert.equal((await run([{ parts: [text(start + promise)] }], 1_000, [], ["astro_mail_search"])).answer.stopReason, "stop");
+    for (const fine of ["Quer que eu procure?", "Vou verificar e aviso quando chegar."]) assert.deepEqual((await run([{ parts: [text(start + fine)] }], 1_000, [], ["astro_mail_search"])).notes, [], fine);
   });
 
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {

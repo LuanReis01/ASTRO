@@ -1,16 +1,19 @@
+import { createHash } from "node:crypto";
 import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { postNotice } from "@astro/openclaw-agenda/post";
-import { answered, isMine, isStopped, isTalk, personSaid } from "@astro/policy";
+import { askPlan } from "@astro/openclaw-models/bridge";
+import { answered, isMine, isStopped, isTalk, ownerAsked, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { fire, orderFor, takeTask } from "./handoff.ts";
 import { research, type Page, type Web } from "./research.ts";
 import { Improvements } from "./store.ts";
 import { SETTLED } from "./settled.ts";
-import { alertOf, bodyOf, deliveryOf, endedOf, listOf } from "./tell.ts";
-import { asksList, hintFor, Talk } from "./talk.ts";
+import { alertOf, bodyOf, deliveryOf, endedOf, learnedAlert, listOf } from "./tell.ts";
+import { asksList, hintFor, readyHint, Talk } from "./talk.ts";
 import { createTool, TOOL } from "./tools.ts";
+import { offerAlert, offerHint, offerOf, resultOf, Updates } from "./update.ts";
 
 const TICK_MS = 10_000;
 const ASK_MS = 5 * 60_000;
@@ -45,6 +48,7 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-improvements: ${error.message}`));
     const improvements = new Improvements(pool, zone, SETTLED);
+    const updates = new Updates(process.env["ASTRO_ATUALIZACAO"]);
     const { markExposed } = createExposure(pool);
     /** O que a pessoa disse há pouco em cada conversa. */
     const said = new Map<string, string[]>();
@@ -78,9 +82,12 @@ export default definePluginEntry({
       contextVersion: 2,
       create({ senderIsOwner, sessionKey, sessionId, runId, assertInvocationCurrent }) {
         if (senderIsOwner !== true || sessionKey === undefined) return null;
-        return [createTool(improvements, {
+        return [createTool(improvements, updates, {
           sessionKey, runId, assertCurrent: assertInvocationCurrent,
           said: () => said.get(sessionKey) ?? [],
+          // Como um facto sobre ele: "mostre-me a câmera" não é uma ordem para criar nada, mas o pedido é dele.
+          asked: (title) => ownerAsked({ sessionId, runId, texts: [title], order: false }),
+          paused: () => askPlan()?.paused(),
           expose: async () => { if (sessionId) await markExposed(sessionId); },
         }, task !== undefined)];
       },
@@ -116,8 +123,12 @@ export default definePluginEntry({
         if (isTalk(sessionKey)) await improvements.follow(sessionKey);
         const waiting = await improvements.waiting();
         toolAuthority.assertActive();
-        const hint = hintFor(waiting, talk.about(sessionKey, event.currentUserMessage ?? event.prompt));
-        return hint === undefined ? undefined : { prependContext: hint };
+        const about = talk.about(sessionKey, event.currentUserMessage ?? event.prompt);
+        const hint = hintFor(waiting, about);
+        const update = isTalk(sessionKey) && (about || await updates.fresh()) ? await updates.ready() : undefined;
+        const ready = isTalk(sessionKey) && personSaid(event, context) ? readyHint(await improvements.ready()) : undefined;
+        const hints = [update && offerHint(update), ready, hint].filter(Boolean).join("\n");
+        return hints ? { prependContext: hints } : undefined;
       } catch (error) {
         warn(`não foi possível ler as propostas: ${String(error)}`);
         return undefined;
@@ -138,7 +149,9 @@ export default definePluginEntry({
     }
 
     async function deliver(): Promise<void> {
-      if (!task) return;
+      if (!task || !(await improvements.hasDelivery())) return;
+      // Construir gasta do plano como uma conversa grande, e ninguém está à espera dela já.
+      if (await askPlan()?.pause()) return;
       const next = await improvements.claimDelivery();
       if (!next) return;
       const outcome = await fire(task, orderFor(next));
@@ -151,14 +164,27 @@ export default definePluginEntry({
     const post = async (sessionKey: string | null, text: string, key: string) =>
       sessionKey === null ? undefined : postNotice(api.runtime, sessionKey, { type: "improvements", text }, `astro-improvements:${key}`);
 
+    async function tellUpdate(): Promise<void> {
+      const result = await updates.untoldResult();
+      if (result && await post(await improvements.where(), resultOf(result), `instalada:${result.version}:${result.at}`)) await updates.toldResult(result);
+      const ready = await updates.untoldReady();
+      const where = ready && await post(await improvements.where(), offerOf(ready), `pronta:${ready.version}`);
+      if (!ready || !where) return;
+      await updates.toldReady(ready);
+      await askAlert(offerAlert(ready, where)).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+    }
+
     async function tell(): Promise<void> {
       const delivery = await improvements.untoldDelivery();
       if (delivery && await post(delivery.sessionKey, deliveryOf(delivery), `entrega:${delivery.number}:${delivery.at.getTime()}`)) {
         await improvements.toldDelivery(delivery.number);
       }
       const over = await improvements.untoldEnded();
-      if (over && await post(over.sessionKey, endedOf(over.ended), `fim:${over.ended.map(({ number }) => number).join(",")}`)) {
+      const where = over && await post(over.sessionKey, endedOf(over.ended), `fim:${createHash("sha256").update(JSON.stringify(over.ended)).digest("hex").slice(0, 16)}`);
+      if (over && where) {
         await improvements.toldEnded(over.ended.map(({ number }) => number));
+        const good = learnedAlert(over.ended, where);
+        if (good) await askAlert(good).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
       }
       const news = await improvements.untold();
       const sessionKey = news && await post(news.sessionKey, bodyOf(news), news.id);
@@ -178,6 +204,7 @@ export default definePluginEntry({
         scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { await improvements.prepare(); if (isStopped()) return; await search(scheduler.signal); }) });
         // À parte, para uma pesquisa demorada não atrasar o que já está pronto.
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("contar", tell) });
+        scheduler.schedule({ id: "atualizar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("atualizar", tellUpdate) });
         scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", async () => { await improvements.prepare(); if (!isStopped()) await deliver(); }) });
       },
       stop: () => pool.end(),

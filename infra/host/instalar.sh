@@ -77,7 +77,8 @@ criar_utilizador_e_pastas() {
   install -d -m 750 -o root -g astro "$CFG" "$CFG/openclaw" "$DADOS" "$DADOS/tmp"
   install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos" "$DADOS/pc" "$DADOS/vigia"
   # A pasta é do root e tem "sticky bit": o serviço escreve o registo, mas não apaga o travão.
-  install -d -m 1770 -o root -g astro "$DADOS/policy"
+  install -d -m 1770 -o root -g astro "$DADOS/policy" "$DADOS/atualizacao"
+  install -d -m 700 -o root -g root /var/lib/astro-atualizar
   install -d -m 750 -o root -g adm /var/backups/astro
 }
 
@@ -140,6 +141,16 @@ instalar_openclaw() {
     echo "Já instalado."
     return
   fi
+  # Ao voltar a uma versão, o OpenClaw dela ainda cá está.
+  if [[ $(cat /opt/astro/runtime.anterior/.marca 2>/dev/null) == "$marca" ]]; then
+    echo "Volta o que estava antes."
+    systemctl stop astro-gateway
+    rm -rf "$novo"
+    mv /opt/astro/runtime.anterior "$novo"
+    mv /opt/astro/runtime /opt/astro/runtime.anterior
+    mv "$novo" /opt/astro/runtime
+    return
+  fi
   rm -rf "$novo"
   install -d -m 755 "$novo"
   install -m 644 "$ORIGEM/runtime/package.json" "$ORIGEM/runtime/package-lock.json" "$novo/"
@@ -186,7 +197,7 @@ instalar_astro() {
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-improvements/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-watch/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules
-  install -m 644 "$PACOTE/VERSAO" /opt/astro/VERSAO
+  install -m 644 "$PACOTE/VERSAO" "$PACOTE/DATA" /opt/astro/
   chown -R root:root /opt/astro
   chmod -R u=rwX,go=rX /opt/astro/host /opt/astro/packages /opt/astro/agents
   install -m 755 "$ORIGEM/astro" /usr/local/bin/astro
@@ -271,7 +282,7 @@ atualizar_casa() {
 
 arrancar() {
   passo "Arrancar"
-  systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-oficina.socket astro-backup.timer astro-monitor.timer
+  systemctl enable --quiet astro-firewall astro-gateway astro-voz.socket astro-voz.service astro-oficina.socket astro-backup.timer astro-monitor.timer astro-atualizar.path
   systemctl restart astro-firewall
   systemctl stop astro-voz.service
   systemctl restart astro-voz.socket
@@ -284,8 +295,20 @@ arrancar() {
     journalctl -u astro-gateway -n 40 --no-pager
     erro "O Gateway não arrancou. As mensagens estão acima."
   fi
-  systemctl restart astro-backup.timer astro-monitor.timer
+  systemctl restart astro-backup.timer astro-monitor.timer astro-atualizar.path
+  if [[ -s $CFG/atualizar.env ]]; then systemctl enable --quiet --now astro-procurar.timer; fi
   /opt/astro/host/monitor.sh || true
+}
+
+# Para uma atualização que falhe poder voltar a esta versão sem ninguém trazer o ficheiro.
+guardar_pacote() {
+  local destino=/var/lib/astro-atualizar/instalado
+  [[ $PACOTE != "$destino/astro" ]] || return 0
+  rm -rf "$destino.novo"
+  mkdir -m 700 "$destino.novo"
+  cp -r "$PACOTE" "$destino.novo/astro"
+  rm -rf "$destino"
+  mv "$destino.novo" "$destino"
 }
 
 verificar_maquina
@@ -301,6 +324,7 @@ instalar_memoria
 instalar_voz
 atualizar_casa
 arrancar
+guardar_pacote
 
 passo "Instalação concluída"
 astro estado

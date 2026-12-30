@@ -1,4 +1,4 @@
-# 53. Ver as câmaras do Smart Life na página
+# 55. Ver as câmaras do Smart Life na página
 
 **Estado:** proposta (2026-12-30). Passa a aceite se o dono juntar o pull request.
 
