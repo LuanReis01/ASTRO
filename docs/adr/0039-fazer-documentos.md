@@ -28,7 +28,7 @@ O dono quer pedir, por voz ou por texto, "faz uma folha com as despesas do mês"
 
 ## Limitações
 
-- **Os ficheiros ficam um ano na VM e não vão nas cópias de segurança.**
+- **Os ficheiros ficam um ano na VM.** Vão nas cópias de segurança.
 - **Só muda documentos que ele fez.** Um Word ou Excel enviado pela pessoa continua a ser recusado.
 - **Não põe imagens, gráficos nem logótipos**, e o máximo são 30 000 letras.
 - **Não guarda no PC nem anexa a um e-mail.** Baixa-se pela página.

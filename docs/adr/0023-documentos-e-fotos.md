@@ -26,7 +26,7 @@ O dono quer enviar um PDF ou uma foto na página e pedir ao ASTRO que os analise
 
 - **O que o ASTRO lê vai para a IA que responde:** Anthropic e, se for pedido o gratuito, OpenAI ou Cloudflare.
 - **O Claude Code guarda na VM a sua própria conversa**, com o texto e as imagens. Não vai nas cópias de segurança. Os textos curtos ficam também no histórico do ASTRO, que vai.
-- **Os ficheiros não vão nas cópias de segurança.** Ao mudar de VM, a conversa fica e os ficheiros não.
+- **Os ficheiros vão nas cópias de segurança**, cifrados. Por isso, um documento que já saiu da VM continua dentro das cópias feitas enquanto lá esteve: as da VM são as 14 mais recentes, e as passadas para o PC duram até alguém as apagar.
 - **Só PDF, fotos, Word e Excel de 2007 para cá** (.docx, .docm, .xlsx, .xlsm). Os formatos antigos (.doc, .xls), o PowerPoint e os ficheiros com palavra-passe são recusados com uma explicação.
 - **Num Word ou Excel, as imagens e os gráficos não se veem**, e o ASTRO sabe onde faltam. Também se perdem os números que o Word põe sozinho nas cláusulas e listas: para os citar, é melhor enviar em PDF.
 - **Um ficheiro enviado não se altera.** O ASTRO faz um novo a partir dele.

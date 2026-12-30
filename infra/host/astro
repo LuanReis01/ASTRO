@@ -465,6 +465,19 @@ copia_chave() {
   ok "Cópias cifradas ativas, todos os dias às 03:30."
 }
 
+# Ligações aos mesmos ficheiros, que não ocupam mais disco: um documento guardado nunca se altera no sítio.
+copia_documentos() { # copia_documentos PASTA
+  local pasta copia
+  install -d -m 700 "$1"
+  for pasta in "$DADOS"/documentos/*; do
+    copia=$1/$(basename "$pasta")
+    if [[ ! -d $pasta ]] || cp -al "$pasta" "$copia" 2>/dev/null; then continue; fi
+    # O ASTRO estava a mexer neste: ou o apagou, por ter passado do prazo, ou basta repetir.
+    rm -rf "$copia"
+    if [[ -d $pasta ]]; then cp -a "$pasta" "$copia" || return 1; fi
+  done
+}
+
 copia_criar() (
   [[ -s $CFG/copia.pub ]] || erro "Falta a chave das cópias: sudo astro copia chave"
   tmp=$(mktemp -d "$DADOS/tmp/copia.XXXXXX")
@@ -480,6 +493,9 @@ copia_criar() (
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
   if [[ -f $DADOS/pc/computador.json ]]; then install -D -m 600 "$DADOS/pc/computador.json" "$tmp/astro/pc.json"; fi
+  # Os nomes dados aos aparelhos da rede de casa.
+  if [[ -f $DADOS/pc/rede.json ]]; then install -m 600 "$DADOS/pc/rede.json" "$tmp/astro/rede.json"; fi
+  copia_documentos "$tmp/astro/documentos" || erro "Não foi possível copiar os documentos."
   if casa_ligada; then casa_guardar "$tmp/astro/casa" || erro "Não foi possível copiar as ligações da casa."; fi
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
   tar -C "$tmp" -c astro openclaw | age -R "$CFG/copia.pub" -o "$destino.parcial"
@@ -542,8 +558,16 @@ copia_repor() (
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
+  cp -a "$DADOS/pc" "$antes/pc"
   # Sem isto, o PC deixava de ser reconhecido.
   if [[ -f $tmp/astro/pc.json ]]; then install -m 600 -o astro -g astro "$tmp/astro/pc.json" "$DADOS/pc/computador.json"; fi
+  if [[ -f $tmp/astro/rede.json ]]; then install -m 600 -o astro -g astro "$tmp/astro/rede.json" "$DADOS/pc/rede.json"; fi
+  # As cópias antigas não trazem documentos. Nesse caso ficam os que cá estão.
+  if [[ -d $tmp/astro/documentos ]]; then
+    mv "$DADOS/documentos" "$antes/documentos"
+    mv "$tmp/astro/documentos" "$DADOS/documentos"
+    chown -R astro:astro "$DADOS/documentos"
+  fi
   if voz_descarregar ""; then systemctl restart astro-voz.service; else echo "Aviso: falta descarregar a voz da cópia. Corre: sudo astro voz NOME"; fi
   # A sessão do Claude Code não vai nas cópias: o programa guarda-a à parte.
   if modelos_ligados | grep -qx claude && ! claude_com_sessao; then echo "Aviso: falta entrar outra vez na conta Claude. Corre: sudo astro modelo claude"; fi
@@ -569,6 +593,9 @@ copia_repor() (
     memoria_trocar astro_anterior astro_reposta
     rm -rf "$DADOS/openclaw"
     mv "$antes/openclaw" "$DADOS/openclaw"
+    rm -rf "$DADOS/pc"
+    mv "$antes/pc" "$DADOS/pc"
+    if [[ -d $antes/documentos ]]; then rm -rf "$DADOS/documentos"; mv "$antes/documentos" "$DADOS/documentos"; fi
     rm -f "$CFG/modelo.env"
     cp -a "$antes/etc/." "$CFG/"
     if [[ -d $antes/casa ]]; then casa_repor "$antes/casa" || true

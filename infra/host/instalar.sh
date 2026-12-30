@@ -75,7 +75,7 @@ criar_utilizador_e_pastas() {
   getent passwd astro >/dev/null || useradd --system --user-group --no-create-home --home-dir "$DADOS/casa" --shell /usr/sbin/nologin astro
   install -d -m 755 /opt/astro
   install -d -m 750 -o root -g astro "$CFG" "$CFG/openclaw" "$DADOS" "$DADOS/tmp"
-  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos" "$DADOS/pc"
+  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos" "$DADOS/pc" "$DADOS/vigia"
   # A pasta é do root e tem "sticky bit": o serviço escreve o registo, mas não apaga o travão.
   install -d -m 1770 -o root -g astro "$DADOS/policy"
   install -d -m 750 -o root -g adm /var/backups/astro
