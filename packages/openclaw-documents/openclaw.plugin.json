@@ -3,7 +3,7 @@
   "name": "ASTRO Documents",
   "description": "Lê os PDFs e as fotos que a pessoa envia pela página, e faz documentos Word, Excel e PDF",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_document_read", "astro_document_write"] },
+  "contracts": { "tools": ["astro_document_read", "astro_document_write"], "gatewayMethodDispatch": ["authenticated-request"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",

@@ -182,6 +182,10 @@ export class Shelf {
   /** Desfazer: a versão anterior volta a ser a última. */
   undo(id: string): void { if (this.#all.get(id)?.made) this.#remove(id); }
 
+  /** Todos, do mais recente para o mais antigo. */
+  all(): Stored[] { return [...this.#all.values()].sort((a, b) => b.at - a.at); }
+  clear(): void { for (const id of [...this.#all.keys()]) this.#remove(id); }
+
   get(id: string): Stored | undefined { return this.#all.get(id); }
   bytes(id: string): Promise<Buffer> { return readFile(join(this.#dir, id, "ficheiro")); }
 

@@ -38,6 +38,8 @@ export class Hub {
   }
 
   get name(): string | undefined { return this.#computer?.name; }
+  /** Muda quando se regista outro PC, ou o mesmo outra vez. */
+  get since(): string | undefined { return this.#computer?.since; }
   get lastSeen(): Date | undefined { return this.#seen ? new Date(this.#seen) : undefined; }
   get online(): boolean { return this.#waiting !== undefined || Date.now() - this.#seen < GRACE_MS; }
 

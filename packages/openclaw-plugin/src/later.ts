@@ -58,6 +58,8 @@ export class LaterList {
     return true;
   }
 
+  clear(): void { writeJson(this.#path, { waiting: [], decided: [] }); }
+
   note(sessionKey: string, text: string): void {
     const { waiting, decided } = this.#read();
     writeJson(this.#path, { waiting, decided: [...decided, { sessionKey, text, at: this.#now() }].slice(-MOST) });

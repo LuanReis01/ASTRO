@@ -41,6 +41,10 @@ $ABRIR = 'pdf', 'txt', 'md', 'csv', 'log', 'rtf', 'doc', 'docx', 'odt', 'xls', '
   'mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus', 'mp4', 'mkv', 'mov', 'avi', 'webm', 'srt', 'epub'
 $LER = 'txt', 'md', 'csv', 'log', 'json', 'xml', 'srt', 'ini', 'yaml', 'yml'
 $ESCREVER = 'txt', 'md', 'csv'
+# A cópia da memória fica à parte das pastas pessoais, que o OneDrive costuma levar para a nuvem.
+$PastaCopia = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Memória do ASTRO'
+$SUBPASTAS_COPIA = 'Projetos', 'Procedimentos', 'Pesquisas'
+$MARCA_COPIA = '<!-- ASTRO: '
 $MAX_TEXTO = 20000
 $MAX_TAREFA_S = 120
 
@@ -899,6 +903,49 @@ function Invoke-Escrever($P) {
   [ordered]@{ created = $onde.Mostrado }
 }
 
+function Test-Copia([string]$Caminho) {
+  $le = New-Object IO.StreamReader $Caminho, $Utf8
+  try { "$($le.ReadLine())".StartsWith($MARCA_COPIA, [StringComparison]::Ordinal) } finally { $le.Dispose() }
+}
+
+function Assert-SemLigacao([string]$Caminho) {
+  if ((Test-Path -LiteralPath $Caminho) -and (Get-Item -LiteralPath $Caminho -Force).LinkType -in 'SymbolicLink', 'Junction') { throw 'A pasta da cópia é uma ligação para outro sítio, e não a sigo.' }
+}
+
+# A memória em texto, para a pessoa ler. Só mexe nos ficheiros que fez: os que ela criou ou mudou de cabeçalho ficam como estão.
+function Invoke-Copia($P) {
+  $novos = @{}
+  foreach ($um in @($P.files | Where-Object { $_ })) {
+    $partes = @([string]$um.path -split '/')
+    $nome = $partes[-1]
+    if ($partes.Count -gt 2 -or ($partes.Count -eq 2 -and $SUBPASTAS_COPIA -cnotcontains $partes[0]) -or $nome -notmatch '^[^<>:"/\\|?*\x00-\x1f]{1,120}\.md$' -or $nome.StartsWith('.')) { throw 'A cópia traz um nome que não é válido.' }
+    if (-not ([string]$um.text).StartsWith($MARCA_COPIA, [StringComparison]::Ordinal)) { throw 'A cópia traz um ficheiro sem a marca do ASTRO.' }
+    $novos[(@($PastaCopia) + $partes) -join $Barra] = [string]$um.text
+  }
+  $pastas = @($PastaCopia) + @($SUBPASTAS_COPIA | ForEach-Object { Join-Path $PastaCopia $_ })
+  foreach ($pasta in $pastas) { Assert-SemLigacao $pasta }
+  $deles = 0
+  foreach ($caminho in $novos.Keys) {
+    Assert-SemLigacao $caminho
+    if (Test-Path -LiteralPath $caminho) {
+      if (-not (Test-Copia $caminho)) { $deles++; continue }
+      if ([IO.File]::ReadAllText($caminho, $Utf8) -ceq $novos[$caminho]) { continue }
+    }
+    New-PastaDe $caminho
+    [IO.File]::WriteAllText($caminho, $novos[$caminho], $Utf8)
+  }
+  # O que a pessoa mandou esquecer também sai daqui.
+  foreach ($pasta in $pastas) {
+    if (-not (Test-Path -LiteralPath $pasta)) { continue }
+    foreach ($ficheiro in @(Get-ChildItem -LiteralPath $pasta -Filter '*.md' -File)) {
+      if (-not $novos.ContainsKey($ficheiro.FullName) -and (Test-Copia $ficheiro.FullName)) { [IO.File]::Delete($ficheiro.FullName) }
+    }
+  }
+  [array]::Reverse($pastas)
+  foreach ($pasta in $pastas) { if ((Test-Path -LiteralPath $pasta) -and -not @(Get-ChildItem -LiteralPath $pasta -Force).Count) { [IO.Directory]::Delete($pasta) } }
+  [ordered]@{ files = $novos.Count; kept = $deles }
+}
+
 function Invoke-Mover($P) {
   $de = Resolve-Caminho $P.path -TemDeExistir
   $para = Resolve-Caminho $P.to
@@ -974,6 +1021,7 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'app_volume' { Invoke-SomDe $P; break }
     'lock' { Initialize-Janelas; if (-not [Astro.Janelas]::LockWorkStation()) { throw 'O Windows não bloqueou a tela.' }; [ordered]@{ locked = $true }; break }
     'write' { Invoke-Escrever $P; break }
+    'mirror' { Invoke-Copia $P; break }
     'move' { Invoke-Mover $P; break }
     'recycle' { Invoke-Reciclar $P; break }
     'run' { Invoke-Tarefa $P $Continua; break }

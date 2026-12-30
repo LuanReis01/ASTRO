@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./bridge": "./src/bridge.ts", "./exposure": "./src/exposure.ts", "./habits": "./src/habits.ts" },
+  "exports": { ".": "./src/index.ts", "./bridge": "./src/bridge.ts", "./exposure": "./src/exposure.ts", "./habits": "./src/habits.ts", "./own": "./src/own.ts" },
   "dependencies": {
     "@astro/policy": "workspace:*",
     "@huggingface/tokenizers": "0.3.0",

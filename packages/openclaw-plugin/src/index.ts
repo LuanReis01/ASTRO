@@ -71,7 +71,7 @@ export default definePluginEntry({
     });
 
     api.registerGatewayMethod("astro.mine", ({ params, respond }) => { markMine(params["runId"]); respond(true, {}); }, { scope: "operator.admin" });
-    registerMethods(api, { gate, later, pin: new Pin(join(dataDir, "pin.json")), changed: () => emit() });
+    registerMethods(api, { gate, later, pin: new Pin(join(dataDir, "pin.json")), eraseMarker: join(dataDir, "apagar-conversas"), changed: () => emit() });
     api.registerService({
       id: "astro-policy", apiVersion: 2,
       start: ({ gatewayEvents }) => { emit = () => gatewayEvents?.emit("changed", {}, { scope: "operator.admin" }); },

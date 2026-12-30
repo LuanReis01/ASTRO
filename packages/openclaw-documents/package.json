@@ -9,6 +9,8 @@
     "build": "node build.ts"
   },
   "devDependencies": {
+    "@astro/memory": "workspace:*",
+    "@astro/openclaw-web": "workspace:*",
     "@astro/policy": "workspace:*",
     "@types/mdast": "4.0.4",
     "@types/pdfmake": "0.3.6",

@@ -8,6 +8,8 @@ process.chdir(import.meta.dirname);
 await build({
   entryPoints: { index: "src/index.ts", "pdf.worker": "src/pdf.worker.ts" }, outdir: "dist",
   bundle: true, platform: "node", format: "esm", target: "node24", external: ["openclaw", "openclaw/*"],
+  // A biblioteca que faz o .zip ainda usa require.
+  banner: { js: 'import { createRequire as astroRequire } from "node:module"; const require = astroRequire(import.meta.url);' },
 });
 await build({
   entryPoints: { "office.worker": "src/office.worker.ts" }, outdir: "dist",

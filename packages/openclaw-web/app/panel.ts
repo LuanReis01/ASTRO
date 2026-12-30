@@ -178,3 +178,12 @@ export function ago(at: number, now = Date.now()): string {
   const hours = Math.floor(minutes / 60);
   return hours < 48 ? `há ${hours} ${hours === 1 ? "hora" : "horas"}` : `há ${Math.floor(hours / 24)} dias`;
 }
+
+/** A cópia da memória no PC, como o plugin do PC a conta. */
+export interface PcCopy {
+  readonly computer: boolean;
+  readonly online: boolean;
+  readonly on: boolean;
+  readonly at: string | null;
+  readonly problem: string | null;
+}

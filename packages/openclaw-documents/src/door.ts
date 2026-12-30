@@ -1,5 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { askOwn } from "@astro/memory/bridge";
+import { dispatchGatewayMethod } from "openclaw/plugin-sdk/gateway-method-runtime";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import { type Everything, pack, readTalks } from "./export.ts";
 import { MAX_FILE, RefusedFile, type Shelf, type Stored } from "./shelf.ts";
 import { Tickets } from "./tickets.ts";
 
@@ -25,9 +28,11 @@ async function body(req: IncomingMessage): Promise<Buffer> {
  * Por onde a página envia e vê documentos. Os ficheiros vão por HTTP, para não prender a conversa
  * enquanto sobem; cada endereço pede-se antes pela ligação autenticada e só serve uma vez.
  */
-export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string): void {
+export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string, zone: string): void {
   const uploads = new Tickets<{ readonly name: string }>();
   const views = new Tickets<{ readonly id: string }>();
+  const exports = new Tickets<Everything>();
+  let packing = false;
   let busy = 0;
   // Só o dono: a página dele tem este acesso, um dispositivo limitado não.
   const scope = { scope: "operator.admin" as const };
@@ -62,6 +67,22 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string)
     respond(true, {});
   }, scope);
 
+  /** Lê já tudo o que precisa do acesso da página. O ficheiro faz-se quando ela o vier buscar. */
+  api.registerGatewayMethod("astro.data.export", async ({ respond }) => {
+    try {
+      const dispatch = async <T>(method: string, params: object) => {
+        const { ok, payload, error } = await dispatchGatewayMethod(method, params);
+        if (!ok) throw new Error(error?.message ?? `${method} falhou`);
+        return payload as T;
+      };
+      const own = askOwn();
+      respond(true, { ticket: exports.give({ files: await own.files(), data: await own.data(), talks: await readTalks(dispatch, zone) }) });
+    } catch (error) {
+      api.logger.warn(`astro-documents: a exportação falhou: ${error instanceof Error ? error.message : String(error)}`);
+      respond(false, undefined, { code: "UNAVAILABLE", message: "Não foi possível juntar os seus dados." });
+    }
+  }, scope);
+
   api.registerHttpRoute({
     path, match: "prefix", auth: "plugin",
     handler: async (req: IncomingMessage, res: ServerResponse) => {
@@ -74,6 +95,21 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string)
         return true;
       };
       if (req.method === "GET") {
+        const everything = exports.take(ticket);
+        if (everything) {
+          if (packing) return end(503, { reason: "busy" });
+          packing = true;
+          try {
+            const bytes = await pack(everything, shelf);
+            res.writeHead(200, { "content-type": "application/zip", "content-length": bytes.length, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": "attachment" }).end(bytes);
+          } catch (error) {
+            api.logger.warn(`astro-documents: não foi possível juntar os dados: ${error instanceof Error ? error.message : String(error)}`);
+            return end(500);
+          } finally {
+            packing = false;
+          }
+          return true;
+        }
         const id = views.take(ticket)?.id;
         const doc = id === undefined ? undefined : shelf.get(id);
         if (!doc) return end(404);
