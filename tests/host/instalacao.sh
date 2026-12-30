@@ -305,6 +305,19 @@ fazer_documentos() {
     }' | grep -c feito | grep -qx 3
 }
 teste "documentos: o programa instalado faz Word, Excel e PDF" fazer_documentos
+ler_office() {
+  setpriv --reuid=astro --regid=astro --init-groups /opt/astro/node/bin/node -e '
+    const { Worker } = require("node:worker_threads");
+    const correr = (nome, workerData) => new Promise((ok, falha) => new Worker(`/opt/astro/packages/openclaw-documents/dist/${nome}.worker.js`, { workerData, env: {} }).on("message", ok).on("error", falha));
+    (async () => {
+      for (const format of ["word", "excel"]) {
+        const { bytes } = await correr("make", { format, title: "Teste", source: "| O que | Valor |\n|---|---|\n| Renda | 750 € |" });
+        const { kind, parts } = await correr("office", bytes);
+        console.log(kind === format && /750(,00)? €/.test(parts[0].text) ? "lido" : "falhou");
+      }
+    })();' | grep -c lido | grep -qx 2
+}
+teste "documentos: o programa instalado lê Word e Excel" ler_office
 
 # Google: o serviço é falso, e aceita o pedido como a pessoa aceitaria no browser.
 google_falso=$aqui/fake-google.ts

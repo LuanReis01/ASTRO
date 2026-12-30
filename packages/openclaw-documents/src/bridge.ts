@@ -7,9 +7,8 @@ const KEY = Symbol.for("astro.documents");
 export interface DocumentInfo {
   readonly id: string;
   readonly name: string;
-  /** `word` e `excel` são só os que o ASTRO fez: os enviados são recusados. */
   readonly kind: "pdf" | "photo" | "word" | "excel";
-  /** Uma foto e o que o ASTRO fez têm uma página. */
+  /** Uma foto e o que o ASTRO fez têm uma página. Um Word ou uma planilha enviados não têm páginas: são partes. */
   readonly pages: number;
 }
 
@@ -26,6 +25,7 @@ export interface Range {
 
 export interface Reading {
   readonly name: string;
+  readonly unit: "página" | "parte";
   readonly pages: number;
   readonly from: number;
   /** A última página que coube. */

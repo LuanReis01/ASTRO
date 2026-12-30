@@ -1,7 +1,8 @@
 import type { DocumentInfo } from "@astro/openclaw-documents/bridge";
 import { consumeApproval, keepUndo } from "@astro/policy";
 import { MOST_PAGES, MOST_SEARCHES } from "./ahead.ts";
-import { DOCUMENT, LONG, PLAN, READ, RESEARCH, TASKS } from "./guard.ts";
+import { DOCUMENT, LONG, PLAN, PROJECTS, READ, RESEARCH, TASKS } from "./guard.ts";
+import { STATUSES, type Edit, type Projects, type ProjectStatus, type Standing } from "./projects.ts";
 import type { Research, Researches } from "./researches.ts";
 import type { Run, Runs } from "./runs.ts";
 import type { Change, NewTask, Status, Task, Tasks } from "./tasks.ts";
@@ -125,6 +126,53 @@ export function createTasksTool(tasks: Tasks, zone: string, session: ToolSession
     });
 }
 
+const standing = ({ id: _, name, goal, due, status, open, done, next, last, quiet }: Standing, zone: string) => ({
+  name, status, ...(goal && { goal }), ...(due && { due, ...(status === "active" && due < dayIn(zone) && { late: true }) }),
+  open_tasks: open, done_tasks: done, ...(next && { next_task: next }), ...(last && { last_note: last }), ...(quiet > 0 && { days_quiet: quiet }),
+});
+
+export function createProjectsTool(projects: Projects, tasks: Tasks, zone: string, session: ToolSession) {
+  return tool(PROJECTS, "Projetos",
+    "Os projetos do usuário: o objetivo, o prazo, o diário do que foi acontecendo e em que ponto estão. As tarefas de um projeto são as de astro_tasks com o mesmo nome em project.",
+    object({
+      action: text("list: todos e em que ponto estão. read: um, com o diário e as tarefas. save: criar ou mudar. note: juntar ao diário o que se fez, decidiu ou ficou à espera", { enum: ["list", "read", "save", "note"] }),
+      name: text("O nome do projeto. Para um que já existe, o nome dado por list", { maxLength: 80 }),
+      goal: text("Só com save: o que é estar pronto", { maxLength: 1000 }),
+      due: text("Só com save: o prazo, AAAA-MM-DD. Vazio tira o prazo"),
+      status: text("Só com save. paused: em pausa. done: acabou. dropped: desistiu. Com list, done ou dropped mostra os já fechados", { enum: [...STATUSES] }),
+      note: text("Só com note: uma ou duas frases que se entendam daqui a meses", { maxLength: 1000 }),
+    }, ["action"]), session,
+    async ({ action, name, goal, due, status, note }, toolCallId) => {
+      if (action === "list") return { today: dayIn(zone), projects: (await projects.list(status === "done" || status === "dropped")).map((one) => standing(one, zone)) };
+      const called = String(name ?? "").trim();
+      if (!called) throw new Error("Falta o nome do projeto.");
+      if (action === "read") {
+        const { project, notes } = await projects.read(called);
+        const { last_note: _, ...rest } = standing(project, zone);
+        const { tasks: open, more } = await tasks.list({ project: project.name });
+        return { today: dayIn(zone), ...rest, notes, tasks: open.map(({ id, title, due: day }) => ({ id, title, ...(day && { due: day }) })), ...(more > 0 && { more }) };
+      }
+      if (action !== "save" && action !== "note") throw new Error("action desconhecida.");
+      authorize(session, toolCallId);
+      if (action === "note") {
+        const project = await projects.find(called);
+        const id = await projects.note(project, String(note ?? ""));
+        keepUndo({ kind: "tasks", runId: session.runId, what: `anotar no projeto "${project.name}"`, undo: () => projects.unnote(id) });
+        return { noted: project.name };
+      }
+      if (status !== undefined && !STATUSES.includes(status as ProjectStatus)) throw new Error("status desconhecido.");
+      const day = dayOf(due);
+      const edit: Edit = { ...(goal !== undefined && { goal: String(goal) }), ...(day !== undefined && { due: day }), ...(status !== undefined && { status: status as ProjectStatus }) };
+      const { project, before } = await projects.save(called, edit);
+      keepUndo({
+        kind: "tasks", runId: session.runId, what: `${before ? "mudar" : "criar"} o projeto "${project.name}"`,
+        undo: async () => { await projects.save(project.name, before ? { goal: before.goal, due: before.due, status: before.status } : { status: "dropped" }); },
+      });
+      const { id: _, ...saved } = project;
+      return { [before ? "updated" : "created"]: saved };
+    });
+}
+
 /** O que o tool das pesquisas longas precisa da conversa e do serviço. */
 export interface LongDesk {
   readonly store: Researches;
@@ -229,7 +277,7 @@ export function createAgentTools(runs: Runs, zone: string, conversation: Convers
       }),
 
     tool(DOCUMENT, "Agente de documentos",
-      "Entrega PDFs ou fotos desta conversa a um agente que os lê do princípio ao fim e devolve uma análise com as páginas. "
+      "Entrega PDFs, fotos, Word ou planilhas desta conversa a um agente que os lê do princípio ao fim e devolve uma análise com as páginas. "
         + "Use para documentos longos, para comparar vários ou para procurar riscos e prazos. Para uma pergunta simples, leia você mesmo.",
       object({
         documents: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5, description: "Os ids, tal como aparecem na mensagem" },

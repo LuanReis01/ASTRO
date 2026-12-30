@@ -59,7 +59,9 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await app.say("casa", script("Estive no Porto", save("Está no Porto a trabalho", "fact", { valid_until: "2026-01-03" })));
     await app.say("casa", script("Aprende a fechar a semana", { tool: "astro_procedure_save", args: { name: "Fecho da semana", use_when: "Às sextas", steps: "1. Ver as tarefas\n2. Fazer o resumo" } }));
     await app.say("casa", script("Tenho coisas a fazer", { tool: "astro_tasks", args: { action: "add", tasks: [
-      { title: "Pagar a renda", due: "2026-01-02", project: "Casa" }, { title: "Pedir orçamento", notes: "Falar com o Rui" }] } }));
+      { title: "Pagar a renda", due: "2026-01-02", project: "Mudança de casa" }, { title: "Pedir orçamento", notes: "Falar com o Rui" }] } }));
+    await app.say("casa", script("Quero mudar de casa até março", { tool: "astro_projects", args: { action: "save", name: "Mudança de casa", goal: "Morar na casa nova", due: "2036-03-01" } },
+      { tool: "astro_projects", args: { action: "note", name: "Mudança de casa", note: "O senhorio aceitou a data." } }));
     await app.say("casa", script("Lembra-me do dentista", { tool: "astro_agenda_create", args: { kind: "reminder", content: "Ligar para o dentista", date: "2036-01-04", time: "09:00" } }));
     // Este dispositivo recusaria as autorizações que são para a página.
     app.close();
@@ -124,7 +126,11 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await pc.getByRole("button", { name: "Adicionar" }).click();
     await row(pc, "Comprar lâmpadas").waitFor();
     assert.equal(await pc.getByLabel("Nova tarefa").inputValue(), "");
+    const projects = pc.getByRole("region", { name: "Projetos" });
+    for (const text of ["Morar na casa nova", "0 de 1 tarefas feitas", "A seguir: Pagar a renda", "O senhorio aceitou a data."]) await projects.getByText(text).waitFor();
     await shot(pc, "pc-tarefas");
+    await projects.scrollIntoViewIfNeeded();
+    await shot(pc, "pc-projetos");
 
     await pc.getByRole("button", { name: "Editar: Pagar a renda" }).click();
     await pc.locator('.edit input[name="due"]').fill("2036-02-01");

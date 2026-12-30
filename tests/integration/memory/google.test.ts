@@ -95,6 +95,37 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
     }
   });
 
+  test("mudar e cancelar um compromisso pede sempre autorização, e desfazer repõe-no", async () => {
+    google.events.push({ id: "ginasio", summary: "Ginásio", start: { dateTime: "2027-04-05T17:00:00Z" }, end: { dateTime: "2027-04-05T18:00:00Z" }, ...own });
+    const when = "segunda-feira, 5 de abril de 2027 às 18:00 às 19:00";
+    const change = (args: object) => ({ tool: "astro_calendar_change", args: { id: "ginasio", event: "Ginásio", when, ...args } });
+    const now = () => google.events.find(({ id }) => id === "ginasio")!;
+    await app.say("recusa", script("Cancela o ginásio", list("2027-04-05"), change({ action: "cancel" })));
+    assert.ok(model.lastRequest().includes(when));
+    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-policy"]);
+    assert.match(app.approvals[0]!.description, /Ginásio.*5 de abril/);
+    assert.equal(now()["status"], undefined);
+
+    const owner = await pair(gw, { answer: "allow-once" });
+    app.close();
+    try {
+      await owner.say("muda", script("Passa o ginásio para as oito", change({ action: "update", time: "20:00" })));
+      assert.deepEqual(now()["start"], { dateTime: "2027-04-05T19:00:00.000Z", timeZone: "Europe/Lisbon" });
+      await owner.say("muda", script("Desfaz isso", { tool: "astro_undo", args: { what: "calendar" } }));
+      assert.deepEqual(now()["start"], { dateTime: "2027-04-05T17:00:00Z" });
+      await owner.say("muda", script("Cancela o ginásio", change({ action: "cancel" })));
+      assert.equal(now()["status"], "cancelled");
+      await owner.say("muda", script("Desfaz isso, por favor", { tool: "astro_undo", args: { what: "calendar" } }));
+      assert.equal(now()["status"], "confirmed");
+      await owner.say("marca", script("Marca o dentista outra vez", create));
+      await owner.say("marca", script("Desfaz", { tool: "astro_undo", args: { what: "calendar" } }));
+      assert.deepEqual(google.created.map((event) => event["status"]), ["cancelled"]);
+    } finally {
+      owner.close();
+      app = await pair(gw, { answer: "deny" });
+    }
+  });
+
   test("um dispositivo com acesso limitado não vê nem envia nada", async () => {
     const asked = google.asked.length;
     // O ASTRO lê sozinho os próximos compromissos e os dias de hoje e de amanhã, e isso não é a visita: ela pede março.

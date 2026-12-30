@@ -67,6 +67,7 @@
       "astro_agent_document",
       "astro_agent_plan",
       "astro_tasks",
+      "astro_projects",
       "astro_memory_search",
       "astro_memory_save",
       "astro_memory_correct",
@@ -84,6 +85,7 @@
       // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
       "astro_calendar_list",
       "astro_calendar_create",
+      "astro_calendar_change",
       "astro_mail_search",
       "astro_mail_read",
       "astro_mail_send",

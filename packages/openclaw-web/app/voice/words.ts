@@ -28,7 +28,7 @@ export function isEcho(heard: string, said: string): boolean {
   if (!names(said)) return false;
   const own = new Set(tokens(said));
   const words = tokens(heard);
-  return words.filter((word) => own.has(word)).length > words.length * 0.6;
+  return words.filter((word) => own.has(word) || NAME.test(word)).length > words.length * 0.6;
 }
 
 /** Como se escreveu uma gravação que só tinha o nome, se não for das formas que já se conhecem. */

@@ -39,13 +39,14 @@ export async function startFakeVoice() {
   const heard: Float32Array[] = [];
   const spoken: string[] = [];
   let seconds = 1;
+  let always: string | undefined;
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (d: Buffer) => chunks.push(d)).on("end", () => {
       const body = Buffer.concat(chunks);
       if (req.url?.startsWith("/transcrever?chamada")) {
         heard.push(readWav(body));
-        const next = transcripts.shift() ?? "";
+        const next = always ?? transcripts.shift() ?? "";
         const { text, voice } = typeof next === "string" ? { text: next } : next;
         res.end(req.url.endsWith("&voz") ? JSON.stringify({ text, voice: voice && Buffer.from(Float32Array.from(voice).buffer).toString("base64") }) : text);
       } else {
@@ -59,6 +60,8 @@ export async function startFakeVoice() {
     socket,
     /** O que vai devolver nas próximas transcrições, por ordem, e com que voz. */
     expect: (...texts: typeof transcripts) => { transcripts.push(...texts); },
+    /** O que se ouve em todas as transcrições, sem gastar as combinadas, até se voltar a chamar sem nada. */
+    onlyHears: (text?: string) => { always = text; },
     /** Quanto dura cada fala a partir de agora. */
     speakFor: (value: number) => { seconds = value; },
     heard, spoken,

@@ -3,7 +3,7 @@
   "name": "ASTRO Google",
   "description": "Calendário e e-mail do Google",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"] },
+  "contracts": { "tools": ["astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {
     "model": { "type": "string", "description": "O modelo que lê os e-mails da manhã. Sem isto, o do dia a dia." }

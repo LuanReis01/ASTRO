@@ -39,7 +39,7 @@ test("o som que chega aos pedaços fica igual ao que chega inteiro", () => {
 
 test("o eco do ASTRO a dizer o próprio nome não é um chamamento", () => {
   const said = "Boa tarde. Eu sou o ASTRO, o seu assistente.";
-  for (const heard of ["Astro, o seu assistente.", "O Astro, o seu assentinho.", "Astro."]) assert.ok(isEcho(heard, said), heard);
+  for (const heard of ["Astro, o seu assistente.", "O Astro, o seu assentinho.", "Astro.", "Astru"]) assert.ok(isEcho(heard, said), heard);
   for (const heard of ["Astro, para.", "Astro, que horas são?"]) assert.ok(!isEcho(heard, said), heard);
   assert.ok(!isEcho("Astro.", "Hoje deve chover em Lisboa."), "não o disse agora");
 });
@@ -289,6 +289,22 @@ describe("a vez de falar", () => {
     run(turn, 12, 0, 1, "speaking");
     run(turn, 2, 0.9, 1, "speaking");
     assert.equal(turn.calling, 0.9);
+  });
+  test("por cima da fala pergunta também quando mal ouviu o nome, mas não se cala nem aceita palavras parecidas", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 3, 0, 1, "speaking");
+    assert.deepEqual(run(turn, 2, 0.05, 1), [], "com ele calado, não chega");
+    assert.deepEqual(run(turn, 2, 0.05, 1, "speaking"), [{ kind: "woke", named: true, sure: false }]);
+    assert.ok(turn.calling < 0.3);
+    const [first, second] = run(turn, 5, 0, 1, "speaking");
+    assert.ok(first?.kind === "named" && first.faint && second?.kind === "named" && second.faint);
+    turn.dismiss(first.audio);
+    turn.dismiss(second.audio);
+    run(turn, 10, 0, 1, "speaking");
+    // O nome bem dito a seguir recomeça a gravação, sem esperar que a de há pouco acabe.
+    run(turn, 2, 0.4, 1, "speaking");
+    const again = run(turn, 3, 0, 1, "speaking").find(({ kind }) => kind === "named");
+    assert.ok(again?.kind === "named" && !again.faint);
   });
   test("a segunda pergunta não estraga a resposta à primeira", () => {
     const turn = new Turn(0.3, 0.6);

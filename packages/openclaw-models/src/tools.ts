@@ -22,11 +22,11 @@ const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("
 export const GROUPS: readonly Group[] = [
   {
     name: "google",
-    about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
-    tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
+    about: "ver, marcar, mudar e cancelar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
+    tools: ["astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
     words: words(
       "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
-      "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "convite", "convid",
+      "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "remarc", "cancel", "adi(?:a|e|ar)(?![a-z])", "convite", "convid",
       "horario", "livre", "ocupad", "disponib", "encontro", "aniversario", "viage", "voo", "reserva", "medic", "dentista",
       "(?:meu|o) dia", "(?:tenho|tem|temos|ha) (?:algo|alguma coisa|algum|alguma|o que|para|pra|hoje|amanha)",
       "que (?:e que )?(?:eu )?(?:tenho|temos)", "semana", "amanha", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo",
@@ -45,14 +45,14 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tarefas",
-    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; planejar um projeto com muitos passos",
-    tools: ["astro_tasks", "astro_agent_plan"],
+    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; acompanhar projetos (em que ponto estão, prazo, diário); planejar um projeto com muitos passos",
+    tools: ["astro_tasks", "astro_projects", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
       "termin", "acabei", "conclu", "desisti", "ja (?:fiz|paguei|comprei|liguei|enviei|tratei|resolvi)", "(?:tenho|falta|preciso)(?: de| que)? (?:eu )?(?:para |pra )?(?:fazer|tratar|resolver)",
-      "a fazer", "por fazer",
+      "a fazer", "por fazer", "em que (?:ponto|pe)", "ponto da situac", "andamento", "a quantas anda",
     ),
-    sections: ["Lista de tarefas"],
+    sections: ["Lista de tarefas", "Projetos"],
   },
   {
     name: "agentes",
@@ -122,7 +122,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "documentos",
-    about: "ler um PDF ou uma foto que a pessoa enviou; criar ou mudar um documento Word, uma planilha Excel ou um PDF",
+    about: "ler um PDF, um Word, uma planilha ou uma foto que a pessoa enviou; criar ou mudar um documento Word, uma planilha Excel ou um PDF",
     tools: ["astro_document_read", "astro_document_write"],
     // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
     words: words(

@@ -10,6 +10,8 @@ const MEL_WINDOW = 76;
 const MEL_STEP = 8;
 export const FEATURES = 96;
 const VOICE_WINDOW = 512;
+/** Abaixo disto, o que se aprendeu da voz do dono não diz nada: o limiar dela é acertado para aqui. */
+const OWN_LEAST = 0.2;
 
 export interface Models {
   /** Quantos passos de características o modelo da palavra recebe. */
@@ -70,7 +72,7 @@ export class Detector {
     this.#seen += 1;
     const ready = this.#seen >= MEL_WINDOW / MEL_STEP + this.#models.wakeWindow;
     const own = this.personal ? match(this.personal, this.#features) : 0;
-    const wake = Math.max(await this.#models.wake(this.#features), own);
+    const wake = Math.max(await this.#models.wake(this.#features), own >= OWN_LEAST ? own : 0);
     return { wake: ready ? wake : 0, voice: await this.#voice(step), features: this.#features.slice(-FEATURES) };
   }
 

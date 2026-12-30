@@ -64,7 +64,40 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
       }, ["title", "date"]),
       async ({ duration_minutes: minutes, ...event }, toolCallId, signal) => {
         authorized(toolCallId);
-        try { return { created: await calendar.create({ ...event, minutes }, signal) }; } finally { session.changed(); }
+        try {
+          const { id, ...created } = await calendar.create({ ...event, minutes }, signal);
+          keepUndo({ kind: "calendar", runId: session.runId, what: `marcar no calendário "${created.title}"`, undo: async () => { try { await calendar.remove(id); } finally { session.changed(); } } });
+          return { created };
+        } finally { session.changed(); }
+      }),
+
+    tool<{ action?: string; id: string; event: string; when: string; new_title?: string; duration_minutes?: number } & Omit<NewEvent, "title" | "minutes">>("astro_calendar_change", "Mudar ou cancelar um compromisso",
+      "Muda ou cancela um compromisso do Google Calendar do usuário, só quando ele pede. Veja antes astro_calendar_list e copie de lá id, title e when, tal e qual. "
+        + "Um compromisso sem id tem convidados ou é de outra pessoa: só se muda no Google Calendar. Se ele se repete, muda só esse dia.",
+      object({
+        action: { type: "string", enum: ["update", "cancel"], description: "update: mudar a data, a hora ou o texto. cancel: cancelar" },
+        id: text("id devolvido por astro_calendar_list", 1024), event: text("O title de agora, tal e qual", 201), when: text("O when de agora, tal e qual"),
+        date: { ...DATE, description: "Só com update: o novo dia, AAAA-MM-DD" },
+        time: { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Só com update: a nova hora local, HH:MM" },
+        duration_minutes: { type: "integer", minimum: 5, maximum: 1440, description: "Só com update, se a duração mudar" },
+        new_title: text("Só com update: o novo título"), location: text("Só com update: o novo local"), notes: text("Só com update: as novas notas", 1000),
+      }, ["action", "id", "event", "when"]),
+      async ({ action, id, event, when, new_title: title, duration_minutes: minutes, date, time, location, notes }, toolCallId, signal) => {
+        const known = { id, title: event, when };
+        const edit = Object.fromEntries(Object.entries({ title, minutes, date, time, location, notes }).filter(([, value]) => value !== undefined));
+        const cancels = action === "cancel";
+        if (!cancels && action !== "update") throw new Error("action desconhecida.");
+        if (!cancels && Object.keys(edit).length === 0) throw new Error("Falta dizer o que muda.");
+        if (cancels && Object.keys(edit).length > 0) throw new Error("Cancelar não leva mudanças. Para mudar, use update.");
+        authorized(toolCallId);
+        try {
+          const { undo, repeats, ...now } = await (cancels ? calendar.cancel(known, signal) : calendar.update(known, edit, signal));
+          keepUndo({
+            kind: "calendar", runId: session.runId, what: `${cancels ? "cancelar" : "mudar"} no calendário "${event}"`,
+            undo: async () => { try { await undo(); } finally { session.changed(); } },
+          });
+          return { [cancels ? "cancelled" : "updated"]: now, ...(repeats && { note: "Ele se repete, e isto vale só para esse dia. Para todos, só no Google Calendar." }) };
+        } finally { session.changed(); }
       }),
 
     tool<{ query?: string; limit?: number }>("astro_mail_search", "Procurar e-mails",

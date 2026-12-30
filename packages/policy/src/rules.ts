@@ -61,6 +61,8 @@ export const RULES: Rules = {
   // O plugin do Google pede aprovação para criar um evento numa conversa que já leu conteúdo externo.
   astro_calendar_list: 1,
   astro_calendar_create: 1,
+  // Um engano no compromisso custa uma consulta. Dá para desfazer, por isso não pede o PIN.
+  astro_calendar_change: { actions: { update: 2, cancel: 2 } },
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,
@@ -92,6 +94,8 @@ export const RULES: Rules = {
 
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
+
+  astro_projects: { actions: { list: 1, read: 1, save: 1, note: 1 } },
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
   astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },
