@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { aboutFact, matches, type Fact, type MemoryList, type Procedure } from "./panel.ts";
+import { MemoryMap } from "./MemoryMap.tsx";
 import { OwnData } from "./OwnData.tsx";
 import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
@@ -11,6 +12,7 @@ export function MemoryView({ store, online, pin }: ViewProps) {
   const { data, failed, reload } = useReading<MemoryList>(store, "astro.memory.list", online);
   const [wanted, setWanted] = useState("");
   const [notice, setNotice] = useState<string>();
+  const [asMap, setAsMap] = useState(false);
   if (!data) return <Waiting failed={failed} what="A memória" onRetry={() => void reload()} />;
 
   const facts = data.facts.filter(({ content }) => matches(content, wanted));
@@ -25,9 +27,15 @@ export function MemoryView({ store, online, pin }: ViewProps) {
       {data.facts.length + data.procedures.length === 0
         ? <p className="quiet">Ainda não guardei nada. Conte algo na conversa, como “Prefiro reuniões de manhã”, e aparece aqui.</p>
         : <label className="field">Procurar na memória<input type="search" value={wanted} onChange={(event) => setWanted(event.target.value)} /></label>}
+      {data.facts.length > 1 && (
+        <div className="choices" role="group" aria-label="Como ver a memória">
+          <button aria-pressed={!asMap} onClick={() => setAsMap(false)}>Lista</button>
+          <button aria-pressed={asMap} onClick={() => setAsMap(true)}>Mapa</button>
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
       {wanted && facts.length + procedures.length + ready.length === 0 && <p className="quiet">Nada com essas palavras.</p>}
-      {KINDS.map(([kind, name]) => {
+      {asMap && data.facts.length > 1 ? <MemoryMap facts={data.facts} subjects={data.subjects} wanted={wanted} row={(fact) => <FactRow key={fact.id} fact={fact} {...shared} />} /> : KINDS.map(([kind, name]) => {
         const some = facts.filter((fact) => fact.kind === kind);
         return some.length > 0 && (
           <section key={kind} aria-label={name}>

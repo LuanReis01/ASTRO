@@ -100,6 +100,39 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await pc.getByLabel("Procurar na memória").fill("");
   });
 
+  test("o mapa junta as memórias que falam do mesmo, e o que se escolhe nele pode corrigir-se", async () => {
+    const extra = ["A irmã Beatriz vive em Lyon", "Vai a Lyon na Páscoa visitar a irmã", "Trocou os pneus do Clio em outubro", "O seguro do carro renova em julho", "Tem um gato preto chamado Faísca",
+      "O Faísca é seguido na clínica de São Vicente", "O gato só come ração para esterilizados", "Bebe o café sem açúcar", "Dorme mal quando bebe café à tarde", "Está a treinar para a meia maratona do Porto"];
+    for (const content of extra) await db.pool.query("insert into memory.facts (lineage_id, kind, content, dedupe_key, source_type, confidence) values (gen_random_uuid(), 'fact', $1::text, sha256(convert_to($1::text, 'UTF8')), 'user', 1)", [content]);
+    try {
+      await row(pc, "vive em Lyon").waitFor();
+      await pc.getByRole("button", { name: "Mapa", exact: true }).click();
+      const map = pc.getByRole("img", { name: /Mapa com 13 memórias e \d+ assuntos em comum/ });
+      await map.waitFor();
+      const box = (await map.boundingBox())!;
+      assert.ok(box.width > 500 && box.height > 500, JSON.stringify(box));
+      await shot(pc, "pc-mapa");
+      const subjects = pc.getByRole("group", { name: "Assuntos em comum" });
+      await subjects.getByRole("button", { name: "Lyon" }).click();
+      await row(pc, "vive em Lyon").waitFor();
+      assert.equal(await pc.locator(".panel ul[aria-label='Memórias escolhidas no mapa'] > li").count(), 2);
+      await row(pc, "vive em Lyon").getByRole("button", { name: /^Corrigir/ }).waitFor();
+      await shot(pc, "pc-mapa-lyon");
+      await map.locator(".fact", { hasText: "Dorme mal" }).locator("circle").last().click();
+      await row(pc, "Dorme mal").waitFor();
+      await row(pc, "Bebe o café").waitFor({ state: "detached" });
+      await pc.getByLabel("Procurar na memória").fill("faisca");
+      await row(pc, "clínica").waitFor();
+      assert.equal(await pc.locator(".panel ul[aria-label='Memórias escolhidas no mapa'] > li").count(), 2);
+      await pc.getByLabel("Procurar na memória").fill("");
+      if (SHOTS) { phone ??= await open(IPHONE); await view(phone, "Memória"); await phone.getByRole("button", { name: "Mapa", exact: true }).click(); await shot(phone, "iphone-mapa"); }
+      await pc.getByRole("button", { name: "Lista", exact: true }).click();
+    } finally {
+      await db.pool.query("delete from memory.facts where content = any($1)", [extra]);
+    }
+    await row(pc, "vive em Lyon").waitFor({ state: "detached", timeout: 20_000 });
+  });
+
   test("corrigir guarda a versão nova, em nome da pessoa e sem perguntar outra vez", async () => {
     await pc.getByRole("button", { name: "Corrigir: O carro é um Renault Clio" }).click();
     await pc.getByLabel("Como é na verdade").fill("O carro é um Renault Zoe");
@@ -158,7 +191,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await pc.getByLabel("Concluir: Pedir orçamento").waitFor();
     assert.equal(await status(), "open");
 
-    phone = await open(IPHONE);
+    phone ??= await open(IPHONE);
     await view(phone, "Tarefas");
     await row(phone, "Comprar lâmpadas").waitFor();
     await shot(phone, "iphone-tarefas");

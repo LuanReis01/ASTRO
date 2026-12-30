@@ -1,5 +1,5 @@
 import { bringsOutside, offerErase, personSaid } from "@astro/policy";
-import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, eraseOwn, Habits, isPast, Memory, mentions, MODEL, offerOwn, offerRecall, offerSkill, Procedures, readOwn, writeCopy, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, eraseOwn, Habits, isPast, Memory, mentions, MODEL, offerOwn, offerRecall, offerSkill, Procedures, readOwn, subjectsOf, writeCopy, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -153,7 +153,7 @@ export default definePluginEntry({
         respond(true, {
           facts: facts.map(({ id, kind, content, source, createdAt, validUntil }) =>
             ({ id, kind, content, source: source.type, at: createdAt.getTime(), validUntil, past: isPast(validUntil) })),
-          more, procedures: taught, ready: readyBeside(taught).map(({ asks: _, ...one }) => one),
+          more, procedures: taught, ready: readyBeside(taught).map(({ asks: _, ...one }) => one), subjects: subjectsOf(facts),
         });
       } catch (error) {
         api.logger.warn(`astro-memory: a página não leu a memória: ${String(error)}`);

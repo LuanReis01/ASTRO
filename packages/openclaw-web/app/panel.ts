@@ -13,7 +13,9 @@ export interface Fact {
   readonly past: boolean;
 }
 export interface Procedure { readonly name: string; readonly useWhen: string; readonly steps: string; readonly knowledge: string; readonly quality: string; readonly examples: string }
-export interface MemoryList { readonly facts: readonly Fact[]; readonly more: number; readonly procedures: readonly Procedure[]; readonly ready: readonly Procedure[] }
+/** packages/memory/src/subjects.ts */
+export interface Subject { readonly name: string; readonly ids: readonly string[] }
+export interface MemoryList { readonly facts: readonly Fact[]; readonly more: number; readonly procedures: readonly Procedure[]; readonly ready: readonly Procedure[]; readonly subjects: readonly Subject[] }
 
 /** packages/openclaw-watch/src/diary.ts */
 export interface DiaryLine { readonly at: number; readonly clock: string; readonly kind: "action" | "notice"; readonly what: string }

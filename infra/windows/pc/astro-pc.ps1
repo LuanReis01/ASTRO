@@ -48,7 +48,7 @@ $PEDACO = 480KB
 $Chegada = Join-Path $Base 'a-chegar'
 # A cópia da memória fica à parte das pastas pessoais, que o OneDrive costuma levar para a nuvem.
 $PastaCopia = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Memória do ASTRO'
-$SUBPASTAS_COPIA = 'Projetos', 'Procedimentos', 'Pesquisas'
+$SUBPASTAS_COPIA = 'Memórias', 'Assuntos', 'Projetos', 'Procedimentos', 'Pesquisas'
 $MARCA_COPIA = '<!-- ASTRO: '
 $MAX_TEXTO = 20000
 $MAX_TAREFA_S = 120
