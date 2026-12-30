@@ -28,9 +28,9 @@ export function againIn(message: string): { readonly on: boolean } | undefined {
   return found && { on: turnsOn(found[1]!) };
 }
 
-const ROUTINE = /^(?:(?:ei |oi )?astro )?(?:(?:ativ|execut|rod|inici|faz|faç|corr)\p{L}* )?(?:(?:a )?rotina )?(.+?)$/u;
+const ROUTINE = /^(?:(?:ei |oi )?astro )?(?:(?:ativ|execut|rod|inici|faz|faç|corr)\p{L}* )?(?:(?:a )?rotina )?(?:(?:(?:lig|entr|coloc|mud|abr|pass)\p{L}* )?(?:(?:o|no|em|para o|pro) )?(?=modo ))?(.+?)$/u;
 
-/** O nome que a mensagem pode estar a dizer: "Boa noite", "ASTRO, ativa a rotina Boa noite". */
+/** O nome que a mensagem pode estar a dizer: "Boa noite", "ASTRO, ativa a rotina Boa noite", "liga o modo trabalho". */
 export function routineIn(message: string): string | undefined {
   if (message.length > 100 || message.includes("?")) return undefined;
   return ROUTINE.exec(keyOf(message))?.[1];

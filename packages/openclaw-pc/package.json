@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": { "./bridge": "./src/bridge.ts" },
   "files": [
     "dist",
     "openclaw.plugin.json"
