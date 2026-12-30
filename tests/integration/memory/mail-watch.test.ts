@@ -4,6 +4,7 @@ import { createTestDatabase, type TestDatabase } from "../../../packages/memory/
 import { startFakeGoogle, type FakeMail } from "../fake-google.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
+import { zoneAt } from "../morning-zone.ts";
 import { pair, type Paired } from "../paired.ts";
 
 describe("avisar quando chega um e-mail, num OpenClaw real", { timeout: 300_000 }, () => {
@@ -17,6 +18,8 @@ describe("avisar quando chega um e-mail, num OpenClaw real", { timeout: 300_000 
   before(async () => {
     [db, model, google] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeGoogle({ mails })]);
     gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, env: google.env });
+    // De manhã, a triagem do dia também lê o e-mail, e essa chama o modelo.
+    await gw.restart((config) => config.replace(/userTimezone: "[^"]+"/, `userTimezone: "${zoneAt(15)}"`));
     app = await pair(gw, { answer: "allow-once" });
   });
   after(async () => {
