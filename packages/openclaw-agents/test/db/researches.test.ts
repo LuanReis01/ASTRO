@@ -18,13 +18,16 @@ describe("pesquisas longas", () => {
   /** O que o agente faz em cada etapa. */
   let act: (stage: "plan" | "ask" | "review" | "write", order: Order) => string | Promise<string>;
   let resting: boolean;
+  let paused: boolean;
+  /** O que cada etapa gasta. */
+  let cost: number;
   const stageOf = ({ brief }: Order) => brief.includes("só planeia") ? "plan" : brief.includes("investiga só") ? "ask" : brief.includes("só revê") ? "review" : "write";
   const start = () => new LongResearch(store, {
-    resting: () => resting, clock: () => "Agora", warn: () => {},
+    resting: () => resting, paused: async () => paused, clock: () => "Agora", warn: () => {},
     async work(order) {
       orders.push(order);
       const run: Run = { agent: "pesquisa", seen: new Seen(), calls: new Map(), texts: new Map([[PAGE, "O X custa 199 euros"]]), offline: order.offline ?? false, turns: 0 };
-      return { report: await act(stageOf(order), order), run };
+      return { report: await act(stageOf(order), order), run, spent: cost };
     },
   });
   const stages = () => orders.map(stageOf);
@@ -33,7 +36,7 @@ describe("pesquisas longas", () => {
   before(async () => { db = await createTestDatabase(); store = new Researches(db.pool); });
   beforeEach(async () => {
     await db.pool.query("truncate memory.researches restart identity");
-    [orders, resting] = [[], false];
+    [orders, resting, paused, cost] = [[], false, false, 100];
     act = (stage) => ({ plan: '["Preço?","Ruído?"]', ask: FOUND, review: "[]", write: "Compre o X [1]." })[stage];
   });
   after(() => db?.drop());
@@ -67,6 +70,27 @@ describe("pesquisas longas", () => {
     await start().turn(here);
     assert.deepEqual(stages(), ["plan", "ask", "write"]);
     assert.match(orders.at(-1)!.task, /Por investigar: \["Ruído\?"\]/);
+  });
+
+  test("quando o que resta do plano é para a pessoa, espera sem perder nada, e com finish escreve já", async () => {
+    await add();
+    act = (stage) => { if (orders.length === 2) paused = true; return { plan: '["Preço?","Ruído?"]', ask: FOUND, review: "[]", write: "Fim." }[stage]; };
+    assert.equal(await start().turn(here), false);
+    assert.equal(await start().turn(here), false);
+    assert.deepEqual(stages(), ["plan", "ask"]);
+    const waiting = (await store.get(1))!;
+    assert.deepEqual([waiting.failures, waiting.state.asked, waiting.state.spent], [0, 1, 200]);
+    await store.finish(1);
+    await start().turn(here);
+    assert.deepEqual(stages(), ["plan", "ask", "write"]);
+    assert.equal((await store.get(1))!.status, "done");
+  });
+
+  test("uma pesquisa que já gastou o máximo dela escreve com o que tem", async () => {
+    await add(60);
+    cost = 1_300_000;
+    await start().turn(here);
+    assert.deepEqual(stages(), ["plan", "ask", "write"]);
   });
 
   test("um reinício continua de onde estava", async () => {
@@ -105,7 +129,7 @@ describe("pesquisas longas", () => {
   test("a pessoa pode acrescentar, encurtar e parar a meio", async () => {
     const long = start();
     let exposed = 0;
-    const tool = createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: async () => { exposed++; } },
+    const tool = createLongTool({ store, interrupt: (id) => long.interrupt(id), paused: () => undefined, expose: async () => { exposed++; } },
       { sessionKey: "agent:main:a", links: () => [] }, { assertCurrent: () => {} });
     const ask = async (args: object) => (await tool.execute("c", args)).details as Record<string, any>;
     await ask({ action: "start", title: "Aspiradores", task: "Compare aspiradores", minutes: 30 });

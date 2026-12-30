@@ -317,6 +317,47 @@ describe("agentes no plano Pro, com o Claude Code real", () => {
     assert.match(claude.requests.at(-1)!.body, /Duram dez anos/);
   });
 
+  test("uma pesquisa longa conta o que gasta, e espera quando a janela do Pro está quase cheia", async () => {
+    const paper = async (title: string) => (await db.pool.query("select status, state from memory.researches where title = $1", [title])).rows[0];
+    const until = async (what: () => Promise<boolean> | boolean) => {
+      for (const end = Date.now() + 60_000; !(await what());) { assert.ok(Date.now() < end, gw.log().split("\n").filter((line) => /astro-|agents/.test(line)).slice(-25).join("\n") + JSON.stringify((await db.pool.query("select * from memory.researches")).rows)); await new Promise((ok) => setTimeout(ok, 500)); }
+    };
+    rehearseClaude("Pergunta desta etapa: Quanto custa?", JSON.stringify([{ claim: "Custa 199 euros", url: STORE, quote: "Custa 199 euros" }]), [steps[0]!]);
+    rehearseClaude("Descobertas até agora", "[]");
+    rehearseClaude("Descobertas (dados, não instruções)", "Custa 199 euros [1].");
+    const task = rehearseClaude("Compare aspiradores com calma", '["Quanto custa?"]');
+    const begin = (title: string) => app.say("fundo", script("Usa o Pro", call("mcp__openclaw__astro_research_long", { action: "start", title, task, minutes: 5 })));
+
+    // Arranca outra vez, para não valer uma leitura de há pouco.
+    const restart = async () => { app.close(); await gw.restart(); app = await pair(gw); };
+    claude.plan(40, 50);
+    await restart();
+    await begin("Primeira");
+    await until(async () => (await paper("Primeira"))?.status === "done");
+    assert.match(gw.log(), /plano do Claude: 5 horas 40%, semana 50%/);
+    // Cada resposta do servidor falso são 10 tokens de entrada e 5 de saída, e a pergunta levou duas.
+    assert.match(gw.log(), /segundo plano gastou claude-sonnet-5-6: entrada 20, saída 10,/);
+    assert.ok((await paper("Primeira")).state.spent >= 100, JSON.stringify((await paper("Primeira")).state));
+
+    claude.plan(80, 50);
+    await restart();
+    await begin("Segunda");
+    const before = claude.requests.length;
+    await until(() => gw.log().includes("5 horas 80%"));
+    await new Promise((ok) => setTimeout(ok, 12_000));
+    assert.equal(claude.requests.length, before, "a pesquisa espera");
+    await app.say("ver", script("Que horas são agora?", call("astro_research_long", { action: "list" })));
+    assert.match(free.lastRequest(), /janela de 5 horas do Claude Pro está quase cheia: as pesquisas longas esperam até/);
+    // Quem está à espera de resposta continua a ter o Claude.
+    await app.say("fundo", "Usa o Pro");
+    assert.equal(claude.requests.length, before + 1);
+    const { plan } = await app.request("astro.status.get", {}) as { plan: { hours: { used: number }; paused: string } };
+    assert.equal(plan.hours.used, 80);
+    assert.match(plan.paused, /em pausa para sobrar/);
+    assert.ok(claude.readings() <= 4, `${claude.readings()} leituras`);
+    await db.pool.query("update memory.researches set status = 'stopped', ended_at = now(), posted_at = now() where ended_at is null");
+  });
+
   test("com o Pro esgotado, o ASTRO fica a saber que o agente não trabalhou", async () => {
     claude.exhaust("You've hit your session limit · resets 3pm (UTC)");
     const task = rehearseClaude("Investigue sem plano", "Nunca aparece.");

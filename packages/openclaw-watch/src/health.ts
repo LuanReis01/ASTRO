@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Signs } from "./signs.ts";
+import type { PlanSign, Signs } from "./signs.ts";
 
 /** O que infra/host/monitor.sh escreve a cada minuto. As horas vêm em segundos. */
 export interface Checked {
@@ -59,11 +59,30 @@ function lasting(ms: number): string {
   if (ms < 48 * 60 * MIN) return `há ${count(Math.floor(ms / 60 / MIN), "hora", "horas")}`;
   return `há ${Math.floor(ms / 24 / 60 / MIN)} dias`;
 }
+/** O tempo que falta, sem precisar do fuso da pessoa. */
+function until(ms: number): string {
+  if (ms < 60 * MIN) return `daqui a ${count(Math.max(1, Math.ceil(ms / MIN)), "minuto", "minutos")}`;
+  if (ms < 48 * 60 * MIN) return `daqui a ${count(Math.round(ms / 60 / MIN), "hora", "horas")}`;
+  return `daqui a ${Math.round(ms / 24 / 60 / MIN)} dias`;
+}
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const listed = (parts: readonly string[]) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} e ${parts.at(-1)}`);
 
 const BRANDS: ReadonlyArray<readonly [RegExp, string]> = [[/gemma/i, "Gemma"], [/qwen/i, "Qwen"], [/^openai|gpt/i, "ChatGPT"], [/claude/i, "Claude"]];
 const brand = (model: string) => BRANDS.find(([pattern]) => pattern.test(model))?.[1] ?? model;
+
+/** Porque é que o trabalho em segundo plano está parado, se estiver. */
+function pausedFor({ pause }: PlanSign, now: number): string | undefined {
+  if (!pause) return undefined;
+  if (pause.reason === "paying") return "O plano Claude Pro acabou e o Claude está gastando créditos pagos: parei o trabalho em segundo plano.";
+  if (pause.reason === "day") return "O trabalho em segundo plano já gastou o máximo de hoje e continua amanhã.";
+  return `O trabalho em segundo plano está em pausa para sobrar Claude Pro para você, e continua ${until(pause.until! - now)}.`;
+}
+function planLines(plan: PlanSign, now: number): string[] {
+  const used = [plan.hours && `${plan.hours.used}% das 5 horas`, plan.week && `${plan.week.used}% da semana`].filter((part) => part !== undefined);
+  const paused = pausedFor(plan, now);
+  return [...(used.length ? [`Do Claude Pro estão usados ${listed(used)}, contando o que você faz fora daqui (visto ${lasting(now - plan.at!)}).`] : []), ...(paused ? [paused] : [])];
+}
 
 /** O relatório, em frases curtas, para se ler e para se ouvir. */
 export function report(checked: Checked | undefined, signs: Signs, now = Date.now()): string {
@@ -83,10 +102,15 @@ export function report(checked: Checked | undefined, signs: Signs, now = Date.no
   const extra = signs.extra?.();
   if (extra?.used) lines.push(extra.used < extra.limit ? `Hoje passei ${extra.used} de ${extra.limit} perguntas mais exigentes para o Claude Pro.`
     : `Já passei hoje as ${extra.limit} perguntas mais exigentes que posso para o Claude Pro: até a meia-noite respondem os modelos gratuitos.`);
+  const plan = signs.plan?.();
+  if (plan) lines.push(...planLines(plan, now));
   const pc = signs.pc?.();
   if (pc !== undefined) lines.push(pc ? "O PC está ligado." : "O PC está desligado ou suspenso.");
   return lines.join(" ");
 }
+
+const planOf = (plan: PlanSign | undefined, now: number) => plan
+  ? { at: plan.at ?? null, hours: plan.hours ?? null, week: plan.week ?? null, runs: plan.today.runs, paused: pausedFor(plan, now) ?? null } : null;
 
 /** O mesmo, em partes, para a página do dono. */
 export function statusOf(checked: Checked | undefined, signs: Signs, now = Date.now()) {
@@ -102,6 +126,7 @@ export function statusOf(checked: Checked | undefined, signs: Signs, now = Date.
     } : null,
     resting: [...new Set((signs.resting?.() ?? []).map(brand))],
     extra: signs.extra?.() ?? null,
+    plan: planOf(signs.plan?.(), now),
     pc: signs.pc?.() ?? null,
   };
 }

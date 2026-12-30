@@ -33,10 +33,18 @@ export function rehearseClaude(task: string, report: string, steps: ReadonlyArra
 const texts = (content: string | Block[]) =>
   typeof content === "string" ? [content] : content.map((b) => b.text ?? "");
 
+const planHeaders = ({ hours, week, resetsAt }: { hours: number; week: number; resetsAt: number }) => ({
+  "anthropic-ratelimit-unified-status": "allowed", "anthropic-ratelimit-unified-representative-claim": "five_hour", "anthropic-ratelimit-unified-reset": `${resetsAt}`,
+  "anthropic-ratelimit-unified-5h-status": "allowed", "anthropic-ratelimit-unified-5h-utilization": `${hours / 100}`, "anthropic-ratelimit-unified-5h-reset": `${resetsAt}`,
+  "anthropic-ratelimit-unified-7d-status": "allowed", "anthropic-ratelimit-unified-7d-utilization": `${week / 100}`, "anthropic-ratelimit-unified-7d-reset": `${resetsAt + 86_400}`,
+});
+
 /** API da Anthropic que segue o guião da mensagem (ver script, em fake-model.ts). */
 export async function startFakeClaude() {
   const requests: ClaudeRequest[] = [];
   let limit: string | undefined;
+  let plan: { hours: number; week: number; resetsAt: number } | undefined;
+  let readings = 0;
   let calls = 0;
   const server = createServer((req, res) => {
     let raw = "";
@@ -44,7 +52,9 @@ export async function startFakeClaude() {
       const path = (req.url ?? "").split("?")[0];
       if (path !== "/v1/messages") { res.writeHead(404, { "content-type": "application/json" }).end("{}"); return; }
       const body = JSON.parse(raw) as Body;
-      requests.push({ model: body.model, body: raw, tools: (body.tools ?? []).map((t) => t.name) });
+      // As leituras do plano não são trabalho: contam-se à parte.
+      if (raw.includes("Leitura do plano")) readings++;
+      else requests.push({ model: body.model, body: raw, tools: (body.tools ?? []).map((t) => t.name) });
       if (limit) {
         res.writeHead(429, { "content-type": "application/json", "x-should-retry": "false" });
         res.end(JSON.stringify({ type: "error", error: { type: "rate_limit_error", message: limit } }));
@@ -70,7 +80,7 @@ export async function startFakeClaude() {
         { type: "message_delta", delta: { stop_reason: step ? "tool_use" : "end_turn", stop_sequence: null }, usage: { output_tokens: 5 } },
         { type: "message_stop" },
       ];
-      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.writeHead(200, { "content-type": "text/event-stream", ...(plan && planHeaders(plan)) });
       const send = () => res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
       setTimeout(send, handed?.waitMs ?? 0);
     });
@@ -78,11 +88,12 @@ export async function startFakeClaude() {
   await new Promise<void>((ok) => server.listen(0, "127.0.0.1", ok));
 
   // O OpenClaw limpa do ambiente tudo o que mude a conta ou o servidor do Claude Code.
-  // Este invólucro volta a pô-lo, só para os testes; o resto é o programa real.
+  // Este invólucro volta a pô-lo, só para os testes; o resto é o programa real. Com uma sessão, e não uma chave,
+  // porque só assim o Claude Code fala do plano.
   const bin = mkdtempSync(join(tmpdir(), "astro-claude-"));
   if (!existsSync(CLAUDE)) throw new Error(`Falta o Claude Code em ${CLAUDE}`);
   writeFileSync(join(bin, "claude"), `#!/bin/sh
-export ANTHROPIC_BASE_URL=http://127.0.0.1:${(server.address() as AddressInfo).port} ANTHROPIC_API_KEY=falsa
+export ANTHROPIC_BASE_URL=http://127.0.0.1:${(server.address() as AddressInfo).port} CLAUDE_CODE_OAUTH_TOKEN=falso
 export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 CLAUDE_CODE_TMPDIR=${tmpdir()}
 exec "${CLAUDE}" "$@"
 `);
@@ -90,6 +101,9 @@ exec "${CLAUDE}" "$@"
 
   return {
     requests,
+    /** O que a Anthropic passa a dizer do plano, em percentagem. Recomeça daqui a uma hora. */
+    plan(hours: number, week: number) { plan = { hours, week, resetsAt: Math.floor(Date.now() / 1000) + 3600 }; },
+    readings: () => readings,
     path: `${bin}:${process.env["PATH"]}`,
     /** A partir daqui recusa tudo, como quando o plano chega ao limite. */
     exhaust(message?: string) { limit = message; },

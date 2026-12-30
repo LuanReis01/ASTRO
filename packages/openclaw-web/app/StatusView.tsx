@@ -5,7 +5,7 @@ import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 export function StatusView({ store, online }: ViewProps) {
   const { data, failed, reload } = useReading<Status>(store, "astro.status.get", online);
   if (!data) return <Waiting failed={failed} what="O ASTRO" onRetry={() => void reload()} />;
-  const { problems, server, resting, extra, pc } = data;
+  const { problems, server, resting, extra, plan, pc } = data;
   return (
     <>
       <Stale failed={failed} />
@@ -30,6 +30,18 @@ export function StatusView({ store, online }: ViewProps) {
             <Meter name="RAM" value={server.memory} />
             <li className="line"><p className="what">Última cópia de segurança</p><p className="quiet">{server.backup === null ? "nenhuma" : ago(server.backup)}</p></li>
           </ul>
+        </section>
+      )}
+      {plan && (
+        <section aria-label="Claude Pro">
+          <h2>Claude Pro</h2>
+          {plan.paused && <p className="problem">{plan.paused}</p>}
+          <ul className="rows">
+            {plan.hours && <Meter name="Janela de 5 horas" value={plan.hours.used} />}
+            {plan.week && <Meter name="Semana" value={plan.week.used} />}
+            <li className="line"><p className="what">Respostas do Claude hoje</p><p className="quiet">{plan.runs}</p></li>
+          </ul>
+          <p className="quiet">{plan.at === null ? "Ainda não vi quanto do plano está usado." : `Visto ${ago(plan.at)}. Conta também o que você faz no Claude fora do ASTRO.`}</p>
         </section>
       )}
       <section aria-label="Inteligência e PC">

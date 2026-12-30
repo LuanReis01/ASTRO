@@ -1,9 +1,12 @@
 import { bringsDocuments } from "@astro/openclaw-documents/bridge";
 import { offerSigns } from "@astro/openclaw-watch/signs";
 import { agentOf, isTalk, personSaid } from "@astro/policy";
+import { onInternalDiagnosticEvent, waitForDiagnosticEventsDrained, type DiagnosticEventPayload } from "openclaw/plugin-sdk/diagnostic-runtime";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { BACKGROUND, offerPlan } from "./bridge.ts";
 import { createBudget, dayIn } from "./budget.ts";
 import { createChain, routeTo } from "./chain.ts";
+import { readPlan } from "./claude.ts";
 import { stumbles } from "./classify.ts";
 import { Handover } from "./handover.ts";
 import { earlier } from "./history.ts";
@@ -13,12 +16,15 @@ import { Said } from "./said.ts";
 import { slim, type Request } from "./slim.ts";
 import { steady } from "./steady.ts";
 import { OPEN } from "./tools.ts";
+import { createPlan, type Day } from "./usage.ts";
 import { Warm } from "./warm.ts";
 
 /** O nome que infra/host/modelos.sh dá à Cloudflare. */
 const FREE = "workers-ai";
 /** Como se chegou a este número: docs/adr/0010-modelos-de-ia.md. */
 const EXTRA_A_DAY = 30;
+/** Porquê estes números, e o que falta medir: docs/adr/0049-gasto-do-pro.md. */
+const BACKGROUND_LIMITS = { hours: 75, week: 90, day: 5_000_000 };
 
 export default definePluginEntry({
   id: "astro-models",
@@ -37,7 +43,41 @@ export default definePluginEntry({
     const shelf = api.runtime.state.openKeyedStoreV2<number>({ namespace: "extra-pro", maxEntries: 7 });
     const limit = api.pluginConfig?.["extraPerDay"];
     const extra = createBudget(typeof limit === "number" ? limit : EXTRA_A_DAY, shelf, dayIn(zone));
-    offerSigns({ resting: chain.resting, extra: extra.used });
+    const setting = (name: string, usual: number) => { const value = api.pluginConfig?.[name]; return typeof value === "number" ? value : usual; };
+    const light = api.pluginConfig?.["light"];
+    const plan = createPlan({
+      limits: { hours: setting("backgroundHours", BACKGROUND_LIMITS.hours), week: setting("backgroundWeek", BACKGROUND_LIMITS.week), day: setting("backgroundPerDay", BACKGROUND_LIMITS.day) },
+      shelf: api.runtime.state.openKeyedStoreV2<Day>({ namespace: "gasto-pro", maxEntries: 60 }),
+      dayOf: dayIn(zone),
+      read: async () => {
+        const reading = typeof light === "string" ? await readPlan(light.slice(light.indexOf("/") + 1)) : undefined;
+        if (reading) api.logger.info(`astro-models: plano do Claude: 5 horas ${reading.hours?.used ?? "?"}%, semana ${reading.week?.used ?? "?"}%${reading.paying ? ", a gastar créditos pagos" : ""}`);
+        return reading;
+      },
+    });
+    offerPlan({
+      ...plan,
+      async spent(sessionKey) {
+        // O OpenClaw entrega estes eventos um pouco depois de a resposta acabar.
+        await waitForDiagnosticEventsDrained();
+        return plan.spent(sessionKey);
+      },
+    });
+    /**
+     * O que o Claude gastou em cada resposta, também nas interrompidas. O evento llm_output não serve: do Claude Code
+     * traz só a última chamada, e a saída por contar.
+     */
+    const count = async (event: DiagnosticEventPayload) => {
+      if (event.type !== "model.call.completed" && event.type !== "model.call.error" || event.api !== "claude-code" || !event.usage) return;
+      const { sessionKey, model, usage } = event;
+      const background = sessionKey?.includes(BACKGROUND) === true;
+      api.logger.info(`astro-models: ${background ? "segundo plano" : agentOf(sessionKey) ?? "conversa"} gastou ${model}: entrada ${usage.input ?? 0}, saída ${usage.output ?? 0}, cache lida ${usage.cacheRead ?? 0}, cache escrita ${usage.cacheWrite ?? 0}`);
+      await plan.used(sessionKey, usage, background);
+      // Só depois de se usar: uma leitura por iniciativa própria podia começar uma janela de 5 horas à toa.
+      await plan.refresh();
+    };
+    let deaf: (() => void) | undefined;
+    offerSigns({ resting: chain.resting, extra: extra.used, plan: plan.status });
     const said = new Said();
     const handover = new Handover();
     const warm = new Warm(api.runtime.subagent);
@@ -50,6 +90,8 @@ export default definePluginEntry({
       id: "astro-models",
       apiVersion: 2,
       start({ scheduler }) {
+        void plan.load();
+        deaf = onInternalDiagnosticEvent((event) => void count(event), { include: ["model.call.completed", "model.call.error"], includePromptStats: false });
         scheduler.schedule({
           id: "aquecer", delayMs: 5_000, everyMs: 15_000,
           run: async () => {
@@ -62,6 +104,7 @@ export default definePluginEntry({
           },
         });
       },
+      stop: () => deaf?.(),
     });
     api.on("before_model_resolve", async (event, context) => {
       const { sessionKey } = context;
@@ -71,7 +114,7 @@ export default definePluginEntry({
       if (hard) return hard;
       const words = personSaid(event, context);
       // Só as palavras da pessoa: um aviso ou uma tarefa marcada não gastam o Pro.
-      if (isTalk(sessionKey) && stumbles(words) && pro.resting().length === 0) {
+      if (isTalk(sessionKey) && stumbles(words) && pro.resting().length === 0 && plan.paused()?.reason !== "paying") {
         const allowed = await extra.take();
         const { used, limit } = extra.used();
         api.logger.info(`astro-models: pergunta das que o gratuito erra, ${allowed ? "foi" : "não foi"} para o Pro (${used} de ${limit} hoje)`);

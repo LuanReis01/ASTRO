@@ -5,6 +5,7 @@ import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { script, startFakeModel } from "../fake-model.ts";
+import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair as pairClient, type Paired } from "../paired.ts";
 import { IPHONE, PC, type Screen, openTalk } from "./browser.ts";
@@ -15,6 +16,7 @@ const PIN = "570264";
 describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   let db: TestDatabase;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
+  let claude: Awaited<ReturnType<typeof startFakeClaude>>;
   let gw: Gateway;
   let app: Paired;
   const browsers: Browser[] = [];
@@ -49,8 +51,13 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   const row = (page: Page, text: string) => page.locator(".panel .rows > li", { hasText: text });
 
   before(async () => {
-    [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
-    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    [db, model, claude] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeClaude()]);
+    claude.plan(80, 52);
+    // O dia a dia fica no modelo falso, com as ferramentas todas.
+    const config = accountsConfig(model.baseUrl, "claude");
+    delete config["agents"].defaults.model;
+    config["agents"].defaults.models["falso/falso"] = {};
+    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, accounts: { config, env: { PATH: claude.path } } });
     app = await pairClient(gw);
     // Tudo entra pelo ASTRO, como quando a pessoa conversa com ele.
     const save = (content: string, kind: string, more = {}) => ({ tool: "astro_memory_save", args: { content, kind, origin: "user", ...more } });
@@ -72,7 +79,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     app?.close();
     await Promise.all(browsers.map((b) => b.close()));
     await gw?.stop();
-    await Promise.all([model?.stop(), db?.drop()]);
+    await Promise.all([model?.stop(), claude?.stop(), db?.drop()]);
   });
 
   test("a memória aparece por assuntos, com a origem, e procura-se sem acentos", async () => {
@@ -175,6 +182,20 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await phone.getByText("41%").waitFor();
     await phone.getByText("há 9 horas").waitFor();
     await shot(phone, "iphone-estado");
+    // Sem ninguém ter usado o Claude, não se gasta uma leitura do plano.
+    await phone.getByText("Ainda não vi quanto do plano está usado.").waitFor();
+    assert.equal(claude.readings(), 0);
+    const talk = await pairClient(gw);
+    await talk.say("casa", "Usa o Pro");
+    talk.close();
+    for (const end = Date.now() + 20_000; !gw.log().includes("5 horas 80%"); await new Promise((ok) => setTimeout(ok, 200))) assert.ok(Date.now() < end, "não leu o plano");
+    await view(phone, "Memória");
+    await view(phone, "Estado");
+    const pro = phone.getByRole("region", { name: "Claude Pro" });
+    await pro.getByText("80%").waitFor();
+    await pro.getByText(/em pausa para sobrar Claude Pro para você, e continua daqui a/).waitFor();
+    await pro.scrollIntoViewIfNeeded();
+    await shot(phone, "iphone-estado-claude");
     await view(phone, "Dispositivos");
     await phone.getByText("A casa ainda não está ligada ao ASTRO.").waitFor();
   });

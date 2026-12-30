@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
 import type { Agent } from "@astro/policy";
+import { askPlan, BACKGROUND } from "@astro/openclaw-models/bridge";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { Job } from "./box/protocol.ts";
 import { Seen } from "./links.ts";
@@ -55,6 +56,8 @@ export interface Order {
   /** Quanto se espera, se não for o costume. */
   readonly timeMs?: number;
   readonly signal?: AbortSignal | undefined;
+  /** Ninguém está à espera: conta para o máximo por dia do plano Pro. */
+  readonly background?: boolean;
   /** O que se junta ao pedido antes de o agente começar. */
   readonly prepare?: (run: Run, signal: AbortSignal) => Promise<string | undefined>;
 }
@@ -91,14 +94,15 @@ export class Runs {
 
   of(sessionKey: string | undefined): Run | undefined { return this.#active.get(sessionKey ?? ""); }
 
-  work(order: Order): Promise<{ report: string; run: Run }> {
+  /** `spent` é o que gastou do Claude, em tokens equivalentes. */
+  work(order: Order): Promise<{ report: string; run: Run; spent: number }> {
     if (!this.#outside) throw new Error("Os agentes ainda estão começando. Tente de novo.");
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, files, signal, prepare, most, hurried, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, files, signal, prepare, most, hurried, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS, background = false }: Order): Promise<{ report: string; run: Run; spent: number }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
-    const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
+    const sessionKey = `agent:${agent}${background ? BACKGROUND : ":subagent:astro-"}${randomUUID()}`;
     const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, files, texts: new Map(), offline, turns: 0, most };
     this.#active.set(sessionKey, run);
     const stop = AbortSignal.any([AbortSignal.timeout(timeMs), ...(signal ? [signal] : [])]);
@@ -120,7 +124,7 @@ export class Runs {
       const report = answerOf(messages);
       if (!report) throw new Error("O agente terminou sem responder.");
       end = "terminou";
-      return { report: report.slice(0, LONGEST_REPORT), run };
+      return { report: report.slice(0, LONGEST_REPORT), run, spent: await askPlan()?.spent(sessionKey) ?? 0 };
     } finally {
       this.#active.delete(sessionKey);
       // A conversa apaga-se: isto é o que fica para saber que o agente trabalhou, sem o que se pediu.

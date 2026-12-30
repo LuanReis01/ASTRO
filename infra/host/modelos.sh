@@ -29,7 +29,7 @@ modelos_config() {
         {agentRuntime: {id: "claude-cli"}} as $cli
         | .agents.defaults.models += {"anthropic/*": $cli, ($dia): ($cli + {alias: "haiku"}), ($complexo): ($cli + {alias: "sonnet"})}
         | .plugins.allow += ["anthropic", "astro-models"]
-        | .plugins.entries["astro-models"] = {enabled: true, config: {complex: $complexo}, hooks: {allowConversationAccess: true}}
+        | .plugins.entries["astro-models"] = {enabled: true, config: {complex: $complexo, light: $dia}, hooks: {allowConversationAccess: true}}
         # Uma pesquisa por semana, que pede bom juízo: avaliar se uma novidade serve ao ASTRO.
         | .plugins.entries["astro-improvements"] = {config: {model: $complexo}, llm: {allowModelOverride: true, allowedModels: [$complexo]}}
         # Uma triagem do e-mail por dia. É texto de estranhos: um modelo pequeno resiste pior a instruções escondidas.
