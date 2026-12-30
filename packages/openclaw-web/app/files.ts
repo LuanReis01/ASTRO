@@ -21,17 +21,20 @@ export interface Attached {
 }
 
 export const MAX_FILES = 5;
-export const ACCEPT = "image/*,application/pdf";
-const MAX_PDF = 20 * 1024 * 1024;
+const OFFICE = "application/vnd.openxmlformats-officedocument";
+// O iPhone guia-se pelo tipo e o PC pela extensão.
+export const ACCEPT = `image/*,application/pdf,.docx,.docm,.xlsx,.xlsm,${OFFICE}.wordprocessingml.document,${OFFICE}.spreadsheetml.sheet`;
+const MAX_FILE = 20 * 1024 * 1024;
 /** Chega para ler um papel fotografado. */
 const SIDE = 2000;
 const QUALITY = 0.85;
 
 const PROBLEMS: Readonly<Record<string, string>> = {
-  type: "Só consigo ler PDFs e fotos.",
-  size: "É grande demais: um PDF pode ter até 20 MB.",
-  password: "Este PDF tem senha. Envie uma cópia sem senha.",
-  damaged: "Não consegui abrir este PDF. Ele pode estar danificado.",
+  type: "Só consigo ler PDF, Word, Excel e fotos.",
+  old: "Este formato do Office é antigo. Salve como .docx ou .xlsx e envie de novo.",
+  size: "É grande demais: um arquivo pode ter até 20 MB.",
+  password: "Este arquivo tem senha. Envie uma cópia sem senha.",
+  damaged: "Não consegui abrir este arquivo. Ele pode estar danificado.",
   photo: "Não consegui abrir esta foto. Envie em JPEG ou PNG.",
   busy: "Ainda estou recebendo outros arquivos. Tente de novo daqui a pouco.",
 };
@@ -62,8 +65,8 @@ async function shrink(file: File): Promise<Blob> {
 
 export async function prepare(file: File): Promise<Blob> {
   if (file.type.startsWith("image/")) return shrink(file);
-  if (file.type !== "application/pdf" && !/\.pdf$/i.test(file.name)) throw new FileProblem("type");
-  if (file.size > MAX_PDF) throw new FileProblem("size");
+  if (file.type !== "application/pdf" && !/\.(?:pdf|doc[xm]?|xls[xm]?)$/i.test(file.name)) throw new FileProblem("type");
+  if (file.size > MAX_FILE) throw new FileProblem("size");
   return file;
 }
 

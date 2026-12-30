@@ -54,7 +54,7 @@ export function Composer({ store, attached, online, running }: {
           currentTarget.value = "";
         }}
       />
-      <button className="icon attach" aria-label="Enviar PDF ou foto" disabled={!online} onClick={() => picker.current?.click()}>
+      <button className="icon attach" aria-label="Enviar arquivo ou foto" disabled={!online} onClick={() => picker.current?.click()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7" /></svg>
       </button>
       <textarea

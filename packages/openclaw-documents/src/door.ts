@@ -1,11 +1,11 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
-import { MAX_PDF, RefusedFile, type Shelf, type Stored } from "./shelf.ts";
+import { MAX_FILE, RefusedFile, type Shelf, type Stored } from "./shelf.ts";
 import { Tickets } from "./tickets.ts";
 
 const ID = /^[0-9a-f]{12}$/;
 export const MAX_PER_MESSAGE = 5;
-/** Abrir PDFs enche a memória. */
+/** Abrir documentos enche a memória. */
 const MAX_AT_ONCE = 3;
 
 const known = (doc: Stored) => ({ id: doc.id, name: doc.name, kind: doc.kind, pages: doc.pages, ...(doc.sendId && { sendId: doc.sendId }), ...(doc.made && { made: { runId: doc.made.runId, version: doc.made.version, at: doc.at, mimeType: doc.mimeType } }) });
@@ -15,7 +15,7 @@ async function body(req: IncomingMessage): Promise<Buffer> {
   let size = 0;
   for await (const part of req as AsyncIterable<Buffer>) {
     size += part.length;
-    if (size > MAX_PDF) throw new RefusedFile("size");
+    if (size > MAX_FILE) throw new RefusedFile("size");
     parts.push(part);
   }
   return Buffer.concat(parts);

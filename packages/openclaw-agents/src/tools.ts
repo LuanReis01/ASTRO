@@ -277,7 +277,7 @@ export function createAgentTools(runs: Runs, zone: string, conversation: Convers
       }),
 
     tool(DOCUMENT, "Agente de documentos",
-      "Entrega PDFs ou fotos desta conversa a um agente que os lê do princípio ao fim e devolve uma análise com as páginas. "
+      "Entrega PDFs, fotos, Word ou planilhas desta conversa a um agente que os lê do princípio ao fim e devolve uma análise com as páginas. "
         + "Use para documentos longos, para comparar vários ou para procurar riscos e prazos. Para uma pergunta simples, leia você mesmo.",
       object({
         documents: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5, description: "Os ids, tal como aparecem na mensagem" },

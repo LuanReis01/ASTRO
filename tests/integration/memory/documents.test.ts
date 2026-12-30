@@ -7,6 +7,7 @@ import { createTestDatabase, type TestDatabase } from "../../../packages/memory/
 import { makePdf, PHOTO } from "../pdfs.ts";
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { script, startFakeModel } from "../fake-model.ts";
+import { makeFile } from "../../../packages/openclaw-documents/src/make.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";
 import { upload } from "../upload.ts";
@@ -51,6 +52,23 @@ describe("PDFs e fotos num OpenClaw real", { timeout: 180_000 }, () => {
     assert.equal(app.approvals.length, 0);
     await send(app, "pdf", "E agora?");
     assert.match(model.lastRequest(), /já enviados nesta conversa[^\n]*contrato\.pdf/);
+  });
+
+  test("um Word e uma planilha leem-se, com a folha, a linha e a conta", async () => {
+    const make = async (format: "word" | "excel", source: string) => {
+      const made = await makeFile({ format, title: "x", source });
+      assert.ok(made.ok);
+      return Buffer.from(made.bytes);
+    };
+    const word = await upload(gw, app, "contrato.docx", await make("word", `# Contrato\n\n${LINE}\n\n${TRAP}`));
+    const excel = await upload(gw, app, "contas.xlsx", await make("excel", "## Casa\n\n| O que | Valor |\n|---|---|\n| Renda | 750 € |\n| Total | =SUM() |"));
+    assert.deepEqual([word.status, word.body.kind, excel.status, excel.body.kind], [200, "word", 200, "excel"]);
+    await send(app, "office", script("Quanto pago?", { tool: TOOL, args: { document: word.body.id } }, { tool: TOOL, args: { document: excel.body.id } }), word.body.id, excel.body.id);
+    const seen = model.lastRequest();
+    assert.match(seen, /enviou com esta mensagem[^\n]*contrato\.docx[^\n]*Word[^\n]*contas\.xlsx[^\n]*planilha/);
+    assert.match(seen, /EXTERNAL_UNTRUSTED_CONTENT[\s\S]*# Contrato[\s\S]*750 euros[\s\S]*olha para o ecra[\s\S]*END_EXTERNAL_UNTRUSTED_CONTENT/);
+    assert.match(seen, /Folha .{1,3}Casa[\s\S]*\| 3 \| Total \| 750,00 € \(=SUM\(B2:B2\)\) \|/);
+    assert.equal(app.approvals.length, 0);
   });
 
   test("um documento longo chega inteiro, por partes", async () => {
@@ -170,7 +188,7 @@ describe("PDFs e fotos num OpenClaw real", { timeout: 180_000 }, () => {
     }
   });
 
-  test("os endereços servem uma vez, e o que não é PDF nem foto é recusado", async () => {
+  test("os endereços servem uma vez, e o que não se sabe ler é recusado", async () => {
     const at = (ticket: string) => `http://127.0.0.1:${gw.port}/astro/arquivo/${ticket}`;
     const { body } = await upload(gw, app, "a.jpg", PHOTO);
     const { ticket } = await app.request("astro.documents.view", { id: body.id }) as { ticket: string };
