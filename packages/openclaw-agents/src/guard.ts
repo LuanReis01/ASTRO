@@ -25,17 +25,18 @@ export const PAGES = "astro_document_pages";
 export const READ = "astro_web_read";
 export const PLAN = "astro_agent_plan";
 export const TASKS = "astro_tasks";
+export const PROJECTS = "astro_projects";
 export const LONG = "astro_research_long";
-export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS];
+export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS, PROJECTS];
 
 /** Limites de cada trabalho, para um agente às voltas não gastar o plano do dono. */
 const MOST_CALLS: Readonly<Record<string, number>> = { web_search: MOST_IN_ALL.web_search, [READ]: 8, [PAGES]: 20, [TASKS]: 12 };
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 
-/** Pedir um plano ou mexer na lista muda o que o dono vai fazer. Só consultar não muda nada. */
+/** Pedir um plano, mexer na lista ou num projeto muda o que o dono vai fazer. Só consultar não muda nada. */
 const changes = (toolName: string, params: Readonly<Record<string, unknown>>) =>
-  toolName === PLAN || (toolName === TASKS && params["action"] !== "list");
+  toolName === PLAN || (toolName === TASKS && params["action"] !== "list") || (toolName === PROJECTS && params["action"] !== "list" && params["action"] !== "read");
 
 export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, runOf: (sessionKey: string | undefined) => Run | undefined) {
   /** O que um agente faz dentro do trabalho que lhe foi entregue. */
@@ -64,7 +65,7 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
         recordApproval(runId, toolCallId);
         return undefined;
       }
-      return ask({ title: toolName === PLAN ? "ASTRO: planejar isto na sua lista de tarefas?" : "ASTRO: mudar a sua lista de tarefas?", params, runId, toolCallId });
+      return ask({ title: toolName === PLAN ? "ASTRO: planejar isto na sua lista de tarefas?" : toolName === PROJECTS ? "ASTRO: mudar este projeto?" : "ASTRO: mudar a sua lista de tarefas?", params, runId, toolCallId });
     },
   };
 }

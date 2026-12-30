@@ -20,6 +20,7 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_undo: "Desfazer isto?",
   astro_agent_plan: "Planejar isto na sua lista de tarefas?",
   astro_tasks: "Mudar a sua lista de tarefas?",
+  astro_projects: "Mudar este projeto?",
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_calendar_change: "Mudar este compromisso no Google Calendar?",
@@ -76,6 +77,7 @@ const NAMES: Readonly<Record<string, string>> = {
   label: "o quê", url: "endereço", wanted: "avisar quando", price: "abaixo de", phrase: "texto",
   path: "caminho", target: "alvo",
   event: "compromisso", when: "marcado para", new_title: "novo título",
+  goal: "objetivo", due: "prazo", note: "nota", status: "estado",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
 
@@ -84,6 +86,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
   "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "estado": { active: "a decorrer", paused: "em pausa", done: "acabado", dropped: "deixado de lado" },
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };
 

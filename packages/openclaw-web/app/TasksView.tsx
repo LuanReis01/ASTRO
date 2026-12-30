@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { byUrgency, day, moment, type Coming, type Task, type TaskList } from "./panel.ts";
+import { byUrgency, day, moment, type Coming, type Project, type Task, type TaskList } from "./panel.ts";
 import { Stale, Sure, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 
 type Change = (args: object) => Promise<string | undefined>;
@@ -48,6 +48,7 @@ export function TasksView({ store, online }: ViewProps) {
             </section>
           ))}
           {data.more > 0 && <p className="quiet">Há mais {data.more} tarefas abertas que não cabem aqui.</p>}
+          {data.projects.length > 0 && <ProjectRows projects={data.projects} />}
           {closed("Últimas concluídas", data.done)}
           {closed("Deixadas de lado", data.dropped)}
         </>
@@ -69,6 +70,26 @@ export function TasksView({ store, online }: ViewProps) {
           )}
       </section>
     </>
+  );
+}
+
+/** Só para ver. Mudar um projeto pede-se na conversa. */
+function ProjectRows({ projects }: { projects: readonly Project[] }) {
+  return (
+    <section aria-label="Projetos">
+      <h2>Projetos <span className="quiet">{projects.length}</span></h2>
+      <ul className="rows">
+        {projects.map(({ id, name, goal, due, status, open, done, next, last }) => (
+          <li key={id}>
+            <p className="what">{name}</p>
+            <p className="quiet">{[...(status === "paused" ? ["em pausa"] : []), ...(due ? [`prazo: ${day(due)}`] : []), ...(open + done ? [`${done} de ${open + done} tarefas feitas`] : [])].join(" · ")}</p>
+            {goal && <p className="quiet">{goal}</p>}
+            {next && <p className="quiet">A seguir: {next}</p>}
+            {last && <p className="quiet">{day(last.at)}: {last.content}</p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

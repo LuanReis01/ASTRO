@@ -1,8 +1,11 @@
+/** Um projeto de que vale a pena falar de manhã: pelo prazo, ou por estar parado. */
+export interface DueProject { readonly name: string; readonly next?: string; readonly due?: string; readonly late?: true; readonly quiet_days?: number }
 /** As tarefas com prazo até um dia, para o resumo da manhã. */
 export interface Due {
   readonly tasks: ReadonlyArray<{ readonly title: string; readonly project?: string; readonly due: string; readonly late?: true }>;
   /** Quantas ficaram de fora. */
   readonly more: number;
+  readonly projects?: readonly DueProject[];
 }
 /** `date` é um dia no formato AAAA-MM-DD, na hora local. */
 export type ReadDue = (date: string) => Promise<Due>;

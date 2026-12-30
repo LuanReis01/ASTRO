@@ -24,7 +24,18 @@ export interface Task {
   readonly due: string | null;
   readonly status: "open" | "done" | "dropped";
 }
-export interface TaskList { readonly today: string; readonly open: readonly Task[]; readonly more: number; readonly done: readonly Task[]; readonly dropped: readonly Task[] }
+export interface Project {
+  readonly id: number;
+  readonly name: string;
+  readonly goal: string | null;
+  readonly due: string | null;
+  readonly status: "active" | "paused";
+  readonly open: number;
+  readonly done: number;
+  readonly next: string | null;
+  readonly last: { readonly at: string; readonly content: string } | null;
+}
+export interface TaskList { readonly today: string; readonly projects: readonly Project[]; readonly open: readonly Task[]; readonly more: number; readonly done: readonly Task[]; readonly dropped: readonly Task[] }
 
 /** packages/openclaw-agenda/src/index.ts */
 export interface Coming { readonly id: string; readonly kind: "reminder" | "task"; readonly content: string; readonly at: number; readonly repeat: string | null }

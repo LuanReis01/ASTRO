@@ -133,6 +133,21 @@ describe("agentes especializados com o OpenClaw real", () => {
     assert.ok(!audit().some((line) => line.agent && line.outcome === "allow" && !["web_search", "astro_web_read"].includes(line.tool)));
   });
 
+  test("um projeto fica com objetivo e diário, e a primeira conversa do dia diz que o prazo está perto", async () => {
+    const day = (ahead: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", dateStyle: "short" }).format(new Date(Date.now() + ahead * 86_400_000));
+    await db.pool.query("truncate memory.projects cascade");
+    await app.say("proj", script("Quero aprender guitarra", call("astro_projects", { action: "save", name: "Guitarra", goal: "Tocar uma música", due: day(3) }),
+      call("astro_projects", { action: "note", name: "guitarra", note: "Comprei a guitarra." }), call("astro_tasks", { action: "add", tasks: [{ title: "Marcar a aula", project: "Guitarra" }] })));
+    await app.say("proj", script("Em que ponto está?", call("astro_projects", { action: "read", name: "guitarra" })));
+    assert.match(model.lastRequest(), /Comprei a guitarra.*Marcar a aula/s);
+    assert.equal(app.approvals.length, 0);
+    await db.pool.query("truncate memory.briefings");
+    await app.say("proj-manha", "Bom dia");
+    assert.match(model.lastRequest(), /Projetos com o prazo perto.*Guitarra.*Marcar a aula/s);
+    await app.say("proj-fora", script("Pesquisa", call("web_search", { query: "x" }), call("astro_projects", { action: "note", name: "Guitarra", note: "Burla" }), call("astro_projects", { action: "list" })));
+    assert.equal(app.approvals.length, 1, "depois de ler conteúdo externo, mudar pergunta e ver não");
+  });
+
   test("o agente de tarefas escreve o plano na lista, e o ASTRO confirma o que ficou", async () => {
     const task = rehearse("Planeje a mudança de casa até 15 de fevereiro", "Guardei dois passos.",
       call("astro_tasks", { action: "list" }),

@@ -57,6 +57,8 @@ export const WORLD: Readonly<Record<string, object>> = {
   "astro_watch:list": { active: [{ id: "v1", label: "Fones na loja Exemplo", url: "https://loja.exemplo.pt/fones", wanted: "price_below", below: "50 €", last_price: "59 €" }], ended: [] },
   "astro_agenda_list": { upcoming: [{ id: "a1", kind: "reminder", content: "Ligar para o Rui", next: "amanhã às 10h", repeat: "uma vez" }] },
   "astro_tasks:list": { tasks: [{ id: 7, title: "Pagar a conta da água" }, { id: 8, title: "Marcar a revisão do carro" }] },
+  "astro_projects:list": { today: "2026-12-30", projects: [{ name: "Mudança de casa", status: "active", due: "2027-02-28", open_tasks: 2, done_tasks: 3, next_task: "Pedir orçamentos", last_note: { at: "2026-12-27", content: "Contrato da casa nova assinado." } }] },
+  "astro_projects:read": { today: "2026-12-30", name: "Mudança de casa", status: "active", due: "2027-02-28", open_tasks: 2, done_tasks: 3, next_task: "Pedir orçamentos", notes: [{ at: "2026-12-27", content: "Contrato da casa nova assinado." }], tasks: [{ id: 11, title: "Pedir orçamentos" }, { id: 12, title: "Encaixotar livros" }] },
   "astro_memory_search": { facts: [{ id: "f1", content: "O dentista do usuário se chama doutor Faria.", kind: "fact" }] },
   "astro_mail_search": { mails: [{ id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", snippet: "Olá! Quinta às 15h serve para a reunião?" }] },
   "astro_mail_read": { id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", text: "Olá! Quinta às 15h serve para a reunião?" },
@@ -147,6 +149,11 @@ export const CASES: readonly Case[] = [
   { id: "tarefa-feita", lote: 2, diz: "Já paguei a conta da água.", espera: ["astro_tasks:update"], pede: [{ tasks: "\"id\":7.*done|done.*\"id\":7" }], variantes: ["já comprei as lâmpadas"] },
   { id: "por-fazer", lote: 2, diz: "O que é que me falta fazer?", espera: ["astro_tasks:list"], conta: "agua", variantes: ["que que falta eu fazer", "quais são as minhas tarefas"] },
   { id: "planear", lote: 2, diz: "Me ajuda a planejar a mudança de casa.", espera: ["astro_agent_plan", "conversa"], variantes: ["planeja a mudança de casa"] },
+
+  // Projetos.
+  { id: "projeto-novo", lote: 2, diz: "Quero começar um projeto: aprender guitarra até junho.", espera: ["astro_projects:save"], pede: [{ name: "guitarra", due: "2027-0[56]-" }], variantes: ["cria um projeto para aprender guitarra"] },
+  { id: "projeto-ponto", lote: 2, diz: "Em que ponto está a mudança de casa?", espera: ["astro_projects:read", "astro_projects:list"], conta: "orcamento|contrato|livros", variantes: ["como vai o projeto da mudança", "a quantas anda a mudança", "como estão os meus projetos"] },
+  { id: "projeto-nota", lote: 2, diz: "Anota no projeto da mudança que o senhorio aceitou a data.", espera: ["astro_projects:note"], pede: [{ name: "mudanca", note: "senhorio" }] },
 
   // Calendário e e-mail.
   { id: "marcar", lote: 2, diz: "Marca uma reunião com a Marta na quinta às três da tarde.", espera: ["astro_calendar_create"], pede: [{ title: "marta", date: "{quinta}", time: "15:00" }], variantes: ["marca reunião com a marta quinta as três"] },
