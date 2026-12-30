@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cite, isQuoted, readFindings, readJson, textOf } from "../src/long.ts";
+import { cite, isQuoted, readFindings, readJson } from "../src/long.ts";
 
 test("uma citação só conta se estiver na página, sem ligar a linhas, acentos e pontuação", () => {
-  const page = textOf({ content: [{ type: "text", text: '{"text":"O aspirador X\\ncusta 199 euros,\\ncom saco."}' }] });
+  const page = "O aspirador X\ncusta 199 euros,\ncom saco.";
   assert.ok(isQuoted("aspirador X custa 199 euros com saco", page));
   assert.ok(!isQuoted("aspirador X custa 19 euros com saco", page));
   assert.ok(!isQuoted("custa 199", page), "curta demais para provar algo");

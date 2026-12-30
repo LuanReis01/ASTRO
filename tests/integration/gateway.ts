@@ -109,7 +109,7 @@ export async function startGateway(options: GatewayOptions): Promise<Gateway> {
   // Por omissão, nenhum teste fala com o npm verdadeiro.
   config = config.replace('"astro-improvements": { enabled: true', `"astro-improvements": { enabled: true, config: { registry: ${JSON.stringify(options.registry ?? "http://127.0.0.1:1")} }`);
   for (const tool of options.extraAllow ?? []) config = config.replace("allow: [\n", `allow: [\n"${tool}",`);
-  if (options.fakeWeb) config = config.replace("fetch: { enabled: true,", "fetch: { enabled: true, useTrustedEnvProxy: true,")
+  if (options.fakeWeb) config = config.replace("fetch: { enabled: false }", "fetch: { enabled: false, useTrustedEnvProxy: true }")
     .replace('"astro-watch": { enabled: true, config: {', '"astro-watch": { enabled: true, config: { trustedProxy: true,');
   if (options.publicOrigin) config = config.replace("gateway: {", `gateway: { publicOrigin: ${JSON.stringify(options.publicOrigin)},`);
   if (options.memory) config = withModel(config, options.memory.modelBaseUrl);

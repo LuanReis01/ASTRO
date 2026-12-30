@@ -8,19 +8,21 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { wrapWebContent } from "openclaw/plugin-sdk/security-runtime";
 import { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
 import pg from "pg";
-import { lookAhead, type Web } from "./ahead.ts";
+import { gather, lookAhead, type Web } from "./ahead.ts";
 import { offerDue } from "./bridge.ts";
-import { createGuard, LONG, PAGES, RESEARCH, TOOLS } from "./guard.ts";
-import { LongResearch, textOf } from "./long.ts";
-import { Given, normalize } from "./links.ts";
+import { createGuard, LONG, PAGES, READ, RESEARCH, TOOLS } from "./guard.ts";
+import { LongResearch } from "./long.ts";
+import { Given } from "./links.ts";
 import { pageText } from "./page.ts";
 import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
-import { type Ahead, clockOf, createAgentTools, createLongTool, createTasksTool, dayIn } from "./tools.ts";
+import { type Ahead, clockOf, createAgentTools, createLongTool, createReadTool, createTasksTool, dayIn } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const MOST_BYTES = 2_000_000;
+/** Quanto tempo se deixa em paz um site que recusou a leitura. */
+const REFUSED_MS = 6 * 3_600_000;
 /** Quantas tarefas já fechadas a página mostra. */
 const CLOSED = 20;
 
@@ -44,12 +46,6 @@ class Refused extends Error {
 }
 
 const siteOf = (url: unknown) => URL.canParse(String(url)) ? new URL(String(url)).hostname : "um endereço inválido";
-/** O motivo vem embrulhado no aviso que o OpenClaw põe em tudo o que é de fora. */
-function reasonOf(error: string, result: unknown): string {
-  if (error.startsWith("ASTRO:")) return "endereço recusado";
-  const [, status, late] = /---\\n(?:Web fetch failed \((\d{3})\)|(request timed out))/.exec(JSON.stringify(result) ?? "") ?? [];
-  return status ?? (late ? "demorou demais" : "erro");
-}
 
 export default definePluginEntry({
   id: "astro-agents",
@@ -76,7 +72,8 @@ export default definePluginEntry({
     // Quem não pode abrir páginas também não as recebe já abertas (ver docs/adr/0028-autorizacao-reforcada.md).
     const everyday = api.config.agents?.defaults?.model;
     const model = astroModels?.enabled ? astroModels.config?.["complex"] : typeof everyday === "object" ? everyday.primary : everyday;
-    const mayOpen = !api.config.tools?.byProvider?.[String(model).split("/")[0]!]?.deny?.includes("web_fetch");
+    const mayOpen = !api.config.tools?.byProvider?.[String(model).split("/")[0]!]?.deny?.includes(READ);
+    const refusing = new Map<string, number>();
     const web: Web = {
       search: async (query, signal) => {
         const { result } = await api.runtime.webSearch.search({ config: api.config, args: { query: inCountry(query, country), count: 5 }, signal });
@@ -96,7 +93,12 @@ export default definePluginEntry({
           await release();
         }
       },
-      failed: (url, error) => warn(`pesquisa: ${siteOf(url)} não abriu: ${error instanceof Refused ? error.status : /abort|time/i.test(`${(error as Error)?.name}`) ? "demorou demais" : "erro"}`),
+      refuses: (url) => (refusing.get(siteOf(url)) ?? 0) > Date.now(),
+      failed: (url, error) => {
+        if (error instanceof Refused && [401, 403, 429].includes(error.status)) refusing.set(siteOf(url), Date.now() + REFUSED_MS);
+        // Só o site: o registo não guarda o que se pesquisou.
+        warn(`pesquisa: ${siteOf(url)} não abriu: ${error instanceof Refused ? error.status : /abort|time/i.test(`${(error as Error)?.name}`) ? "demorou demais" : "erro"}`);
+      },
     };
     const ahead: Ahead = async (run, task, queries, signal) => {
       const found = await lookAhead(web, run, task, queries, mayOpen, signal);
@@ -114,6 +116,10 @@ export default definePluginEntry({
         // Um agente não chama outros: só tem o que é seu.
         if (agent !== undefined) {
           const run = runs.of(sessionKey);
+          if (agent === "pesquisa" && run) {
+            return createReadTool(async (searches, pages, signal) =>
+              wrapWebContent(JSON.stringify(await gather(web, run, { searches, pages, mayOpen, signal })), "web_fetch"), session);
+          }
           if (agent === "tarefas" && run) return createTasksTool(tasks, zone, session);
           const documents = run?.documents;
           if (agent !== "documentos" || !documents) return null;
@@ -127,7 +133,7 @@ export default definePluginEntry({
           ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: () => markExposed(sessionId) }, conversation, session)]),
         ];
       },
-    }, { names: [...TOOLS, PAGES] });
+    }, { names: [...TOOLS, PAGES, READ] });
 
     // Para a página do dono. Mudar a lista passa pela política, como quando é o modelo a pedir.
     api.registerGatewayMethod("astro.tasks.list", async ({ respond }) => {
@@ -170,17 +176,9 @@ export default definePluginEntry({
     // Os endereços que o agente encontrou passam a poder abrir-se. Se isto falhar, abre menos, nunca mais.
     api.on("after_tool_call", (event, context) => {
       const run = runs.of(context.sessionKey);
-      if (run?.agent !== "pesquisa") return;
-      if (event.error !== undefined) {
-        // Só o site: o registo não guarda o que se pesquisou, e o erro traz texto da própria página.
-        if (event.toolName === "web_fetch") warn(`pesquisa: ${siteOf(event.params["url"])} não abriu: ${reasonOf(event.error, (event.result as { details?: unknown } | undefined)?.details)}`);
-        return;
-      }
+      // A outra ferramenta trata dos seus: o que devolve também traz endereços que recusou.
+      if (run?.agent !== "pesquisa" || event.toolName !== "web_search" || event.error !== undefined) return;
       run.seen.read(JSON.stringify(event.result ?? ""));
-      if (event.toolName !== "web_fetch") return;
-      const url = String(event.params["url"]);
-      run.seen.opened.add(url);
-      run.texts.set(normalize(url) ?? url, textOf(event.result));
     });
 
     /** Entrega os relatórios que acabaram. Um erro deixa-os para a próxima volta. */

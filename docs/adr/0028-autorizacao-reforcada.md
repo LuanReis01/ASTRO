@@ -32,7 +32,7 @@ Ficaram de fora a chave de acesso (*passkey*), que se configura aparelho a apare
 
 **O modelo gratuito não abre páginas.** A auditoria do OpenClaw dava um aviso crítico: um modelo pequeno com ferramentas de internet e sem *sandbox*.
 
-- Fechou-se `web_fetch` a esse modelo. Antes, chegava a ele se substituísse o Claude no agente de pesquisa.
+- Fechou-se a leitura de páginas a esse modelo (`astro_web_read`, antes `web_fetch`). Antes, chegava a ele se substituísse o Claude no agente de pesquisa.
 - A pesquisa fica aberta, porque é do uso diário. Depois de ler conteúdo de fora, enviar, marcar, apagar e mexer em tomadas pede autorização, e nenhuma ferramenta corre comandos. Uma *sandbox* protege ficheiros e comandos, que aqui já estão fechados.
 - O aviso ficou marcado como aceite só enquanto a pesquisa for a única ferramenta aberta. Se abrir outra, volta a crítico.
 

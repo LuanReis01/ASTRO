@@ -1,6 +1,7 @@
 import type { DocumentInfo } from "@astro/openclaw-documents/bridge";
 import { consumeApproval, keepUndo } from "@astro/policy";
-import { DOCUMENT, LONG, PLAN, RESEARCH, TASKS } from "./guard.ts";
+import { MOST_PAGES, MOST_SEARCHES } from "./ahead.ts";
+import { DOCUMENT, LONG, PLAN, READ, RESEARCH, TASKS } from "./guard.ts";
 import type { Research, Researches } from "./researches.ts";
 import type { Run, Runs } from "./runs.ts";
 import type { Change, NewTask, Status, Task, Tasks } from "./tasks.ts";
@@ -24,7 +25,9 @@ export type Ahead = (run: Run, task: string, queries: readonly string[], signal:
 const MOST_AT_ONCE = 30;
 /** Só na pesquisa curta: a longa corre em segundo plano e tem outras ordens. */
 const HURRY = "O usuário está à espera, e cada volta sua custa segundos. Se receber pesquisas já feitas e páginas já abertas, leia-as primeiro: se respondem bem, escreva logo o relatório. "
-  + "Se faltar algo, peça de uma só vez todas as pesquisas e páginas de que precisa, em vez de uma de cada vez. Até 300 palavras, e até 500 só para comparar várias opções.";
+  + "Se faltar algo, faça um só pedido com todas as pesquisas e páginas de que precisa. Só tem três, e um costuma chegar. O que não encontrar, diga no relatório. Até 300 palavras, e até 500 só para comparar várias opções.";
+
+const MOST_TURNS = 3;
 
 const text = (description: string, extra: object = {}) => ({ type: "string", description, ...extra });
 const object = (properties: Record<string, unknown>, required: string[]) =>
@@ -174,6 +177,28 @@ export function createLongTool({ store, interrupt, expose }: LongDesk, conversat
     });
 }
 
+/** A ferramenta do agente de pesquisa. O que devolve vem de fora e vai marcado como tal. */
+export function createReadTool(read: (searches: readonly string[], pages: readonly string[], signal: AbortSignal | undefined) => Promise<string>, session: ToolSession) {
+  const strings = (value: unknown) => (Array.isArray(value) ? value.filter((one) => typeof one === "string") : []);
+  const list = (maxItems: number, maxLength: number, description: string) => ({ type: "array", items: { type: "string", maxLength }, maxItems, description });
+  return {
+    name: READ, label: "Pesquisar e ler páginas", catalogMode: "direct-only" as const,
+    description: "Pesquisa na internet e abre páginas, tudo ao mesmo tempo. Devolve os resultados de cada pesquisa e já o texto das melhores páginas deles. "
+      + "Peça de uma vez tudo o que precisa: cada chamada custa tempo.",
+    parameters: object({
+      searches: list(MOST_SEARCHES, 200, "Pesquisas diferentes, como se escrevem num buscador"),
+      pages: list(MOST_PAGES, 2000, "Endereços a abrir, copiados tal e qual de um resultado, de uma página lida ou do pedido"),
+    }, []),
+    async execute(_id: string, params: unknown, signal?: AbortSignal) {
+      session.assertCurrent();
+      const { searches, pages } = params as { searches?: unknown; pages?: unknown };
+      const [queries, urls] = [strings(searches), strings(pages)];
+      if (queries.length + urls.length === 0) throw new Error("Diga o que pesquisar em searches ou que páginas abrir em pages.");
+      return { content: [{ type: "text" as const, text: await read(queries, urls, signal) }], details: {} };
+    },
+  };
+}
+
 export function createAgentTools(runs: Runs, zone: string, conversation: Conversation, session: ToolSession, ahead: Ahead) {
   return [
     tool(RESEARCH, "Agente de pesquisa",
@@ -190,7 +215,7 @@ export function createAgentTools(runs: Runs, zone: string, conversation: Convers
       async ({ task, searches }, _id, signal) => {
         const queries = Array.isArray(searches) ? searches.filter((one) => typeof one === "string") : [];
         const { report, run } = await runs.work({
-          agent: "pesquisa", task: String(task), brief: `${clockOf(zone)}\n${HURRY}`, links: conversation.links(), signal,
+          agent: "pesquisa", task: String(task), brief: `${clockOf(zone)}\n${HURRY}`, links: conversation.links(), signal, most: MOST_TURNS,
           prepare: (work, stop) => ahead(work, String(task), queries, stop),
         });
         const opened = [...run.seen.opened];

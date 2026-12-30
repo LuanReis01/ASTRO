@@ -9,12 +9,13 @@ export type Rules = Readonly<Record<string, ToolRule>>;
  * Classificação das ferramentas. O que não está aqui é recusado.
  *
  * `browser` fica de fora de propósito: um URL escolhido pelo modelo pode levar
- * dados da memória para fora. Por isso, `web_fetch` é só do agente de pesquisa,
- * que não vê a memória nem escreve endereços seus.
+ * dados da memória para fora. `web_fetch` também, porque abre qualquer endereço. As páginas
+ * leem-se com `astro_web_read`, só do agente de pesquisa, que não vê a memória nem escreve
+ * endereços seus.
  */
 export const RULES: Rules = {
   web_search: 1,
-  web_fetch: { only: "pesquisa", level: 1 },
+  astro_web_read: { only: "pesquisa", level: 1 },
   memory_search: 1,
   memory_get: 1,
   session_status: 1,

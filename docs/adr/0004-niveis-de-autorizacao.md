@@ -17,7 +17,7 @@ O agente lê conteúdo que pode ter instruções maliciosas. Uma instrução no 
 
 ## Limitações conhecidas
 
-- **`web_fetch` e `browser` ficam fechados.** Um URL escolhido pelo modelo pode levar dados da memória para fora. O agente de pesquisa, sem acesso à memória, é o único que usa `web_fetch` (ver [decisão 25](0025-agentes.md)).
+- **`web_fetch` e `browser` ficam fechados.** Um URL escolhido pelo modelo pode levar dados da memória para fora. O agente de pesquisa, sem acesso à memória, é o único que abre páginas, com `astro_web_read`, que recusa endereços compostos por ele (ver [decisão 25](0025-agentes.md)).
 - **`web_search` está aberto.** O texto da pesquisa segue para o fornecedor de pesquisa e pode incluir dados pessoais (ver ADR 17).
 - **As aprovações expiram ao fim de 10 minutos**, o máximo do OpenClaw. As que ficam sem resposta passam para uma lista própria (decisão 28).
 - **O texto de aprovação tem 512 caracteres.** Um pedido maior aparece com o aviso de que foi cortado.

@@ -29,14 +29,6 @@ export function isQuoted(quote: string, page: string | undefined): boolean {
   return page !== undefined && wanted.split(" ").length >= 3 && ` ${words(page)} `.includes(` ${wanted} `);
 }
 
-/** Todo o texto do resultado de uma ferramenta. */
-export function textOf(result: unknown): string {
-  // Um texto pode trazer JSON lá dentro, com as mudanças de linha escritas por extenso.
-  if (typeof result === "string") return result.replace(/\\[nrt]/g, " ");
-  if (typeof result !== "object" || result === null) return "";
-  return Object.values(result).map(textOf).join("\n");
-}
-
 /** O último bloco JSON de uma resposta, ou nada. */
 export function readJson(report: string): unknown {
   for (const block of [...report.matchAll(/```(?:json)?\s*([\s\S]*?)```/g)].map((m) => m[1]!).reverse().concat(report)) {

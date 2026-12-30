@@ -27,6 +27,9 @@ export interface Run {
   readonly texts: Map<string, string>;
   /** Só pensa: não pesquisa nem abre páginas. */
   readonly offline: boolean;
+  /** Quantas vezes já usou uma ferramenta, e quantas pode usar ao todo. */
+  turns: number;
+  readonly most?: number | undefined;
 }
 
 export interface Order {
@@ -38,6 +41,8 @@ export interface Order {
   readonly links?: readonly string[];
   readonly documents?: Handed | undefined;
   readonly offline?: boolean;
+  /** Quantas ferramentas pode usar, quando há alguém à espera. */
+  readonly most?: number;
   /** Quanto se espera, se não for o costume. */
   readonly timeMs?: number;
   readonly signal?: AbortSignal | undefined;
@@ -79,10 +84,10 @@ export class Runs {
     return this.#outside(() => this.#work(order));
   }
 
-  async #work({ agent, task, brief, links, documents, signal, prepare, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
+  async #work({ agent, task, brief, links, documents, signal, prepare, most, offline = false, timeMs = WORK_MS[agent] ?? DEFAULT_MS }: Order): Promise<{ report: string; run: Run }> {
     if (this.#active.size >= MOST_AT_ONCE) throw new Error("Já há agentes demais trabalhando. Espere que um termine.");
     const sessionKey = `agent:${agent}:subagent:astro-${randomUUID()}`;
-    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline };
+    const run: Run = { agent, seen: new Seen(links), calls: new Map(), documents, texts: new Map(), offline, turns: 0, most };
     this.#active.set(sessionKey, run);
     const stop = AbortSignal.any([AbortSignal.timeout(timeMs), ...(signal ? [signal] : [])]);
     const start = Date.now();
@@ -105,7 +110,7 @@ export class Runs {
     } finally {
       this.#active.delete(sessionKey);
       // A conversa apaga-se: isto é o que fica para saber que o agente trabalhou, sem o que se pediu.
-      const used = [...run.calls].map(([tool, count]) => `${count} ${tool}`).join(", ") || "sem ferramentas";
+      const used = [...run.calls].map(([tool, count]) => `${count} ${tool === "pages" ? "páginas pedidas" : tool}`).join(", ") || "sem ferramentas";
       this.#log.info(`${agent} ${end} em ${Math.round((Date.now() - start) / 1000)} s: ${used}${agent === "pesquisa" ? `, ${run.seen.opened.size} páginas lidas${prepared}` : ""}`);
       // Apagar a conversa também para o agente, se ainda estiver a trabalhar.
       await this.#subagent.deleteSession({ sessionKey }).catch((error: unknown) => this.#log.warn(`conversa de um agente por apagar: ${String(error)}`));
