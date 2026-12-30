@@ -84,6 +84,7 @@ export const RULES: Rules = {
   // Corre em segundo plano, com um limite de tempo. Os agentes são os mesmos e não podem mais nada.
   astro_long: { actions: { start: 1, list: 1, read: 1, note: 1, pause: 1, resume: 1, finish: 1, stop: 1 } },
   astro_agent_document: 1,
+  astro_agent_debate: 1,
   astro_agent_plan: 1,
   astro_document_pages: { only: "documentos", level: 1 },
   // Os programas correm num serviço à parte, sem rede, sem o disco da VM e sem as contas: não mudam nada fora dele.

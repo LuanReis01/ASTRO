@@ -78,7 +78,12 @@ export default definePluginEntry({
     const store = new Researches(pool);
     const long = new LongResearch(store, {
       work: (order) => runs.work(order), resting: isStopped, paused: async () => (await askPlan()?.pause()) !== undefined, clock: () => clockOf(zone), warn,
-      documents: askDocuments, files: (sessionKey, ids) => textFiles(ids, (id, from) => askDocument(sessionKey, id, { from })), save: (program) => programs.save(program) });
+      documents: askDocuments,
+      pages: async (run, urls, signal) => {
+        const { pages } = await gather(web, run, { searches: [], pages: urls, mayOpen, signal });
+        return pages.some((page) => "text" in page) ? wrapWebContent(JSON.stringify(pages), "web_fetch") : undefined;
+      },
+      files: (sessionKey, ids) => textFiles(ids, (id, from) => askDocument(sessionKey, id, { from })), save: (program) => programs.save(program) });
     const country = countryOf(zone);
     const astroModels = api.config.plugins?.entries?.["astro-models"];
     const fetching = api.config.tools?.web?.fetch;

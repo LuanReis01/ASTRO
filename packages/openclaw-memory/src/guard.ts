@@ -37,6 +37,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine",
   // O agente de tarefas só vê o pedido e a lista. O de pesquisa lê páginas, por isso não está aqui.
   "astro_tasks", "astro_projects", "astro_agent_plan",
+  // Só discute o que o ASTRO lhe escreve desta conversa: não lê mais nada.
+  "astro_agent_debate",
   // Só o relatório traz texto das páginas, e aí é o plugin dos agentes que regista a leitura.
   "astro_long",
   // Da previsão saem números e o nome da cidade; de uma página vigiada, só o preço e se há em estoque.

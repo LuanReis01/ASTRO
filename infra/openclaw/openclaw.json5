@@ -25,6 +25,8 @@
       programacao: { workspace: "/opt/astro/agents/programacao", skills: [], tools: { allow: ["astro_code_run"] } },
       // Planeia e escreve os trabalhos longos. Não tem ferramentas.
       coordenacao: { workspace: "/opt/astro/agents/coordenacao", skills: [], tools: { deny: ["*"] } },
+      // Confere o que os outros fizeram. Também não tem ferramentas.
+      auditor: { workspace: "/opt/astro/agents/auditor", skills: [], tools: { deny: ["*"] } },
     },
   },
   gateway: {
@@ -69,6 +71,7 @@
       "astro_agent_research",
       "astro_long",
       "astro_agent_document",
+      "astro_agent_debate",
       "astro_agent_plan",
       "astro_tasks",
       "astro_projects",

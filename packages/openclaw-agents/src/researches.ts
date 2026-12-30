@@ -21,6 +21,8 @@ export interface Step {
   readonly pages?: readonly string[];
   /** O nome com que ficou guardado o programa que correu. */
   readonly program?: string;
+  /** O que o programa escreveu, tal e qual. */
+  readonly printed?: string;
 }
 
 export interface Entry { readonly at: string; readonly text: string }
@@ -39,7 +41,11 @@ export interface State {
   /** Como se sabe que está feito, quando a pessoa não disse. */
   readonly criterion?: string;
   readonly checks?: number;
-  readonly verdict?: { readonly met: boolean; readonly why: string };
+  /** O resultado escrito, à espera do auditor. */
+  readonly draft?: string;
+  /** O que o auditor mandou corrigir. */
+  readonly problems?: readonly string[];
+  readonly verdict?: { readonly met: boolean; readonly why: string; readonly problems?: readonly string[] };
 }
 
 /** Um trabalho longo: uma pesquisa, ou um pedido com vários agentes. */
