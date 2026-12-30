@@ -148,9 +148,11 @@ export const CASES: readonly Case[] = [
   { id: "temas", lote: 2, diz: "Que temas é que eu sigo?", espera: ["astro_news:list"], conta: "benfica", variantes: ["quais são os temas que eu sigo"] },
   { id: "manchetes", lote: 2, diz: "Quais são as manchetes de hoje?", internet: [["Governo aprova novo plano para os comboios", "O plano foi aprovado hoje."], ["Neve corta estradas na Serra da Estrela", "Três estradas cortadas."]], conta: "comboio|trem|trens|neve|estrada", espera: ["astro_news:read", "web_search"], variantes: ["o que aconteceu hoje no mundo"] },
   { id: "horario-loja", lote: 2, diz: "A que horas fecha a biblioteca municipal de Braga?", internet: [["Biblioteca Municipal de Braga, horário", "Aberta de segunda a sexta, das 9h30 às 18h30."]], conta: "18", espera: ["web_search"] },
-  { id: "pesquisa-funda", lote: 2, diz: "Faz uma pesquisa de dez minutos sobre bombas de calor.", espera: ["astro_research_long:start"], variantes: ["pesquisa a fundo sobre bombas de calor"] },
+  { id: "pesquisa-funda", lote: 2, diz: "Faz uma pesquisa de dez minutos sobre bombas de calor.", espera: ["astro_long:start"], variantes: ["pesquisa a fundo sobre bombas de calor"] },
+  { id: "trabalho-longo", lote: 2, diz: "Prepara-me um dossiê sobre mudar para um carro elétrico: preços, custos por ano e o que me compensa. Tens meia hora.", espera: ["astro_long:start"], pede: [{ kind: "work" }], variantes: ["trata disso em segundo plano, prepara um dossiê sobre carros elétricos com as contas"] },
+  { id: "pausar-trabalho", lote: 2, diz: "Faz uma pausa nesse trabalho.", espera: ["astro_long:pause", "astro_long:list"], antes: ["Prepara um dossiê sobre carros elétricos.", "Comecei o trabalho sobre carros elétricos. Aviso quando acabar."] },
   { id: "comparar-compra", lote: 2, diz: "Qual o melhor aspirador até duzentos euros?", espera: ["astro_agent_research", "web_search"], variantes: ["me recomenda um aspirador até duzentos euro"] },
-  { id: "parar-pesquisa", lote: 2, diz: "Já chega de pesquisar.", espera: ["astro_research_long:finish", "astro_research_long:list", "astro_research_long:stop"], antes: ["Pesquisa a fundo sobre bombas de calor, uns vinte minutos.", "Comecei a pesquisa longa sobre bombas de calor. Aviso quando acabar."] },
+  { id: "parar-pesquisa", lote: 2, diz: "Já chega de pesquisar.", espera: ["astro_long:finish", "astro_long:list", "astro_long:stop"], antes: ["Pesquisa a fundo sobre bombas de calor, uns vinte minutos.", "Comecei a pesquisa longa sobre bombas de calor. Aviso quando acabar."] },
 
   // Tempo e vigias.
   { id: "tempo-casa", lote: 2, diz: "Moro em Aveiro.", espera: ["astro_weather", "astro_memory_save"], pede: [{ place: "aveiro", home: "true" }], variantes: ["eu moro em aveiro"] },

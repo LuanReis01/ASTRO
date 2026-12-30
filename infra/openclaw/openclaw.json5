@@ -23,6 +23,8 @@
       documentos: { workspace: "/opt/astro/agents/documentos", skills: [], tools: { allow: ["astro_document_pages"] } },
       tarefas: { workspace: "/opt/astro/agents/tarefas", skills: [], tools: { allow: ["astro_tasks"] } },
       programacao: { workspace: "/opt/astro/agents/programacao", skills: [], tools: { allow: ["astro_code_run"] } },
+      // Planeia e escreve os trabalhos longos. Não tem ferramentas.
+      coordenacao: { workspace: "/opt/astro/agents/coordenacao", skills: [], tools: { deny: ["*"] } },
     },
   },
   gateway: {
@@ -65,7 +67,7 @@
       "astro_document_pages",
       "astro_code_run",
       "astro_agent_research",
-      "astro_research_long",
+      "astro_long",
       "astro_agent_document",
       "astro_agent_plan",
       "astro_tasks",

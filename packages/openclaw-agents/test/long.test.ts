@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cite, isQuoted, readFindings, readJson } from "../src/long.ts";
+import { readJson } from "../src/json.ts";
+import { cite, isQuoted, readFindings } from "../src/long.ts";
 
 test("uma citação só conta se estiver na página, sem ligar a linhas, acentos e pontuação", () => {
   const page = "O aspirador X\ncusta 199 euros,\ncom saco.";

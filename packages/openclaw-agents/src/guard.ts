@@ -26,7 +26,7 @@ export const READ = "astro_web_read";
 export const PLAN = "astro_agent_plan";
 export const TASKS = "astro_tasks";
 export const PROJECTS = "astro_projects";
-export const LONG = "astro_research_long";
+export const LONG = "astro_long";
 export const CODE = "astro_code";
 /** Prova um programa na oficina. Só o agente de programação a tem. */
 export const RUN = "astro_code_run";

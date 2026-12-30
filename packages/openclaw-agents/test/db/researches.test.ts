@@ -23,7 +23,7 @@ describe("pesquisas longas", () => {
   let cost: number;
   const stageOf = ({ brief }: Order) => brief.includes("só planeia") ? "plan" : brief.includes("investiga só") ? "ask" : brief.includes("só revê") ? "review" : "write";
   const start = () => new LongResearch(store, {
-    resting: () => resting, paused: async () => paused, clock: () => "Agora", warn: () => {},
+    documents: () => [], files: async () => [], save: async () => {}, resting: () => resting, paused: async () => paused, clock: () => "Agora", warn: () => {},
     async work(order) {
       orders.push(order);
       const run: Run = { agent: "pesquisa", seen: new Seen(), calls: new Map(), texts: new Map([[PAGE, "O X custa 199 euros"]]), offline: order.offline ?? false, turns: 0 };
@@ -130,7 +130,7 @@ describe("pesquisas longas", () => {
     const long = start();
     let exposed = 0;
     const tool = createLongTool({ store, interrupt: (id) => long.interrupt(id), paused: () => undefined, expose: async () => { exposed++; } },
-      { sessionKey: "agent:main:a", links: () => [] }, { assertCurrent: () => {} });
+      { sessionKey: "agent:main:a", links: () => [], documents: () => [] }, { assertCurrent: () => {} });
     const ask = async (args: object) => (await tool.execute("c", args)).details as Record<string, any>;
     await ask({ action: "start", title: "Aspiradores", task: "Compare aspiradores", minutes: 30 });
     await assert.rejects(ask({ action: "start", title: "x", task: "x", minutes: 600 }), /5 a 60/);

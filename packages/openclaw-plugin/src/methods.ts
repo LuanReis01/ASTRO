@@ -24,7 +24,7 @@ interface Invoked { readonly ok: boolean; readonly output?: { readonly details?:
  */
 const BUTTONS: Readonly<Record<string, true | readonly string[]>> = {
   astro_memory_correct: true, astro_memory_forget: true, astro_procedure_forget: true,
-  astro_tasks: ["add", "update"], astro_agenda_cancel: true,
+  astro_tasks: ["add", "update"], astro_long: ["pause", "resume", "finish", "stop"], astro_agenda_cancel: true,
   astro_home_set: true, astro_home_routine: ["run", "delete"],
 };
 const isButton = (toolName: string, args: Readonly<Record<string, unknown>>) => {

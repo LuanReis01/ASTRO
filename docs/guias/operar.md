@@ -24,6 +24,7 @@
 | Deixar o ASTRO ver o ecrã do PC | Seguir [este guia](../../infra/windows/ver-ecra.md), uma vez. Depois basta dizer "olha para o meu ecrã" |
 | Pedir uma investigação | "Pesquisa a fundo qual é o melhor aspirador até 200 euros", ou mandar um link e perguntar. Um agente lê as páginas e o ASTRO resume, com os links. Costuma demorar menos de um minuto |
 | Analisar documentos longos ou comparar vários | Enviar os PDFs na página e pedir: "compara estes dois contratos". Um agente lê tudo e o ASTRO resume, com as páginas |
+| Entregar um trabalho com várias partes | "Prepara-me um dossiê sobre mudar para um carro elétrico: preços, contas a cinco anos e o que me compensa. Tens meia hora." Trabalha sozinho enquanto conversam, e o resultado aparece na conversa. Em **Tarefas**, na página, vê-se o que já fez, e pode pausar-se, acabar já ou parar |
 | Planear algo com muitos passos | "Planeia a minha mudança para dia 30 de janeiro". Os passos ficam na lista de tarefas, com prazos |
 | Usar a lista de tarefas | "Põe na lista comprar tinta", "o que tenho para fazer?", "já comprei a tinta". As de hoje entram no resumo da manhã. Para tocar a uma hora certa, pedir um lembrete |
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
@@ -54,7 +55,7 @@
 - **IA gratuita esgotada:** responde a seguinte da lista e, no fim, o Claude Pro.
 - **Claude Pro no limite:** o ASTRO avisa e não troca sozinho para um modelo mais fraco. Espera, ou escreve "usa o gratuito".
 - **Contas com vários números, contar letras e "está errado":** vão para o Claude Pro, até 30 por dia. Depois disso, ou se o Pro recusar, responde a IA gratuita. O relatório de sistemas diz quantas já foram.
-- **Trabalho em segundo plano (pesquisas longas):** para quando a janela de 5 horas do Claude Pro chega a 75% ou a semana a 90%, para sobrar para as tuas perguntas. Continua sozinho quando a janela recomeça. O relatório de sistemas e a página, em **Estado**, dizem quanto está usado e se está em pausa.
+- **Trabalho em segundo plano (pesquisas e trabalhos longos):** para quando a janela de 5 horas do Claude Pro chega a 75% ou a semana a 90%, para sobrar para as tuas perguntas. Continua sozinho quando a janela recomeça. O relatório de sistemas e a página, em **Estado**, dizem quanto está usado e se está em pausa.
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
 - **Avisos:** o ASTRO avisa os dispositivos onde carregaste em "Receber avisos aqui", entre as 8h e as 22h, quando algo está avariado há 5 minutos e quando volta. Também aparecem em `sudo astro estado` e quando entras por SSH. Se o próprio ASTRO parar, não consegue avisar: para isso, escolhe um serviço e indica-o com `sudo astro alertas`.

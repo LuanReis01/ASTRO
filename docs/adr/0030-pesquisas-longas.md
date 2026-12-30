@@ -1,6 +1,6 @@
 # 30. Pesquisas longas em segundo plano
 
-**Estado:** aceite (2026-12-28). O que cada uma pode gastar do Claude, e quando espera: [decisão 49](0049-gasto-do-pro.md).
+**Estado:** aceite (2026-12-28). A ferramenta passou a chamar-se `astro_long` e o motor serve também [trabalhos com vários agentes](0050-trabalhos-longos.md). O que cada uma pode gastar do Claude, e quando espera: [decisão 49](0049-gasto-do-pro.md).
 
 ## Contexto
 
@@ -8,7 +8,7 @@ O agente de pesquisa ([decisão 25](0025-agentes.md)) tem 5 minutos, e quem perg
 
 ## Decisão
 
-- **Uma ferramenta própria, `astro_research_long`:** começar, ver, ler, acrescentar um pedido, acabar já e parar.
+- **Uma ferramenta própria:** começar, ver, ler, acrescentar um pedido, acabar já e parar.
 - **Por etapas, comandadas pelo código:** planear as perguntas, investigar uma de cada vez, rever o que falta (até duas vezes) e escrever. Cada etapa é um trabalho do mesmo agente de pesquisa, com os mesmos limites e proteções. Só pode ir à Internet quando investiga.
 - **As citações conferem-se em código.** Cada descoberta traz a página e as palavras exatas, que se procuram no texto que se leu. O que lá não estiver segue marcado como não confirmado.
 - **As fontes são numeradas pelo código.** O modelo só escreve [2]. Um número que não existe passa a [?], e os endereços que ele escreva são retirados.

@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import type { Worker } from "./work.ts";
 
 export type ResearchStatus = "waiting" | "running" | "done" | "stopped" | "failed";
 
@@ -10,6 +11,20 @@ export interface Finding {
   readonly confirmed: boolean;
 }
 
+/** Uma etapa de um trabalho com vários agentes. Sem estado, ainda não se fez. */
+export interface Step {
+  readonly agent: Worker;
+  readonly goal: string;
+  readonly status?: "done" | "failed";
+  readonly result?: string;
+  /** As páginas que a pesquisa abriu mesmo. */
+  readonly pages?: readonly string[];
+  /** O nome com que ficou guardado o programa que correu. */
+  readonly program?: string;
+}
+
+export interface Entry { readonly at: string; readonly text: string }
+
 /** O que já se fez. Guarda-se depois de cada passo. */
 export interface State {
   readonly questions?: readonly string[];
@@ -20,10 +35,22 @@ export interface State {
   readonly findings?: readonly Finding[];
   /** O que já gastou do Claude, em tokens equivalentes. */
   readonly spent?: number;
+  readonly steps?: readonly Step[];
+  /** Como se sabe que está feito, quando a pessoa não disse. */
+  readonly criterion?: string;
+  readonly checks?: number;
+  readonly verdict?: { readonly met: boolean; readonly why: string };
 }
 
+/** Um trabalho longo: uma pesquisa, ou um pedido com vários agentes. */
 export interface Research {
   readonly id: number;
+  readonly kind: "research" | "work";
+  readonly doneWhen: string;
+  readonly documents: readonly string[];
+  /** Em pausa, a pedido da pessoa. */
+  readonly held: boolean;
+  readonly log: readonly Entry[];
   readonly title: string;
   readonly task: string;
   readonly minutes: number;
@@ -41,18 +68,22 @@ export interface Research {
 /** Cada uma gasta o plano do dono: em fila, uma de cada vez. */
 const MOST_ACTIVE = 5;
 const MOST_NOTES = 10;
-const ROW = `id, title, task, minutes, session_key as "sessionKey", links, status, finish, notes, state, spent_ms as "spentMs", failures, report`;
+const MOST_LOG = 200;
+const ROW = `id, title, task, minutes, session_key as "sessionKey", links, status, finish, notes, state, spent_ms as "spentMs", failures, report, kind, done_when as "doneWhen", documents, held, log`;
+/** Junta uma linha ao registo, com a hora da base de dados. */
+const logs = (value: string) => `log = case when jsonb_array_length(log) < ${MOST_LOG} then log || (select coalesce(jsonb_agg(jsonb_build_object('at', now(), 'text', line)), '[]') from jsonb_array_elements_text(${value}) line) else log end`;
+const said = (text: string) => logs(`'["${text}"]'::jsonb`);
 
 export class Researches {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
 
-  async add(one: Pick<Research, "title" | "task" | "minutes" | "sessionKey" | "links">): Promise<{ research: Research; ahead: number }> {
+  async add(one: Pick<Research, "title" | "task" | "minutes" | "sessionKey" | "links"> & Partial<Pick<Research, "kind" | "doneWhen" | "documents">>): Promise<{ research: Research; ahead: number }> {
     const { rows: [count] } = await this.#pool.query<{ active: number }>("select count(*)::int as active from memory.researches where ended_at is null");
-    if (count!.active >= MOST_ACTIVE) throw new Error(`Já há ${MOST_ACTIVE} pesquisas longas na fila. Espere ou pare uma.`);
+    if (count!.active >= MOST_ACTIVE) throw new Error(`Já há ${MOST_ACTIVE} trabalhos longos na fila. Espere ou pare um.`);
     const { rows: [research] } = await this.#pool.query<Research>(
-      `insert into memory.researches (title, task, minutes, session_key, links) values ($1, $2, $3, $4, $5) returning ${ROW}`,
-      [one.title, one.task, one.minutes, one.sessionKey, JSON.stringify(one.links)]);
+      `insert into memory.researches (title, task, minutes, session_key, links, kind, done_when, documents) values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${ROW}`,
+      [one.title, one.task, one.minutes, one.sessionKey, JSON.stringify(one.links), one.kind ?? "research", one.doneWhen ?? "", JSON.stringify(one.documents ?? [])]);
     return { research: research!, ahead: count!.active };
   }
 
@@ -71,23 +102,26 @@ export class Researches {
   async next(): Promise<Research | undefined> {
     return (await this.#pool.query<Research>(
       `update memory.researches set status = 'running' where id = (
-         select id from memory.researches where ended_at is null and (next_at <= now() or finish) order by status, id limit 1)
+         select id from memory.researches where ended_at is null and not held and (next_at <= now() or finish) order by status, id limit 1)
        returning ${ROW}`)).rows[0];
   }
 
   async note(id: number, text: string): Promise<boolean> {
     return this.#open(`notes = notes || to_jsonb($2::text)`, id, [text], ` and jsonb_array_length(notes) < ${MOST_NOTES}`);
   }
-  async finish(id: number): Promise<boolean> { return this.#open("finish = true", id); }
-  async stop(id: number): Promise<boolean> { return this.#open("status = 'stopped', ended_at = now(), posted_at = now()", id); }
+  async finish(id: number): Promise<boolean> { return this.#open(`finish = true, held = false, ${said("Pediu-me para acabar já, com o que houver")}`, id); }
+  /** Solta a vez: outro da fila pode avançar. */
+  async pause(id: number): Promise<boolean> { return this.#open(`held = true, status = 'waiting', ${said("Em pausa, a seu pedido")}`, id, [], " and not held"); }
+  async resume(id: number): Promise<boolean> { return this.#open(`held = false, next_at = now(), ${said("Continuo de onde parei")}`, id, [], " and held"); }
+  async stop(id: number): Promise<boolean> { return this.#open(`status = 'stopped', held = false, ended_at = now(), posted_at = now(), ${said("Parado, a seu pedido")}`, id); }
 
   /** Guarda um passo. O tempo conta-se aqui, para um reinício não o devolver. */
-  async save(id: number, state: State, workedMs: number): Promise<void> {
-    await this.#open("state = $2, spent_ms = spent_ms + $3, failures = 0", id, [JSON.stringify(state), Math.round(workedMs)]);
+  async save(id: number, state: State, workedMs: number, log: readonly string[] = []): Promise<void> {
+    await this.#open(`state = $2, spent_ms = spent_ms + $3, failures = 0, ${logs("$4::jsonb")}`, id, [JSON.stringify(state), Math.round(workedMs), JSON.stringify(log)]);
   }
   /** Tenta mais tarde: o plano pode estar esgotado. */
-  async delay(id: number, minutes: number): Promise<void> {
-    await this.#open("failures = failures + 1, next_at = now() + make_interval(mins => $2), status = 'waiting'", id, [minutes]);
+  async delay(id: number, minutes: number, why: string): Promise<void> {
+    await this.#open(`failures = failures + 1, next_at = now() + make_interval(mins => $2), status = 'waiting', ${logs("$3::jsonb")}`, id, [minutes, JSON.stringify([why])]);
   }
   /** Só conta se ninguém a parou entretanto. */
   async end(id: number, status: "done" | "failed", report: string): Promise<boolean> {
