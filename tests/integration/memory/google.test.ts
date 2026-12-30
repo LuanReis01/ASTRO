@@ -96,6 +96,26 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
     }
   });
 
+  test("\"para mim\" mostra o endereço da conta antes de autorizar, e um endereço errado não chega a perguntar", async () => {
+    const to = (one: string) => ({ tool: "astro_mail_send", args: { to: [one], subject: "Teste", body: "Olá" } });
+    const before = google.sent().length;
+    await app.say("errado", script("Envia um e-mail à Ana", to("Ana")));
+    assert.equal(app.approvals.length, 0);
+    assert.match(model.lastRequest(), /não é um endereço de e-mail, e nada foi enviado\. Corrija e chame outra vez/);
+    const owner = await pair(gw, { answer: "allow-once" });
+    app.close();
+    try {
+      await owner.say("mim", script("Envia um e-mail para mim", to("me")));
+      assert.equal(owner.approvals.length, 1);
+      assert.match(owner.approvals[0]!.description, /eu@example\.com/);
+      assert.equal(google.sent().length, before + 1);
+      assert.match(google.sent().at(-1)!.text, /^To: eu@example\.com$/m);
+    } finally {
+      owner.close();
+      app = await pair(gw, { answer: "deny" });
+    }
+  });
+
   test("mudar e cancelar um compromisso pede sempre autorização, e desfazer repõe-no", async () => {
     google.events.push({ id: "ginasio", summary: "Ginásio", start: { dateTime: "2027-04-05T17:00:00Z" }, end: { dateTime: "2027-04-05T18:00:00Z" }, ...own });
     const when = "segunda-feira, 5 de abril de 2027 às 18:00 às 19:00";

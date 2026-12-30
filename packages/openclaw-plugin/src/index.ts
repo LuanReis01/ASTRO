@@ -40,7 +40,7 @@ export default definePluginEntry({
     api.registerTrustedToolPolicy({
       id: "astro-levels",
       description: "Classifica cada chamada por nível e recusa o que não conhece",
-      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey), sessionKey: context.sessionKey, sessionId: context.sessionId, signal: context.abortSignal }),
+      evaluate: (event, context) => gate.prepared({ ...event, agent: agentOf(context.sessionKey), sessionKey: context.sessionKey, sessionId: context.sessionId, signal: context.abortSignal }),
     });
     api.on("before_tool_call", (event, context) =>
       gate.recheck({ toolName: event.toolName, params: event.params, runId: event.runId ?? context.runId, toolCallId: event.toolCallId, agent: agentOf(context.sessionKey) }));

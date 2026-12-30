@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ask, beginTurn, consumeApproval, describe, isFromOwner, onUnanswered } from "@astro/policy";
+import { ask, beginTurn, consumeApproval, describe, isFromOwner, offerPrepare, onUnanswered } from "@astro/policy";
 import { createGate } from "../src/gate.ts";
 import type { Later } from "../src/later.ts";
 
@@ -32,6 +32,21 @@ test("nível 2 mostra destino e conteúdo e não oferece aprovação permanente"
   assert.equal(approval.pluginId, "astro-policy");
   approval.onResolution("deny");
   assert.match(audit(), /"outcome":"confirm:deny"/);
+});
+
+test("o que a chamada pede acerta-se antes de perguntar, e o que não serve não chega a perguntar-se", async () => {
+  const { gate, audit } = setup();
+  offerPrepare("astro_mail_send", async ({ to }) => to === "me" ? { params: { to: "eu@example.com", body: "Olá" } } : to === "x" ? { wrong: "Corrija e chame outra vez." } : undefined);
+  try {
+    const call = (to: string) => gate.prepared({ toolName: "astro_mail_send", params: { to, body: "Olá" } });
+    const mine = await call("me");
+    assert.deepEqual(mine?.params, { to: "eu@example.com", body: "Olá" });
+    assert.match(mine?.requireApproval?.description ?? "", /eu@example\.com/);
+    assert.deepEqual(await call("x"), { block: true, blockReason: "Corrija e chame outra vez." });
+    assert.match(audit(), /"outcome":"deny"/);
+    const other = await call("ana@example.com");
+    assert.ok(other?.requireApproval && !("params" in other));
+  } finally { offerPrepare("astro_mail_send", undefined); }
 });
 
 test("ferramenta não classificada é bloqueada", () => {

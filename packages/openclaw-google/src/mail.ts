@@ -70,6 +70,28 @@ export function textOf(payload: Part): string {
 
 /** Só o endereço, em ASCII: um nome ao lado, ou uma letra parecida de outro alfabeto, podia enganar quem aprova. */
 const ADDRESS = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+$/;
+/** "Envia para mim": a pessoa não precisa de dizer o próprio endereço. */
+const SELF = /^(?:(?:para )?(?:me|mim|eu)(?: mesm[oa]| propri[oa])?|m(?:eu|y) ?(?:e-?mail|endereco|address)|myself|self|o proprio|(?:o )?usuario|user|senhor)$/;
+const isSelf = (address: string) => SELF.test(address.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[<>"'.]/g, "").trim());
+
+/** Troca "me" pelo endereço da conta, e recusa já os que o Gmail recusaria. */
+export async function addressed(params: Readonly<Record<string, unknown>>, own: () => Promise<string>): Promise<{ params?: Record<string, unknown>; wrong?: string } | undefined> {
+  const changed: Record<string, unknown> = {};
+  for (const name of ["to", "cc"]) {
+    const list = params[name];
+    if (!Array.isArray(list)) continue;
+    const next: string[] = [];
+    for (const one of list) {
+      if (typeof one !== "string") return undefined;
+      const address = isSelf(one) ? await own() : one.trim();
+      if (!ADDRESS.test(address)) return { wrong: `"${one}" não é um endereço de e-mail, e nada foi enviado. Corrija e chame outra vez: para o próprio usuário use "me", e para outra pessoa pergunte-lhe o endereço.` };
+      if (!next.includes(address)) next.push(address);
+    }
+    if (next.length !== list.length || next.some((one, at) => one !== list[at])) changed[name] = next;
+  }
+  return Object.keys(changed).length ? { params: { ...params, ...changed } } : undefined;
+}
+
 /** Um cabeçalho fora do ASCII parte-se em bocados de 45 bytes, sem cortar uma letra ao meio. */
 function encoded(text: string): string {
   if (/^[\x20-\x7e]*$/.test(text) && text.length < 900 && !text.includes("=?")) return text;
@@ -106,6 +128,11 @@ export class Mail {
   readonly #account: Account;
   readonly #zone: string;
   constructor(account: Account, zone: string) { this.#account = account; this.#zone = zone; }
+
+  /** O endereço da própria conta. */
+  async own(signal?: AbortSignal): Promise<string> {
+    return (await this.#account.get<{ emailAddress: string }>(`${this.#account.hosts.mail}/profile`, {}, signal)).emailAddress;
+  }
 
   async search(query: string, limit: number, signal?: AbortSignal): Promise<{ messages: readonly Summary[]; more: boolean }> {
     const { ids, more } = await this.find(query, limit, signal);

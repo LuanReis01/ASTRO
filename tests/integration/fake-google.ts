@@ -85,6 +85,7 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
         const startOf = (event: Json) => { const { date, dateTime } = event["start"] as { date?: string; dateTime?: string }; return Date.parse(dateTime ?? `${date}T00:00:00Z`); };
         return reply(200, { items: [...events, ...created].filter((event) => event["status"] !== "cancelled" && startOf(event) >= min && startOf(event) < max) });
       }
+      if (url.pathname === "/gmail/v1/users/me/profile") return reply(200, { emailAddress: "eu@example.com" });
       if (url.pathname === "/gmail/v1/users/me/messages") {
         // Das pesquisas do Gmail, só faz as que os avisos usam.
         const q = url.searchParams.get("q") ?? "";
