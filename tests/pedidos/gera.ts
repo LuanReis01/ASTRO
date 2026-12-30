@@ -61,7 +61,7 @@ async function ask(session: string, said: string, reply = "Certo.", spot?: objec
 }
 
 // Tudo aberto, para o corredor saber o que juntar quando o modelo abre um conjunto.
-const everything = await ask("tudo", "Mostra e-mail, lembrete, lista de tarefas, pesquisa, luz, melhorias, tela, PC, aparelhos no Wi-Fi, tempo, notícias, PDF, procedimento, esquece e a conversa de ontem.");
+const everything = await ask("tudo", "Mostra e-mail, lembrete, lista de tarefas, pesquisa, luz, melhorias, tela, PC, aparelhos no Wi-Fi, tempo, notícias, PDF, procedimento, calculadora, esquece e a conversa de ontem.");
 if (typeof everything === "string") throw new Error(`O pedido completo não chegou ao modelo: ${everything}`);
 const offered = new Set(everything.tools.map((tool) => tool.function.name));
 const absent = GROUPS.flatMap(({ tools }) => tools).filter((name) => !offered.has(name));

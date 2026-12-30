@@ -81,11 +81,11 @@ export const isAway = (spot: Spot | undefined, home: Point | undefined): boolean
 export function tellWhere(spot: Spot, home: Place | undefined): string {
   if ("problem" in spot) {
     return spot.problem === "denied"
-      ? "O telemóvel não deixou ler a localização. Diga isso em uma frase e como se liga: nos Ajustes do iPhone, Privacidade e Segurança, Serviços de Localização, escolher o navegador e permitir durante o uso. Se o pedido precisar, pergunte em que cidade está."
-      : "O telemóvel não conseguiu dizer onde está agora. Se o pedido precisar, diga isso e pergunte em que cidade está.";
+      ? "O celular não deixou ler a localização. Diga isso em uma frase e como se liga: nos Ajustes do iPhone, Privacidade e Segurança, Serviços de Localização, escolher o navegador e permitir durante o uso. Se o pedido precisar, pergunte em que cidade está."
+      : "O celular não conseguiu dizer onde está agora. Se o pedido precisar, diga isso e pergunte em que cidade está.";
   }
   if ("at" in spot || !isAway(spot, home)) return home ? `A pessoa está em casa ou lá perto: ${home.name}. "Aqui" e "daqui" são lá.` : "A pessoa está no computador, em casa, mas a cidade ainda não está guardada: pergunte qual é.";
   const name = nameOf(spot);
-  if (!name) return "O telemóvel deu a localização, mas não há nenhuma terra conhecida por perto. Pergunte onde está.";
-  return `A pessoa está agora em ${name}. É a localização do telemóvel, lida para este pedido: "aqui" e "daqui" são lá, e não em casa. Para o tempo ou uma pesquisa, use esse nome. Não a guarde na memória.`;
+  if (!name) return "O celular deu a localização, mas não há nenhuma terra conhecida por perto. Pergunte onde está.";
+  return `A pessoa está agora em ${name}. É a localização do celular, lida para este pedido: "aqui" e "daqui" são lá, e não em casa. Para o tempo ou uma pesquisa, use esse nome. Não a guarde na memória.`;
 }
