@@ -64,6 +64,7 @@
 - **Correções de segurança do Ubuntu:** todos os dias. Se for preciso reiniciar, é às 04:30.
 - **Cópia cifrada:** todos os dias às 03:30. Ficam as 14 mais recentes.
 - **Avisos:** o ASTRO avisa os dispositivos onde carregaste em "Receber avisos aqui", entre as 8h e as 22h, quando algo está avariado há 5 minutos e quando volta. Também aparecem em `sudo astro estado` e quando entras por SSH. Se o próprio ASTRO parar, não consegue avisar: para isso, escolhe um serviço e indica-o com `sudo astro alertas`.
+- **"ASTRO, o que você fez enquanto eu dormia?"** (ou hoje, ou ontem): conta o que mudou, enviou e avisou. Também está na página, em **Estado**.
 - **"ASTRO, relatório de sistemas":** diz na hora como estão a memória, a voz, a casa, o disco, as cópias e o PC, mesmo que nenhuma IA responda.
 
 A monitorização corre dentro da VM. Se a VM inteira parar, não chega nenhum aviso.

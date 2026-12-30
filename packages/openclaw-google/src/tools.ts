@@ -1,4 +1,4 @@
-import { consumeApproval, keepUndo } from "@astro/policy";
+import { consumeApproval, keepUndo, noteDeed } from "@astro/policy";
 import { byLabel, documentBytes, takeDocument, type Find } from "@astro/openclaw-documents/bridge";
 import { labelOf, queryOf, wantedOf, type MailWatches } from "./arrivals.ts";
 import type { Calendar, NewEvent } from "./calendar.ts";
@@ -139,6 +139,7 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
           files.push({ name: doc.name, mimeType: doc.mimeType, bytes: await documentBytes(doc.id) });
         }
         await mail.send(draft, signal, files);
+        noteDeed(`enviar um e-mail para ${draft.to.join(", ")}: "${draft.subject}"`);
         return { sent: true, to: draft.to, ...(files.length && { attached: files.map(({ name }) => name) }) };
       }),
 

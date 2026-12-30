@@ -4,12 +4,13 @@ import { Habits } from "@astro/memory/habits";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { postNotice } from "@astro/openclaw-agenda/post";
 import { Given } from "@astro/openclaw-agents/links";
-import { answered, isMine, isStopped, isTalk, lastAnswered, personSaid } from "@astro/policy";
+import { answered, isMine, isStopped, isTalk, lastAnswered, onDeed, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
 import pg from "pg";
 import { freshWeather, homeWeather, keepWeather } from "./bridge.ts";
 import { homeIn, homeSaid, weatherReply, type WeatherAsk } from "./direct.ts";
+import { asksDiary, Diary, diaryReply } from "./diary.ts";
 import { createGuard } from "./guard.ts";
 import { countryOf, inCountry, newsAsk, searchAsk, searchLines } from "./asks.ts";
 import { HEADLINES, newsBody, newsMention, newsTitles, newsUrl, SOURCES } from "./feed.ts";
@@ -159,6 +160,21 @@ export default definePluginEntry({
       if (spot && typeof params["runId"] === "string") spots.put(params["runId"], spot);
       respond(true, {});
     }, { scope: "operator.admin" });
+
+    const diary = new Diary(pool, zone);
+    api.registerGatewayMethod("astro.diary.get", async ({ respond }) => {
+      const [today, yesterday] = await Promise.all([diary.read("today"), diary.read("yesterday")]);
+      respond(true, { today: today.reverse(), yesterday: yesterday.reverse() });
+    }, { scope: "operator.admin" });
+    // "O que você fez enquanto eu dormia?": está tudo escrito, e o modelo só podia inventar.
+    api.on("before_agent_reply", async ({ cleanedBody }, { sessionKey, runId }) => {
+      const period = sessionKey && isMine(runId) ? asksDiary(cleanedBody) : undefined;
+      if (!sessionKey || !period) return undefined;
+      const text = diaryReply(period, await diary.read(period));
+      // Sem o texto: há avisos com palavras de outras pessoas, como o assunto de um e-mail.
+      answered(sessionKey, "diary", "à pergunta sobre o que você fez, com a lista do seu diário");
+      return { handled: true, reply: { text } };
+    }, { eligibleTriggers: ["user"] });
 
     const habits = new Habits(pool, zone);
     // "Vai chover amanhã?": a previsão já está lida, e o modelo só a repetia. Só ao dono, e só pela página.
@@ -343,13 +359,14 @@ export default definePluginEntry({
       id: "astro-watch",
       apiVersion: 2,
       start({ scheduler }) {
+        onDeed((deed) => void diary.note(deed).catch((error: unknown) => warn(`diário: ${String(error)}`)));
         scheduler.schedule({ id: "vigias", delayMs: 5_000, everyMs: WATCH_TICK_MS, run: () => look(scheduler.signal) });
         scheduler.schedule({ id: "noticias", delayMs: NEWS_TICK_MS, everyMs: NEWS_TICK_MS, run: () => headlines(scheduler.signal) });
         scheduler.schedule({ id: "tempo", delayMs: 5_000, everyMs: WEATHER_TICK_MS, run: () => weather(scheduler.signal) });
         scheduler.schedule({ id: "feeds", delayMs: 30_000, everyMs: FEEDS_TICK_MS, run: () => feedsAhead(scheduler.signal).catch((error: unknown) => warn(`notícias de avanço: ${String(error)}`)) });
         scheduler.schedule({ id: "estado", delayMs: 5_000, everyMs: HEALTH_TICK_MS, run: () => health().catch((error: unknown) => warn(`estado: ${String(error)}`)) });
       },
-      stop: () => pool.end(),
+      stop: () => { onDeed(undefined); return pool.end(); },
     });
   },
 });

@@ -1,4 +1,4 @@
-import { ago, type Status } from "./panel.ts";
+import { ago, type Diary, type DiaryLine, type Status } from "./panel.ts";
 import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 
 /** Como está o próprio ASTRO. O mesmo que responde a "relatório de sistemas". */
@@ -21,6 +21,7 @@ export function StatusView({ store, online }: ViewProps) {
           </>
         )}
       </section>
+      <Done store={store} online={online} />
       {server && (
         <section aria-label="Servidor">
           <h2>Servidor</h2>
@@ -55,6 +56,25 @@ export function StatusView({ store, online }: ViewProps) {
     </>
   );
 }
+
+/** O que ele fez e avisou, do mais recente para o mais antigo. */
+function Done({ store, online }: Pick<ViewProps, "store" | "online">) {
+  const { data } = useReading<Diary>(store, "astro.diary.get", online);
+  if (!data) return null;
+  return (
+    <section aria-label="O que eu fiz">
+      <h2>O que eu fiz</h2>
+      {data.today.length === 0 ? <p className="quiet">Hoje, nada que mudasse alguma coisa.</p> : <Deeds lines={data.today} />}
+      {data.yesterday.length > 0 && <details><summary>Ontem ({data.yesterday.length})</summary><Deeds lines={data.yesterday} /></details>}
+    </section>
+  );
+}
+
+const Deeds = ({ lines }: { lines: readonly DiaryLine[] }) => (
+  <ul className="rows">
+    {lines.map(({ at, clock, kind, what }, place) => <li key={`${at}-${place}`}><p className="what">{kind === "notice" ? `Avisei: ${what}` : what}</p><p className="quiet">{clock}</p></li>)}
+  </ul>
+);
 
 const Meter = ({ name, value }: { name: string; value: number }) => (
   <li className="line"><p className="what">{name}</p><meter min={0} max={100} value={value} aria-label={name} /><p className="quiet">{value}%</p></li>

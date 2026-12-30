@@ -201,12 +201,14 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   });
 
   test("o estado diz o que avariou e como está o servidor, e sem casa di-lo", async () => {
+    await db.pool.query("insert into memory.diary (kind, what) values ('notice', 'Vai chover às 15h.')");
     await view(phone, "Estado");
     await phone.getByText("Há um problema").waitFor();
     await phone.getByText("A voz não responde, por isso só funciono por texto.").waitFor();
     await phone.getByText("há 12 minutos").waitFor();
     await phone.getByText("41%").waitFor();
     await phone.getByText("há 9 horas").waitFor();
+    await phone.getByRole("region", { name: "O que eu fiz" }).getByText("Avisei: Vai chover às 15h.").waitFor();
     await shot(phone, "iphone-estado");
     // Sem ninguém ter usado o Claude, não se gasta uma leitura do plano.
     await phone.getByText("Ainda não vi quanto do plano está usado.").waitFor();
@@ -257,7 +259,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
     const guest = await pairClient(gw, { limited: true });
     try {
-      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.diary.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
     } finally {
       guest.close();
     }
