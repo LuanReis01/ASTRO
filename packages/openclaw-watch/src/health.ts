@@ -88,6 +88,24 @@ export function report(checked: Checked | undefined, signs: Signs, now = Date.no
   return lines.join(" ");
 }
 
+/** O mesmo, em partes, para a página do dono. */
+export function statusOf(checked: Checked | undefined, signs: Signs, now = Date.now()) {
+  const problems = problemsIn(checked, signs, now);
+  const bad = new Set(problems.map(({ name }) => name));
+  // Sem uma verificação recente, não se garante o resto.
+  const seen = checked && !bad.has("monitor") ? checked : undefined;
+  return {
+    problems: problems.map(({ name, since }) => ({ text: `${capital(WORDS[name]!.broken)}.`, since, fix: WORDS[name]!.fix ?? null })),
+    server: seen ? {
+      systems: [["memoria", "Memória"], ["voz", "Voz"], ...(seen.home ? [["casa", "Casa"]] : [])].map(([name, label]) => ({ name: label!, ok: !bad.has(name!) })),
+      disk: seen.disk, memory: seen.memory, backup: seen.backup === null ? null : seen.backup * 1000,
+    } : null,
+    resting: [...new Set((signs.resting?.() ?? []).map(brand))],
+    extra: signs.extra?.() ?? null,
+    pc: signs.pc?.() ?? null,
+  };
+}
+
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const START = "(?:(?:ei |oi )?astro )?(?:(?:me )?(?:da|de|faz|faca|fazer|mostra|mostre|quero|roda|rode|executa|execute|corre|corra) )?(?:me )?(?:(?:o|um|seu|teu) )*";
 const END = "(?: (?:completo|agora|por favor|astro))*";

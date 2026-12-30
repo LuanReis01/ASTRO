@@ -1,5 +1,5 @@
 import { bringsOutside, personSaid } from "@astro/policy";
-import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, isPast, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -143,6 +143,21 @@ export default definePluginEntry({
         return [...createTools(memory, exposure, session), ...createProcedureTools(procedures, session)];
       },
     }, { names: TOOLS });
+
+    // Para a página do dono. Corrigir e esquecer passam pela política, como quando é o modelo a pedir.
+    api.registerGatewayMethod("astro.memory.list", async ({ respond }) => {
+      try {
+        const [{ facts, more }, taught] = await Promise.all([memory.list(), procedures.list()]);
+        respond(true, {
+          facts: facts.map(({ id, kind, content, source, createdAt, validUntil }) =>
+            ({ id, kind, content, source: source.type, at: createdAt.getTime(), validUntil, past: isPast(validUntil) })),
+          more, procedures: taught,
+        });
+      } catch (error) {
+        api.logger.warn(`astro-memory: a página não leu a memória: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "A memória não está disponível agora." });
+      }
+    }, { scope: "operator.admin" });
 
     api.on("before_tool_call", (event, context) => guard.before({
       toolName: event.toolName,

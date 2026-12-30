@@ -8,6 +8,7 @@ import { HomeLinkCard } from "./HomeLink.tsx";
 import { Logo, Mark } from "./Logo.tsx";
 import { FreshlyMade } from "./Made.tsx";
 import { Pairing } from "./Pairing.tsx";
+import { Panel, VIEWS, type View } from "./Panel.tsx";
 import { Safety } from "./Safety.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
@@ -64,6 +65,8 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   const [lesson, setLesson] = useState(false);
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  /** Memória, tarefas, casa ou estado, no lugar da conversa. */
+  const [view, setView] = useState<View>();
   const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN) === "1");
   const opener = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -75,6 +78,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   const show = (next: boolean) => {
     setOpen(next);
     setListOpen(false);
+    setView(undefined);
     if (next) sessionStorage.setItem(OPEN, "1");
     else sessionStorage.removeItem(OPEN);
     // O botão que se carregou desaparece: o teclado segue para o que apareceu.
@@ -83,6 +87,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   const go = (key: string | undefined) => {
     store.open(key);
     setListOpen(false);
+    setView(undefined);
   };
 
   useEffect(() => {
@@ -109,6 +114,20 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
     </>
   );
 
+  // O que precisa da pessoa aparece mesmo com a conversa fechada, ou com outra vista no lugar dela.
+  const needs = (approvals.length > 0 || homeLink || problem) && (
+    <div className="needs">
+      <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />
+      {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </div>
+  );
+  const listButton = (
+    <button className="icon menu" aria-label="Lista de conversas" onClick={() => setListOpen(true)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
+    </button>
+  );
+
   return (
     <div
       className={open ? "talk open" : "talk"}
@@ -117,21 +136,27 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
         if (!event.dataTransfer.files.length) return;
         event.preventDefault();
         store.attach([...event.dataTransfer.files]);
-        if (!open) show(true);
+        if (!open || view) show(true);
       }}
     >
-      <ChatList chats={chats} current={current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go}>
+      <ChatList chats={chats} current={view ? undefined : current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go} views={(
+        <div className="views" role="group" aria-label="O que o ASTRO sabe">
+          {VIEWS.map(({ id, name, icon }) => (
+            <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => { setListOpen(false); setView(id); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
+            </button>
+          ))}
+        </div>
+      )}>
         <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
         <button className="wide-button" onClick={() => { setListOpen(false); setSafetyOpen(true); }}>Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
         {!safety?.stopped && <button className="halt" disabled={!online} onClick={() => { setListOpen(false); void store.stopAll(); }}>Parar tudo</button>}
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
       {/* Fechada, a conversa fica escondida e não desmontada, para não se perder o que se estava a escrever. */}
-      <main onKeyDown={(event) => { if (event.key === "Escape") show(false); }}>
+      <main hidden={view !== undefined} onKeyDown={(event) => { if (event.key === "Escape") show(false); }}>
         <header>
-          <button className="icon menu" aria-label="Lista de conversas" onClick={() => setListOpen(true)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
-          </button>
+          {listButton}
           <h1 ref={heading} tabIndex={-1}>{title}</h1>
           <VoiceSwitch voice={voice} />
           <button className="icon menu" aria-label="Nova conversa" onClick={() => go(undefined)}>
@@ -141,22 +166,21 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
         </header>
-        {open && banners}
-        <Conversation key={current ?? ""} store={store} state={state} cards={open} />
+        {open && !view && banners}
+        <Conversation key={current ?? ""} store={store} state={state} cards={open && !view} />
         <Composer store={store} attached={state.attached} online={online} running={state.run !== undefined} />
       </main>
+      {open && view && (
+        <Panel key={view} view={view} store={store} state={state} menu={listButton} onClose={() => { setView(undefined); requestAnimationFrame(() => heading.current?.focus()); }}>
+          {banners}
+          {needs}
+        </Panel>
+      )}
       <section className="stage" aria-label="ASTRO">
         {!open && banners}
         <VoiceBar voice={voice} alone={!open} />
         {!open && <FreshlyMade store={store} state={state} />}
-        {/* O que precisa da pessoa aparece mesmo com a conversa fechada. */}
-        {!open && (approvals.length > 0 || homeLink || problem) && (
-          <div className="needs">
-            <Approvals approvals={approvals} store={store} pin={safety?.pin ?? true} />
-            {homeLink && <HomeLinkCard link={homeLink} onAnswer={(input) => void store.answerHomeLink(input)} onClose={() => store.closeHomeLink()} />}
-            {problem && <p className="problem" role="alert">{problem}</p>}
-          </div>
-        )}
+        {!open && needs}
         {!open && (
           <button ref={opener} className="side" onClick={() => show(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
@@ -168,12 +192,14 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   );
 }
 
-function ChatList({ chats, current, open, onClose, onOpen, children }: {
+function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
   chats: readonly Chat[];
   current: string | undefined;
   open: boolean;
   onClose: () => void;
   onOpen: (key: string | undefined) => void;
+  /** Antes da lista, que pode ser comprida. */
+  views: ReactNode;
   children: ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
@@ -191,6 +217,7 @@ function ChatList({ chats, current, open, onClose, onOpen, children }: {
       <nav ref={nav} tabIndex={-1} className={open ? "chats open" : "chats"} aria-label="Conversas">
         <div className="brand"><Logo /></div>
         <button className="new" onClick={() => onOpen(undefined)}>Nova conversa</button>
+        {views}
         <ul>
           {chats.map((chat) => (
             <li key={chat.key}>

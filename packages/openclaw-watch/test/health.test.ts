@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { asksReport, mayAskHealth, newsIn, problemsIn, readChecked, report, reportedBefore, ToldFile, type Checked, type Told } from "../src/health.ts";
+import { asksReport, mayAskHealth, newsIn, problemsIn, readChecked, report, reportedBefore, statusOf, ToldFile, type Checked, type Told } from "../src/health.ts";
 
 const MIN = 60_000;
 const NOW = Date.parse("2026-12-28T12:00:00Z");
@@ -38,6 +38,18 @@ describe("o relatório", () => {
   });
   test("ignora os problemas do Gateway, que já passaram se o ASTRO responde", () =>
     assert.deepEqual(problemsIn(checked({ problems: { gateway: ago(9), travao: ago(9), pausa: ago(9) } }), {}, NOW), []));
+});
+
+describe("o estado em partes, para a página", () => {
+  test("diz o que avariou, com o arranjo, e o que está bem", () => {
+    const { problems, server, extra, pc } = statusOf(checked({ problems: { voz: ago(12), "copia-velha": ago(60), gateway: ago(1) } }), { pc: () => false }, NOW);
+    assert.deepEqual(problems.map(({ fix }) => fix), ["Na VM: sudo astro copia criar", null]);
+    assert.equal(problems[1]!.since, NOW - 12 * MIN);
+    assert.deepEqual(server?.systems, [{ name: "Memória", ok: true }, { name: "Voz", ok: false }, { name: "Casa", ok: true }]);
+    assert.deepEqual([server?.disk, server?.backup, extra, pc], [41, NOW - 9 * 60 * MIN, null, false]);
+  });
+  test("sem verificação recente, não garante nada do servidor", () =>
+    assert.equal(statusOf(checked({ at: ago(11) }), {}, NOW).server, null));
 });
 
 test("reconhece o pedido, e só ele", () => {

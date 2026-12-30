@@ -17,10 +17,12 @@ import { pageText } from "./page.ts";
 import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
-import { type Ahead, clockOf, createAgentTools, createLongTool, createTasksTool } from "./tools.ts";
+import { type Ahead, clockOf, createAgentTools, createLongTool, createTasksTool, dayIn } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const MOST_BYTES = 2_000_000;
+/** Quantas tarefas já fechadas a página mostra. */
+const CLOSED = 20;
 
 async function readHtml(response: Response): Promise<string> {
   const type = response.headers.get("content-type") ?? "";
@@ -126,6 +128,17 @@ export default definePluginEntry({
         ];
       },
     }, { names: [...TOOLS, PAGES] });
+
+    // Para a página do dono. Mudar a lista passa pela política, como quando é o modelo a pedir.
+    api.registerGatewayMethod("astro.tasks.list", async ({ respond }) => {
+      try {
+        const [open, done, dropped] = await Promise.all((["open", "done", "dropped"] as const).map((status) => tasks.list({ status })));
+        respond(true, { today: dayIn(zone), open: open!.tasks, more: open!.more, done: done!.tasks.slice(0, CLOSED), dropped: dropped!.tasks.slice(0, CLOSED) });
+      } catch (error) {
+        warn(`a página não leu as tarefas: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "A lista de tarefas não está disponível agora." });
+      }
+    }, { scope: "operator.admin" });
 
     api.on("before_prompt_build", (event, context) => {
       // Só há esta ferramenta quando a mensagem é do próprio dono.

@@ -86,7 +86,7 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 };
 
 /** Um passo de uma rotina da casa. O que não se reconhecer mostra-se tal como veio. */
-function step(value: unknown): string {
+export function step(value: unknown): string {
   const { do: kind, device, text, alexa, on, ...rest } = value as Record<string, unknown>;
   const more = Object.entries(rest).map(([name, one]) => `, ${NAMES[name] ?? name}: ${typeof one === "string" ? one : JSON.stringify(one)}`).join("");
   const where = alexa === undefined ? "" : ` (${String(alexa)})`;

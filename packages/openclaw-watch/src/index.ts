@@ -12,7 +12,7 @@ import { weatherReply, type WeatherAsk } from "./direct.ts";
 import { createGuard } from "./guard.ts";
 import { countryOf, inCountry, newsAsk, searchAsk, searchLines } from "./asks.ts";
 import { HEADLINES, newsBody, newsMention, newsTitles, newsUrl, SOURCES } from "./feed.ts";
-import { asksReport, mayAskHealth, newsIn, problemsIn, readChecked, report, reportedBefore, ToldFile } from "./health.ts";
+import { asksReport, mayAskHealth, newsIn, problemsIn, readChecked, report, reportedBefore, statusOf, ToldFile } from "./health.ts";
 import { HomeStore } from "./home.ts";
 import { News, newsNow, readNews } from "./news.ts";
 import { readPage } from "./page.ts";
@@ -138,6 +138,9 @@ export default definePluginEntry({
       toolName: event.toolName, params: event.params, toolCallId: event.toolCallId, runId: event.runId ?? context.runId,
       sessionId: context.sessionId, sessionKey: context.sessionKey, senderIsOwner: context.requester?.senderIsOwner,
     }));
+
+    // Para a página do dono.
+    api.registerGatewayMethod("astro.status.get", ({ respond }) => respond(true, statusOf(readChecked(healthFile), signs())), { scope: "operator.admin" });
 
     // Responde sem o modelo: também serve para saber porque é que ele não responde.
     api.on("before_agent_reply", ({ cleanedBody }) => (

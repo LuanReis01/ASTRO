@@ -1,0 +1,141 @@
+/** O que cada módulo diz de si para as vistas do lado, e como se arruma. Sem ecrã, para se poder testar. */
+import { when } from "./words.ts";
+
+/** packages/openclaw-memory/src/index.ts */
+export interface Fact {
+  readonly id: string;
+  readonly kind: "fact" | "preference" | "project";
+  readonly content: string;
+  readonly source: "user" | "assistant" | "external";
+  readonly at: number;
+  /** AAAA-MM-DD. */
+  readonly validUntil: string | null;
+  readonly past: boolean;
+}
+export interface Procedure { readonly name: string; readonly useWhen: string; readonly steps: string }
+export interface MemoryList { readonly facts: readonly Fact[]; readonly more: number; readonly procedures: readonly Procedure[] }
+
+/** packages/openclaw-agents/src/index.ts */
+export interface Task {
+  readonly id: number;
+  readonly title: string;
+  readonly project: string | null;
+  readonly notes: string | null;
+  readonly due: string | null;
+  readonly status: "open" | "done" | "dropped";
+}
+export interface TaskList { readonly today: string; readonly open: readonly Task[]; readonly more: number; readonly done: readonly Task[]; readonly dropped: readonly Task[] }
+
+/** packages/openclaw-agenda/src/index.ts */
+export interface Coming { readonly id: string; readonly kind: "reminder" | "task"; readonly content: string; readonly at: number; readonly repeat: string | null }
+
+/** packages/openclaw-home/src/home.ts */
+export interface Appliance {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: "light" | "switch" | "fan" | "cover" | "climate";
+  readonly available: boolean;
+  readonly on: boolean;
+  readonly level?: number;
+  readonly temperature?: number;
+  readonly measured?: number;
+  readonly can: readonly string[];
+}
+export interface Routine {
+  readonly name: string;
+  readonly steps: readonly object[];
+  readonly time: string | null;
+  readonly days: readonly number[];
+  readonly lastAt: number | null;
+  readonly lastFailures: readonly string[];
+}
+export type House = { readonly installed: false } | {
+  readonly installed: true;
+  readonly devices: readonly Appliance[];
+  readonly readings: ReadonlyArray<{ readonly name: string; readonly value: string }>;
+  readonly alexas: ReadonlyArray<{ readonly name: string; readonly available: boolean }>;
+  readonly others: readonly string[];
+  /** Nada, se a base de dados não respondeu. */
+  readonly routines: readonly Routine[] | null;
+};
+
+/** packages/openclaw-watch/src/health.ts */
+export interface Status {
+  readonly problems: ReadonlyArray<{ readonly text: string; readonly since: number; readonly fix: string | null }>;
+  readonly server: {
+    readonly systems: ReadonlyArray<{ readonly name: string; readonly ok: boolean }>;
+    readonly disk: number;
+    readonly memory: number;
+    readonly backup: number | null;
+  } | null;
+  readonly resting: readonly string[];
+  readonly extra: { readonly used: number; readonly limit: number } | null;
+  readonly pc: boolean | null;
+}
+
+const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** Todas as palavras têm de aparecer, sem ligar a acentos nem maiúsculas. */
+export function matches(text: string, wanted: string): boolean {
+  const found = plain(text);
+  return plain(wanted).split(/\s+/).every((word) => found.includes(word));
+}
+
+/** "3 de jan.", com o ano se não for este. Um dia não tem fuso. */
+export function day(date: string, now = new Date()): string {
+  const [year, month, one] = date.split("-").map(Number) as [number, number, number];
+  return new Date(year, month - 1, one).toLocaleDateString("pt-BR", { day: "numeric", month: "short", ...(year !== now.getFullYear() && { year: "numeric" }) });
+}
+
+const FROM = { user: "Dito por você", assistant: "Deduzido por mim", external: "Lido fora, não dito por você" } as const;
+export function aboutFact({ source, at, validUntil, past }: Fact, now = Date.now()): string {
+  const said = when(at, now);
+  return [FROM[source], /^\d\d:\d\d$/.test(said) ? `hoje às ${said}` : said, ...(validUntil ? [past ? `valeu até ${day(validUntil)}` : `vale até ${day(validUntil)}`] : [])].join(" · ");
+}
+
+/** As tarefas abertas por urgência, sem grupos vazios. */
+export function byUrgency(tasks: readonly Task[], today: string): ReadonlyArray<readonly [name: string, tasks: readonly Task[]]> {
+  const groups: Array<[string, Task[]]> = [["Atrasadas", []], ["Hoje", []], ["Próximas", []], ["Sem prazo", []]];
+  for (const task of tasks) groups[task.due === null ? 3 : task.due < today ? 0 : task.due === today ? 1 : 2]![1].push(task);
+  return groups.filter(([, some]) => some.length > 0);
+}
+
+/** "hoje às 18:00", "seg., 4 de jan. às 09:00". */
+export function moment(at: number, now = new Date()): string {
+  const date = new Date(at);
+  const time = date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const away = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 86_400_000);
+  if (away === 0) return `hoje às ${time}`;
+  if (away === 1) return `amanhã às ${time}`;
+  return `${date.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short", ...(date.getFullYear() !== now.getFullYear() && { year: "numeric" }) })} às ${time}`;
+}
+
+const NUMBER = (value: number) => value.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
+export function stateOf({ kind, available, on, level, temperature, measured }: Appliance): string {
+  if (!available) return "Sem resposta: sem energia ou sem ligação";
+  const [yes, no] = kind === "cover" ? ["Aberta", "Fechada"] : kind === "light" || kind === "switch" ? ["Ligada", "Desligada"] : ["Ligado", "Desligado"];
+  return [
+    on ? yes : no,
+    ...(on && level !== undefined ? [`${level}%`] : []),
+    ...(on && temperature !== undefined ? [`pedidos ${NUMBER(temperature)} °C`] : []),
+    ...(measured !== undefined ? [`medidos ${NUMBER(measured)} °C`] : []),
+  ].join(", ");
+}
+
+const DAYS = ["seg.", "ter.", "qua.", "qui.", "sex.", "sáb.", "dom."];
+export function schedule({ time, days }: Pick<Routine, "time" | "days">): string {
+  if (time === null) return "Só quando você pede";
+  const sorted = [...days].sort((a, b) => a - b);
+  const which = sorted.length === 7 ? "Todos os dias" : sorted.join() === "1,2,3,4,5" ? "Dias úteis" : `Toda semana, ${sorted.map((one) => DAYS[one - 1]).join(", ")}`;
+  return `${which} às ${time}`;
+}
+
+/** "há 12 minutos", "há 3 dias". */
+export function ago(at: number, now = Date.now()): string {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes < 2) return "agora mesmo";
+  if (minutes < 60) return `há ${minutes} minutos`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `há ${hours} ${hours === 1 ? "hora" : "horas"}` : `há ${Math.floor(hours / 24)} dias`;
+}

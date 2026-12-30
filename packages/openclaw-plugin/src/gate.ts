@@ -21,7 +21,9 @@ export interface GateResult {
 }
 
 interface Waiting { readonly text: string; readonly level: 2 | 3; unlockedUntil: number }
-interface Granted { readonly toolName: string; readonly params: Later["params"]; readonly until: number }
+/** De onde veio o "sim" do dono: da lista "Por autorizar" ou de um botão da página. */
+export type From = "later" | "page";
+interface Granted { readonly toolName: string; readonly params: Later["params"]; readonly from: From; readonly until: number }
 type Seen = Pick<Later, "toolName" | "params" | "level" | "sessionKey"> & { readonly signal: AbortSignal | undefined };
 
 /** O Gateway só o preenche sozinho nos hooks normais. Sem ele, recusa os pedidos desta política. */
@@ -86,11 +88,10 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
     keep?.(request);
   };
 
-  const wasGranted = ({ toolName, params }: GateCall): boolean => {
+  const takeGranted = ({ toolName, params }: GateCall): From | undefined => {
     granted = granted.filter(({ until }) => until > Date.now());
     const at = granted.findIndex((one) => one.toolName === toolName && isDeepStrictEqual(one.params, params));
-    if (at >= 0) granted.splice(at, 1);
-    return at >= 0;
+    return at < 0 ? undefined : granted.splice(at, 1)[0]!.from;
   };
 
   return {
@@ -119,17 +120,18 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
       return true;
     },
 
-    /** O dono autorizou um pedido guardado. Vale para uma chamada igual, no próximo minuto. */
-    grant({ toolName, params }: Later): void {
-      granted.push({ toolName, params, until: Date.now() + UNLOCKED_MS });
+    /** O dono autorizou esta chamada. Vale para uma igual, no próximo minuto. */
+    grant({ toolName, params }: Pick<Later, "toolName" | "params">, from: From = "later"): void {
+      granted.push({ toolName, params, from, until: Date.now() + UNLOCKED_MS });
     },
 
     /** Corre antes de todos os outros hooks. Uma exceção aqui bloqueia a chamada. */
     evaluate(call: GateCall): GateResult | undefined {
       const decision = decide(call, rules, stopped());
       const { toolCallId, runId } = call;
-      if (decision.outcome !== "deny" && toolCallId && wasGranted(call)) {
-        record(call, decision.level, "confirm:later");
+      const from = decision.outcome !== "deny" && toolCallId ? takeGranted(call) : undefined;
+      if (decision.outcome !== "deny" && toolCallId && from) {
+        record(call, decision.level, `confirm:${from}`);
         if (decision.level === 3) proven.add(idOf(runId, toolCallId));
         grant(runId, toolCallId);
         return undefined;

@@ -100,7 +100,7 @@ describe("a página no iPhone", { timeout: 240_000 }, () => {
     await openTalk(phone);
     await write(phone, answer("Olá do iPhone", { text: "Olá para si." }));
     await reply(phone, "Olá para si.").waitFor();
-    await pc.getByRole("navigation").getByRole("button").nth(1).click();
+    await pc.getByRole("navigation").getByRole("listitem").getByRole("button").first().click();
     await reply(pc, "Olá para si.").waitFor();
   });
   after(async () => {

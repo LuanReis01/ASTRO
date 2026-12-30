@@ -18,6 +18,7 @@ import { createHost } from "./host.ts";
 import { registerMethods } from "./methods.ts";
 import { createTools, TOOLS } from "./tools.ts";
 import { UNDO, Undo } from "./undo.ts";
+import { rhythm } from "./words.ts";
 
 const TICK_MS = 10_000;
 const DEVICES_MS = 60 * 60_000;
@@ -51,6 +52,16 @@ export default definePluginEntry({
       warn: (message) => api.logger.warn(`astro-agenda: ${message}`),
     });
     registerMethods(api, alerts);
+    // Para a página do dono. Cancelar passa pela política, como quando é o modelo a pedir.
+    api.registerGatewayMethod("astro.agenda.list", async ({ respond }) => {
+      try {
+        const upcoming = await agenda.upcoming();
+        respond(true, { upcoming: upcoming.map((entry) => ({ id: entry.id, kind: entry.kind, content: entry.content, at: entry.nextAt!.getTime(), repeat: entry.repeat === "once" ? null : rhythm(entry) })) });
+      } catch (error) {
+        api.logger.warn(`astro-agenda: a página não leu a agenda: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "A agenda não está disponível agora." });
+      }
+    }, { scope: "operator.admin" });
     const host = createHost(api, { isExposed, context: () => contextForTask(agenda, zone), alert: (alert) => alerts.send(alert) });
 
     api.registerTool({

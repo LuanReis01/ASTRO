@@ -1,4 +1,4 @@
-import { describe, describeAll } from "@astro/policy";
+import { decide, describe, describeAll, RULES } from "@astro/policy";
 import { dispatchGatewayMethod } from "openclaw/plugin-sdk/gateway-method-runtime";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { Gate } from "./gate.ts";
@@ -16,7 +16,23 @@ interface Parts {
 type Outcome = PinResult | { readonly ok: false; readonly reason: "gone" | "stopped" | "vm" } | { readonly ok: false; readonly reason: "failed"; readonly message: string };
 
 /** O que `tools.invoke` responde. */
-interface Invoked { readonly ok: boolean; readonly error?: { readonly message?: string } }
+interface Invoked { readonly ok: boolean; readonly output?: { readonly details?: unknown }; readonly error?: { readonly message?: string } }
+
+/**
+ * O que os botões da página podem fazer: mexer no que ela mostra, e mais nada. O nível de cada um é o de sempre.
+ * O que não está aqui pede-se na conversa.
+ */
+const BUTTONS: Readonly<Record<string, true | readonly string[]>> = {
+  astro_memory_correct: true, astro_memory_forget: true, astro_procedure_forget: true,
+  astro_tasks: ["add", "update"], astro_agenda_cancel: true,
+  astro_home_set: true, astro_home_routine: ["run", "delete"],
+};
+const isButton = (toolName: string, args: Readonly<Record<string, unknown>>) => {
+  const actions = Object.hasOwn(BUTTONS, toolName) ? BUTTONS[toolName] : undefined;
+  return actions === true || actions?.includes(String(args["action"])) === true;
+};
+/** O que se faz na página não pertence a nenhuma conversa em especial. */
+const PAGE = "agent:main:main";
 
 /** Chama um método do Gateway com o acesso da página que fez o pedido. */
 async function dispatch<T>(method: string, params: object): Promise<T> {
@@ -82,6 +98,28 @@ export function registerMethods(api: OpenClawPluginApi, { gate, later, pin, chan
     return gate.unlock(String(params["toolCallId"])) ? known : { ok: false, reason: "gone" };
   });
 
+  const invoke = (name: string, args: object, sessionKey: string) => dispatch<Invoked>("tools.invoke", { name, args, sessionKey })
+    .catch((reason: unknown): Invoked => ({ ok: false, error: { message: String(reason) } }));
+
+  // Um botão da página corre a mesma ferramenta que o modelo usaria: o mesmo nível, o mesmo registo e o mesmo travão.
+  // Carregar nele é a autorização do dono. O nível 3 pede ainda o PIN.
+  method("astro.act", async (params): Promise<Outcome | { ok: true; details: unknown }> => {
+    const toolName = String(params["tool"]);
+    const args = params["args"];
+    if (typeof args !== "object" || args === null || Array.isArray(args) || !isButton(toolName, args as Record<string, unknown>)) {
+      return { ok: false, reason: "failed", message: "a página não pode fazer isto." };
+    }
+    if (gate.stopped()) return { ok: false, reason: "stopped" };
+    const call = { toolName, params: args as Record<string, unknown> };
+    if (decide(call, RULES, false).level === 3) {
+      const known = await pin.check(params["pin"]);
+      if (!known.ok) return known;
+    }
+    gate.grant(call, "page");
+    const { ok, output, error } = await invoke(toolName, args, PAGE);
+    return ok ? { ok, details: output?.details } : { ok, reason: "failed", message: error?.message ?? "sem explicação" };
+  });
+
   method("astro.later.decide", async (params): Promise<Outcome> => {
     const request = later.get(params["id"]);
     if (!request) return { ok: false, reason: "gone" };
@@ -101,8 +139,7 @@ export function registerMethods(api: OpenClawPluginApi, { gate, later, pin, chan
     if (!later.take(id)) return { ok: false, reason: "gone" };
     changed();
     gate.grant(request);
-    const { ok, error } = await dispatch<Invoked>("tools.invoke", { name: toolName, args: request.params, sessionKey })
-      .catch((reason: unknown): Invoked => ({ ok: false, error: { message: String(reason) } }));
+    const { ok, error } = await invoke(toolName, request.params, sessionKey);
     const message = error?.message ?? "sem explicação";
     later.note(sessionKey, ok ? `Autorizado mais tarde, e já feito: ${what}.` : `Autorizado mais tarde, mas falhou (${message}): ${what}.`);
     return ok ? { ok } : { ok, reason: "failed", message };
