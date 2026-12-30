@@ -11,7 +11,7 @@ O dono pediu para ler a memória sem depender de uma aplicação (com o Obsidian
 Três botões em **Memória**, na página. O modelo não tem como carregar neles.
 
 **Cópia no PC**
-- São ficheiros Markdown em `Memória do ASTRO`, na pasta do utilizador do Windows. Abrem em qualquer editor, e no Obsidian com as ligações a funcionar. O Obsidian não é preciso.
+- São ficheiros Markdown em `Memória do ASTRO`, na pasta do utilizador do Windows. Abrem em qualquer editor, e no Obsidian com as ligações a funcionar. O Obsidian não é preciso. As notas por memória e por assunto estão no [ADR 57](0057-mapa-da-memoria.md).
 - Fica fora de Documentos, porque o OneDrive costuma levar essa pasta para a nuvem.
 - **Vem desligada**, porque é texto simples no disco. Desligar apaga-a de lá.
 - Só vai num sentido. Reescrever a memória a partir de ficheiros abria uma porta a quem lá escrevesse.

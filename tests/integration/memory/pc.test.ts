@@ -178,6 +178,8 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.ok(!existsSync(root));
     assert.deepEqual({ ...await set(true), at: null }, { computer: true, online: true, on: true, at: null, problem: null });
     assert.match(readFileSync(about, "utf8"), /^<!-- ASTRO: [^]*Mora em Braga/);
+    const note = join(root, "Memórias/Mora em Braga.md");
+    assert.match(readFileSync(note, "utf8"), /^<!-- ASTRO: [^]*# Mora em Braga/);
     // O que é da pessoa fica como ela o deixou.
     mkdirSync(join(root, ".obsidian"));
     writeFileSync(join(root, "Meu.md"), "as minhas notas");
@@ -187,6 +189,7 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     await page.say("copia", script("Gosto de café", { tool: "astro_memory_save", args: { content: "Gosta de café", kind: "preference", origin: "user" } }));
     assert.match(String((await set(true)).problem), /1 arquivo por atualizar/);
     assert.ok(!existsSync(about) || !/Braga/.test(readFileSync(about, "utf8")), "o que se esqueceu sai também do PC");
+    assert.ok(!existsSync(note));
     assert.ok(existsSync(join(root, "Procedimentos/Fecho.md")));
     assert.match(await ask(yes, { action: "mirror" }), /allowed values/, "o modelo não chega a esta ação");
     assert.deepEqual({ ...await set(false) }, { computer: true, online: true, on: false, at: null, problem: null });

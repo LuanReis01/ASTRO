@@ -29,7 +29,8 @@
 | Pensar melhor numa decisão importante | "Quero um crítico, um defensor e um juiz: vendo o carro e ando só de transportes?" Dois agentes defendem lados opostos sem se verem, e um terceiro decide |
 | Planear algo com muitos passos | "Planeia a minha mudança para dia 30 de janeiro". Os passos ficam na lista de tarefas, com prazos |
 | Ensinar uma maneira de fazer | "Aprende como quero os dossiês de compra: três opções, custo por ano, e nunca lojas sem devolução." Depois basta "faz um dossiê de compra de uma máquina de lavar". Vê-se em **Memória**, na página |
-| Ler a memória no PC | Na página, **Memória**, **Ligar a cópia no PC**. Aparece a pasta `Memória do ASTRO` na tua pasta de utilizador. No Obsidian: **Abrir pasta como cofre** |
+| Ler a memória no PC | Na página, **Memória**, **Ligar a cópia no PC**. Aparece a pasta `Memória do ASTRO` na tua pasta de utilizador. No Obsidian: **Abrir pasta como cofre**, e o gráfico mostra as memórias ligadas por assunto |
+| Ver o que se liga a quê na memória | Na página, **Memória**, **Mapa**. Tocar num ponto mostra as memórias ligadas a ele |
 | Levar ou apagar tudo | Na página, **Memória**, no fim: **Exportar tudo** e **Apagar tudo…** (pede o PIN) |
 | Usar a lista de tarefas | "Põe na lista comprar tinta", "o que tenho para fazer?", "já comprei a tinta". As de hoje entram no resumo da manhã. Para tocar a uma hora certa, pedir um lembrete |
 | Ligar o Google Calendar e o Gmail | Seguir [este guia](../../infra/google/ligar.md), uma vez |
