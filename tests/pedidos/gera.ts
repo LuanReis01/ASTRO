@@ -51,7 +51,8 @@ const app = await pair(gw, { answer: "deny" });
 const morning = (body: string) => body.replace(/ às \d\d(:\d\d \()/g, " às 10$1").replace(/(\d{4}-\d\d-\d\d )\d\d(:\d\d GMT)/g, (_, date: string, rest: string) => `${date}10${rest}`);
 
 /** Diz isto e devolve o pedido que chegou ao modelo, ou quem respondeu em vez dele. */
-async function ask(session: string, said: string, reply = "Certo."): Promise<Body | "sem modelo" | "claude"> {
+async function ask(session: string, said: string, reply = "Certo.", spot?: object): Promise<Body | "sem modelo" | "claude"> {
+  if (spot) await app.request("astro.location.put", { runId: app.nextId(session), ...spot });
   const [before, thought] = [free.requestCount(), claude.requests.length];
   await app.say(session, answer(said, { text: reply }));
   if (free.requestCount() === before) return claude.requests.length > thought ? "claude" : "sem modelo";
@@ -102,11 +103,11 @@ const requests: Array<Record<string, unknown>> = [];
 let proposed = false;
 for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Number(b.propostas ?? false))) {
   if (one.propostas && !proposed) { proposed = true; await propose(); }
-  const { variantes: _v, antes = [], fez, pede, falha, procura, ...rest } = one;
+  const { variantes: _v, antes = [], fez, pede, falha, procura, onde, ...rest } = one;
   results.splice(0, Infinity, ...(one.internet ?? []).map(([title, text], i) => ({ url: `https://exemplo.pt/${i + 1}`, title, excerpts: [text] })));
   for (let i = 0; i < antes.length; i += 2) await ask(`caso-${one.id}`, antes[i]!, antes[i + 1]);
   const searched = web.searches.length;
-  const got = await ask(`caso-${one.id}`, one.diz);
+  const got = await ask(`caso-${one.id}`, one.diz, undefined, onde);
   const query = JSON.stringify(web.searches.slice(searched));
   const astray = procura && ready(got) && !new RegExp(procura).test(plain(query)) ? query : undefined;
   const error = falha && await failureOf(one.id, falha);

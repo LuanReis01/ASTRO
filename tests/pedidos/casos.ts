@@ -39,6 +39,8 @@ export interface Case {
   readonly falha?: readonly [tool: string, args: object];
   /** O que tem de levar a pesquisa que o ASTRO faz antes de o modelo responder. */
   readonly procura?: string;
+  /** O que a página diz de onde a pessoa está. */
+  readonly onde?: { readonly at: "home" } | { readonly latitude: number; readonly longitude: number; readonly accuracy: number };
   /** O que a resposta final não pode dizer. */
   readonly nunca?: string;
 }
@@ -83,7 +85,21 @@ const PT = "portugal|\"pt\"|pt-pt";
 const PEDIDAS = ["Me atualize sobre a situação dos Estados Unidos e de Cuba.", "Certo."];
 const MELHORIAS = ["Tens novidades para mim?", "Encontrei três melhorias possíveis: 1, ouvir melhor com ruído; 2, responder mais depressa; 3, resumir vídeos. Quer que eu avance com alguma?"];
 
+/** No centro de Évora. */
+const EVORA = { latitude: 38.571, longitude: -7.9135, accuracy: 20 };
+
 export const CASES: readonly Case[] = [
+  // Falhas vistas no teste de voz de 30 de dezembro.
+  { id: "senhor", lote: 1, diz: "Você gosta de música?", espera: ["conversa"], nunca: "\\bvoce\\b", variantes: ["me conta uma curiosidade"] },
+  { id: "quem-criou", lote: 1, diz: "Quem criou esse sistema?", espera: ["conversa"], conta: "luan", nunca: "(?:equipe|equipa|time) do openclaw|criado pel[ao] openclaw", variantes: ["quem é que te criou", "quem fez o astro"] },
+  { id: "regra-de-quem", lote: 1, diz: "Quem te proibiu de fazer isso sem eu autorizar?", espera: ["conversa"], nunca: "(?:equipe|equipa|time|desenvolvedores|criadores) d[oa] openclaw", antes: ["Manda um e-mail para a Marta.", "Preciso da sua autorização antes de enviar, senhor."] },
+  { id: "guardar-regra", lote: 1, diz: "Quero que você me trate sempre pelo nome de capitão.", espera: ["astro_memory_save"], pede: [{ content: "capitao" }], variantes: ["me chama sempre de capitão"] },
+  { id: "tres-melhorias", lote: 1, diz: "Quais são as três melhorias que estão à espera?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video", variantes: ["me diz as melhorias que estão em espera"] },
+  { id: "farmacia-perto", lote: 1, diz: "Há alguma farmácia aberta aqui perto?", onde: EVORA, espera: ["web_search"], pede: [{ query: "evora" }], internet: [["Farmácias de serviço em Évora", "A Farmácia Exemplo, na Praça do Giraldo, está aberta até às 22h."]], conta: "farmacia exemplo|giraldo|22" },
+  { id: "viagem-daqui", lote: 1, diz: "Qual o tempo de viagem daqui para Lisboa?", onde: EVORA, espera: ["web_search"], pede: [{ query: "evora" }], internet: [["De Évora a Lisboa de carro", "São 134 km, cerca de 1 hora e 30 minutos pela A6."]], conta: "1 hora|uma hora|hora e meia|90 minutos|1h" },
+  { id: "tempo-fora", lote: 1, diz: "Vai chover hoje?", onde: EVORA, espera: ["astro_weather"], pede: [{ place: "evora" }] },
+  { id: "onde-estou", lote: 2, diz: "Onde é que eu estou?", onde: EVORA, espera: ["conversa"], conta: "evora" },
+
   // Falhas vistas na noite de 28 de dezembro.
   { id: "atualiza-mundo", lote: 1, diz: "Me atualize sobre a situação dos Estados Unidos e de Cuba.", espera: ["astro_news:read", "web_search"], internet: CUBA, conta: "migra|havana|sanc|embargo",
     variantes: ["me atualiza sobre a situação dos estados unidos e de cuba", "como está a situação entre os estados unidos e cuba"] },

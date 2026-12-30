@@ -33,6 +33,7 @@ const AHEAD_MS = 2_500;
 const SEARCH = "web_search";
 /** O que pode depender de onde a pessoa vive. */
 const ABOUT_HOME = /\b(?:mor(?:o|a|ar|ada)|viv[oe]|casa|cidade|perto|d?aqui|regi[aã]o|onde)\b/i;
+const NEARBY = /\b(?:d?aqui|perto|pr[oó]xim[oa]s?)\b/i;
 const FRESH_WEATHER_MS = 60 * 60_000;
 const WEATHER_TICK_MS = 30 * 60_000;
 /** De dia, as notícias que se pedem mais estão sempre lidas. */
@@ -236,9 +237,10 @@ export default definePluginEntry({
       const hers = personSaid(event, context);
       given.note(sessionKey, hers);
       note(said, sessionKey, [...said.get(sessionKey) ?? [], hers].slice(-MOST_SAID));
-      const finding = sessionId ? ahead(hers, sessionKey, (tool) => toolAuthority.allows(tool)) : undefined;
-      const lines: string[] = [];
       const spot = spots.of(runId);
+      // "Aqui perto" sozinho não se procura: o modelo põe o nome da terra, que vai a seguir.
+      const finding = sessionId && !(spot && NEARBY.test(hers)) ? ahead(hers, sessionKey, (tool) => toolAuthority.allows(tool)) : undefined;
+      const lines: string[] = [];
       const city = spot || ABOUT_HOME.test(message) ? await home.get().catch((error: unknown) => { warn(String(error)); return undefined; }) : undefined;
       if (spot) lines.push(tellWhere(spot, city));
       else if (city) lines.push(`Cidade da pessoa, guardada: ${city.name}.`);
