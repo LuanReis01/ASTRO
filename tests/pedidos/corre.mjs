@@ -159,7 +159,7 @@ async function send(body, turn, raw) {
     slow() { notes.slow = true; }, split() {}, stuck() { notes.stuck = true; }, promised() { notes.promised++; }, timed() {},
   });
   const from = raw.length;
-  const answer = await guarded({}, { tools: body.tools.map((raw) => ({ name: raw.function.name, raw })), messages: [...body.messages.map((one) => ({ role: one.role, raw: one })), ...turn] }, {}).result();
+  const answer = await guarded({}, { tools: body.tools.map((raw) => ({ name: raw.function.name, raw })), messages: [...body.messages.map((one) => ({ role: one.role, content: one.content ?? "", raw: one })), ...turn] }, {}).result();
   if (answer.stopReason === "error") throw Object.assign(new Error(answer.errorMessage), { quota: raw.slice(from).some(({ quota }) => quota) });
   return {
     message: answer, ms: Date.now() - start, notes,

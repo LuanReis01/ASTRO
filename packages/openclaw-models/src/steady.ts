@@ -25,6 +25,8 @@ export const NUDGE_INTENT = "[Sistema, não é a pessoa] Se isso precisa de uma 
 /** Escreveu o e-mail na conversa em vez de o enviar: a pessoa nunca via o pedido de autorização. */
 export const NUDGE_MAIL = "[Sistema, não é a pessoa] Você escreveu o e-mail na conversa, e assim ele não sai. Se a pessoa pediu para enviar, chame agora astro_mail_send com esse texto, sem anunciar: ela vê tudo e autoriza antes de sair. Se só pediu um rascunho, ou falta saber o endereço, responda outra vez.";
 const MAIL = "astro_mail_send";
+/** Respondeu com um cumprimento a quem lhe contou uma coisa: "Eu moro em Braga" recebia "Olá! Como posso ajudar?". */
+export const nudgeGreeted = (said: string) => `[Sistema, não é a pessoa] A pessoa não cumprimentou: disse ${JSON.stringify(said)}. Responda a isso. Se é um fato sobre ela, guarde-o agora com a ferramenta certa, sem anunciar, e depois diga em poucas palavras o que guardou. Se disse onde mora, é astro_weather com place e home true.`;
 interface Undone { readonly tool: string; readonly refused: boolean; readonly unsure: boolean }
 const namesOf = (failed: readonly Undone[]) => [...new Set(failed.map(({ tool }) => tool))].join(", ");
 export const nudgeUndone = (failed: readonly Undone[]) => {
@@ -70,6 +72,19 @@ const DRAFT = new RegExp(`${WROTE}[^.!?\\n]{0,40}?\\b(?:e-?mail|rascunho)|${WROT
 export const drafts = (text: string) => DRAFT.test(plain(text));
 /** Ainda pode vir a ser um e-mail por enviar: não se mostra já. */
 const drafting = (text: string) => drafts(text) || new RegExp(WROTE).test(plain(text)) && text.length < 60 && !/[.!?]\s/.test(text);
+
+const HELLO = "(?:ola|oi|ei|bom dia|boa tarde|boa noite|tudo bem|tudo bom|e ai|obrigad[oa]|valeu)";
+const OFFER = new RegExp(`^${HELLO}\\b[^.!?]{0,20}[.!,]* *(?:como|em que|no que|o que)(?: e que)?(?: eu)? (?:posso|quer|precisa)\\b[^.!?]{0,50}\\?\\W*$`);
+/** Só cumprimenta e se oferece para ajudar. */
+export const greets = (text: string) => OFFER.test(plain(text));
+const greeting = (text: string) => greets(text) || text.length < 80 && new RegExp(`^${HELLO}\\b[^?]*$`).test(plain(text));
+/** As palavras da pessoa nesta volta, sem o que o OpenClaw lhes junta. */
+function spoken(messages: Context["messages"]): string {
+  const texts = messages.slice(messages.findLastIndex(({ role }) => role !== "user") + 1)
+    .map(({ content }) => typeof content === "string" ? content : (content as ReadonlyArray<{ text?: string }>).map((part) => part.text ?? "").join("\n"))
+    .filter((text) => !text.trimStart().startsWith("OpenClaw runtime context:"));
+  return texts.at(-1)?.trim().split(/\n\s*\n/).filter((part) => !part.startsWith("Runtime: ")).at(-1)?.trim() ?? "";
+}
 
 /** Com este princípio ainda não se sabe se é uma promessa. */
 function undecided(text: string, acted: boolean): boolean {
@@ -204,6 +219,8 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
     const { failed, done } = outcome(turn);
     const mails = !acted && given.tools?.some(({ name }) => name === MAIL) === true;
     const undone = nudgeUndone(failed);
+    const hers = acted ? "" : spoken(given.messages);
+    const told = hers !== "" && hers.length < 500 && plain(hers).split(/\s+/).length > 1 && !new RegExp(`\\b${HELLO}\\b`).test(plain(hers));
     const context = giveUp ? answerNow(given) : failed.length ? remark(given, undone) : given;
     if (giveUp) notes.stuck();
     const pump = async () => {
@@ -231,7 +248,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
             state = "acting";
             gone = new Set(held.filter((one) => one.type === "text_start").map((one) => one.contentIndex)).size;
             for (const one of held) if (!one.type.startsWith("text_")) out.push(without(one, one.type === "start" ? 0 : gone));
-          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said))) {
+          } else if (acting || event.type === "error" || event.type === "text_delta" && failed.length === 0 && !undecided(said, acted) && !(mails && drafting(said)) && !(told && greeting(said))) {
             state = "open";
             for (const one of held) out.push(one);
           }
@@ -245,8 +262,9 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const lies = !calls(ended) && !empty && !honest(words, failed, done);
         const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
         const draft = tries === 0 && mails && !calls(ended) && drafts(words);
+        const greeted = tries === 0 && told && !calls(ended) && greets(words);
         const maybe = tries === 0 && !acted && !calls(ended) && context.tools?.length && intends(words);
-        if (!empty && !lies && !promised && !maybe && !draft) {
+        if (!empty && !lies && !promised && !maybe && !draft && !greeted) {
           for (const one of held) out.push(one);
           return out.push({ type: "done", reason: ended.stopReason === "length" ? "length" : ended.stopReason === "toolUse" ? "toolUse" : "stop", message: ended });
         }
@@ -254,7 +272,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         const last = tries === MOST_RETRIES || !empty && (giveUp || lies && tries > 0);
         notes.promised(!last);
         if (last) return say(out, { ...ended, content: [{ type: "text", text: empty ? NO_WORDS : lies ? undoneText(done, failed) : GAVE_UP }] });
-        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : NUDGE_INTENT);
+        asked = remark(empty ? context : { ...context, messages: [...context.messages, ended] }, empty ? NUDGE_EMPTY : lies ? undone : promised ? NUDGE : draft ? NUDGE_MAIL : greeted ? nudgeGreeted(hers) : NUDGE_INTENT);
         // Depois de falhar uma vez, já não pode responder só com palavras.
         sending = tries === 0 || empty || lies ? options : { ...options, onPayload: async (payload, target) => ({ ...(await options?.onPayload?.(payload, target) ?? payload) as object, tool_choice: "required" }) };
       }
