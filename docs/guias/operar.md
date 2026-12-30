@@ -169,6 +169,8 @@ Se a VM antiga desaparecer sem aviso, é o mesmo, com a cópia mais recente que 
 
 ## Atualizar
 
+Com as [atualizações ligadas](../../infra/melhorias/atualizar.md), o ASTRO avisa quando há uma versão nova e instala-a com o teu sim. À mão continua a ser assim:
+
 Correr o instalador novo por cima do antigo. Se o Ubuntu estiver a instalar atualizações sozinho, o instalador espera até 15 minutos. Antes de mudar qualquer coisa, ele faz uma cópia de segurança. Se a versão nova falhar, correr o instalador anterior e repor essa cópia. Se a versão instalada estiver tão avariada que a cópia não se consiga fazer, `sudo ASTRO_SEM_COPIA=1 ./astro/infra/host/instalar.sh` avança sem ela.
 
 Para mudar a versão do OpenClaw no repositório, alterar juntos `package.json`, `packages/openclaw-plugin/package.json`, `packages/openclaw-memory/package.json`, `packages/openclaw-agenda/package.json`, `packages/openclaw-screen/package.json`, `packages/openclaw-pc/package.json`, `packages/openclaw-documents/package.json`, `packages/openclaw-google/package.json`, `packages/openclaw-agents/package.json`, `packages/openclaw-home/package.json`, `packages/openclaw-improvements/package.json`, `packages/openclaw-web/package.json`, `packages/openclaw-models/package.json` e `infra/host/runtime/`, que inclui o plugin da pesquisa na Internet. Um teste confirma que coincidem. Correr também `pnpm test:integration:web`, porque a ligação por código usa uma parte do OpenClaw que não está documentada.

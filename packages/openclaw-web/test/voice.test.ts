@@ -221,11 +221,23 @@ describe("a vez de falar", () => {
     const said = run(turn, 12, 0, 0).at(-1);
     assert.ok(said?.kind === "said" && !said.complete);
   });
-  test("com quase certeza, ou se a pessoa seguiu logo com o pedido, não pede confirmação", () => {
-    for (const [wake, spoken] of [[0.9, 0], [0.4, 10]] as const) {
+  test("com quase certeza também pergunta o que se ouviu, e um ruído deita-se fora", () => {
+    for (const [words, dropped] of [[0, true], [4, false]] as const) {
+      const turn = new Turn(0.3, 0.6);
+      run(turn, 2, 0.9, 1);
+      const [asked, ...more] = run(turn, 8, 0, 0, undefined, true);
+      assert.ok(asked?.kind === "named" && more.length === 0);
+      assert.equal(turn.drop(new Float32Array(1)), false, "outra gravação não a deita fora");
+      run(turn, words, 0, 1);
+      assert.equal(turn.drop(asked.audio), dropped);
+      assert.equal(turn.listening, !dropped, "quem entretanto começou a falar é ouvido");
+    }
+  });
+  test("se a pessoa seguiu logo com o pedido, não pede confirmação", () => {
+    for (const wake of [0.9, 0.4]) {
       const turn = new Turn(0.3, 0.6);
       run(turn, 2, wake, 1);
-      run(turn, spoken, 0, 1);
+      run(turn, 10, 0, 1);
       assert.ok(run(turn, 8, 0, 0, undefined, true).every((event) => event.kind !== "named"));
     }
   });
@@ -243,14 +255,14 @@ describe("a vez de falar", () => {
   test("espera se a pessoa fizer uma pausa depois do nome", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 2, 1, 1);
-    assert.deepEqual(run(turn, 40, 0, 0), []);
+    assert.deepEqual(run(turn, 40, 0, 0).map(({ kind }) => kind), ["named"], "só pergunta o que se ouviu");
     run(turn, 10, 0, 1);
     assert.equal(run(turn, 20, 0, 0)[0]?.kind, "said");
   });
   test("desiste se ninguém disser nada, e nunca grava sem fim", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 2, 1, 0);
-    assert.equal(run(turn, 75, 0, 0).length, 1);
+    assert.deepEqual(run(turn, 75, 0, 0).map(({ kind }) => kind), ["named", "said"]);
     run(turn, 2, 1, 1);
     assert.equal(run(turn, 375, 0, 1).length, 1);
   });

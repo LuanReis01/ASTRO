@@ -19,12 +19,23 @@ A 30 de dezembro o dono pediu para ver uma câmera. O modelo gratuito respondeu 
 
 ## O caminho até à VM
 
-O dono escolheu a 30 de dezembro **um sim por cada atualização**: depois de outro Claude rever e testar, o ASTRO avisa, e instala quando o dono autoriza essa versão, com cópia antes e regresso se falhar. Recusadas: instalar tudo sem ninguém aprovar, porque um erro chegaria ao e-mail, à casa e ao PC; e ficar como estava, porque depende do PC ligado.
+O dono escolheu a 30 de dezembro **um sim por cada atualização**. Recusadas: instalar tudo sem ninguém aprovar, porque um erro chegaria ao e-mail, à casa e ao PC; e ficar como estava, porque depende do PC ligado.
 
-**Ainda não está feito.** Até lá, o que sai daqui é um pull request em rascunho, e a VM só muda pelo instalador, à mão.
+1. O Claude na nuvem deixa um pull request em rascunho. Outro Claude, no projeto, revê-o, testa-o e junta-o.
+2. Quando uma versão está pronta para o dono, junta-se uma mudança a `infra/host/novidades.json`, que diz por palavras simples o que muda. Só isso faz o GitHub construir o pacote no `main` e prová-lo em x86_64 e ARM64.
+3. A VM procura de meia em meia hora ([guia](../../infra/melhorias/atualizar.md)). Só aceita o pacote de uma corrida do `main` em que tudo passou, com a soma que o GitHub indica, e mais novo do que o instalado.
+4. O ASTRO conta o que muda. Instalar é de nível 2, e a autorização leva o nome e a versão exata.
+5. Antes de mudar, o root guarda a memória, a configuração e as conversas. Se a versão nova não arrancar com a política ativa, repõe tudo e o pacote anterior, e não volta a oferecer essa versão.
+
+- **O código do GitHub só lê o que o Actions produz**, é do root, e o ASTRO não o vê.
+- **O ASTRO não instala nada:** deixa um pedido, e o root só o cumpre se for a versão que ele próprio descarregou e confirmou. Um ASTRO enganado conseguiria, no pior caso, instalar uma versão já revista.
+- **A confiança está no `main`.** Quem lá puder juntar código pode pô-lo na VM, como já acontecia com o instalador. O sim do dono e a revisão são a barreira.
 
 ## Limitações
 
 - O modelo gratuito verdadeiro ainda não foi medido nesta decisão. Os testes usam um modelo falso com o OpenClaw real.
 - Um "não consigo" dito de forma que o código não conhece passa despercebido. Pedir "adicione isso" continua a servir.
 - Cada pedido gasta do plano Pro como uma conversa grande.
+- Cada versão gasta minutos gratuitos do GitHub, por isso juntam-se várias melhorias numa só. Até 1 de janeiro não há minutos, e a VM continua a ser atualizada pelo PC.
+- Voltar atrás não desfaz atualizações do Ubuntu nem a versão do Home Assistant.
+- Se a VM se desligar a meio de uma atualização, ninguém a acaba sozinho. O que se guardou fica em `/var/lib/astro-atualizar/ponto`.

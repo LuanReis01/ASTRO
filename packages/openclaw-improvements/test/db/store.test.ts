@@ -5,6 +5,7 @@ import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/d
 import type { Proposal } from "../../src/research.ts";
 import { Improvements } from "../../src/store.ts";
 import { alertOf, bodyOf, deliveryOf, endedOf, learnedAlert, listOf } from "../../src/tell.ts";
+import { Updates } from "../../src/update.ts";
 import { createTool } from "../../src/tools.ts";
 
 const LISBON = "Europe/Lisbon";
@@ -96,7 +97,7 @@ describe("propostas de melhoria", () => {
   test("aprovar exige a autorização da pessoa e o título certo; recusar não", async () => {
     await store.prepare(MONDAY);
     await store.finish([proposal("Voz"), proposal("Casa")], undefined);
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => [], asked: () => false, paused: () => undefined, expose: async () => {} }, false);
+    const tool = createTool(store, new Updates(undefined), { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => [], asked: () => false, paused: () => undefined, expose: async () => {} }, false);
     const approve = { action: "approve", number: 1, title: "Voz", adjustments: " só no PC " };
     await assert.rejects(tool.execute("c", approve), /Falta a autorização/);
     recordApproval("r", "c");
@@ -140,7 +141,7 @@ describe("propostas de melhoria", () => {
     await store.prepare(MONDAY);
     let said: string[] = [];
     let exposed = 0;
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => said, asked: () => false, paused: () => undefined, expose: async () => { exposed++; } }, true);
+    const tool = createTool(store, new Updates(undefined), { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => said, asked: () => false, paused: () => undefined, expose: async () => { exposed++; } }, true);
     const suggest = { action: "suggest", title: "Reconhecer a sua voz" };
     await assert.rejects(tool.execute("c", suggest), /do próprio usuário/);
     said = ["Quero aprovar por voz.", "Implemente também a opção reconhecimento por voz."];
@@ -201,7 +202,7 @@ describe("propostas de melhoria", () => {
 
   test("a ferramenta só manda sozinha o que se prova ser dele, e diz a verdade sobre o tempo", async () => {
     await store.prepare(MONDAY);
-    const make = (asked: boolean, linked: boolean, paused = false) => createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {},
+    const make = (asked: boolean, linked: boolean, paused = false) => createTool(store, new Updates(undefined), { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {},
       said: () => ["Boa tarde.", "Mostre-me a câmera."], asked: () => asked, paused: () => paused ? { reason: "week" } : undefined, expose: async () => {} }, linked);
     const suggest = async (title: string, tool: ReturnType<typeof make>) => (await tool.execute("c", { action: "suggest", title })).details as { status: string; note: string };
     const [foreign, unlinked, sent, held] = [await suggest("Mostrar a câmera", make(false, true)), await suggest("Tocar Spotify", make(true, false)),

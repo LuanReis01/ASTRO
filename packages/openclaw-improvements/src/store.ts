@@ -177,6 +177,11 @@ export class Improvements {
     await this.#pool.query("update memory.improvement_plan set session_key = $1 where session_key is distinct from $1", [sessionKey]);
   }
 
+  /** A conversa onde se lhe fala. */
+  async where(): Promise<string | null> {
+    return (await this.#pool.query<{ key: string | null }>("select session_key as key from memory.improvement_plan")).rows[0]?.key ?? null;
+  }
+
   /** Pede uma pesquisa já. Falso se hoje já se pediram demasiadas. */
   async request(sessionKey: string, now = new Date()): Promise<boolean> {
     await this.prepare(now);

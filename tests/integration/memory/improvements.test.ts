@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { SETTLED } from "../../../packages/openclaw-improvements/src/settled.ts";
@@ -255,5 +258,44 @@ test("o que ele pede e o ASTRO ainda não sabe fazer segue sozinho para o Claude
     await gw.stop();
     await Promise.all([model.stop(), claude.stop(), cloud.stop()]);
     await db.drop();
+  }
+});
+
+test("uma versão pronta conta-se na conversa, e só se instala com o sim dele", { timeout: 120_000 }, async () => {
+  const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+  const folder = mkdtempSync(join(tmpdir(), "astro-atualizacao-"));
+  const seen = async (gw: Gateway, app: Paired, what: string) => eventually(gw, what, async () =>
+    JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:nova", limit: 30 })).includes(what) || undefined);
+  const gw = await startGateway({ plugin: true, env: { ASTRO_ATUALIZACAO: folder }, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+  const no = await pair(gw, { answer: "deny" });
+  try {
+    await no.say("nova", "Bom dia");
+    assert.doesNotMatch(model.lastRequest(), /atualização do ASTRO pronta/);
+    writeFileSync(join(folder, "pronta.json"), JSON.stringify({ versao: "0123456789ab", titulo: "Ver câmeras", novidades: ["Mostro a câmera quando você pedir."] }));
+    await seen(gw, no, "Mostro a câmera quando você pedir.");
+    const install = { tool: "astro_improvements", args: { action: "install", title: "Ver câmeras (0123456789ab)" } };
+    await no.say("nova", script("Sim", install));
+    assert.match(model.lastRequest(), /atualização do ASTRO pronta/);
+    assert.ok(model.lastTools().includes("astro_improvements"), model.lastTools().join());
+    assert.match(no.approvals[0]!.description, /Ver câmeras \(0123456789ab\)/);
+    assert.ok(!existsSync(join(folder, "pedido")), "sem o sim, nada");
+    no.close();
+    const yes = await pair(gw, { answer: "allow-once" });
+    try {
+      await yes.say("nova", script("Instala", { ...install, args: { ...install.args, title: "Outra (ffffffffffff)" } }));
+      assert.ok(!existsSync(join(folder, "pedido")), "o sim é para uma versão");
+      await yes.say("nova", script("Instala então", install));
+      assert.equal(readFileSync(join(folder, "pedido"), "utf8"), "0123456789ab");
+      rmSync(join(folder, "pronta.json"));
+      writeFileSync(join(folder, "resultado.json"), JSON.stringify({ versao: "0123456789ab", resultado: "instalada", quando: 1 }));
+      await seen(gw, yes, "Atualização instalada");
+    } finally {
+      yes.close();
+    }
+  } finally {
+    await gw.stop();
+    await model.stop();
+    await db.drop();
+    rmSync(folder, { recursive: true });
   }
 });
