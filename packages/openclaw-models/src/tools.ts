@@ -22,11 +22,11 @@ const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("
 export const GROUPS: readonly Group[] = [
   {
     name: "google",
-    about: "ver e marcar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
-    tools: ["astro_calendar_list", "astro_calendar_create", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
+    about: "ver, marcar, mudar e cancelar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
+    tools: ["astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
     words: words(
       "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
-      "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "convite", "convid",
+      "envi", "mand", "escrev", "encaminh", "calend", "agend", "compromiss", "reuni", "consulta", "evento", "marc", "desmarc", "remarc", "cancel", "adi(?:a|e|ar)(?![a-z])", "convite", "convid",
       "horario", "livre", "ocupad", "disponib", "encontro", "aniversario", "viage", "voo", "reserva", "medic", "dentista",
       "(?:meu|o) dia", "(?:tenho|tem|temos|ha) (?:algo|alguma coisa|algum|alguma|o que|para|pra|hoje|amanha)",
       "que (?:e que )?(?:eu )?(?:tenho|temos)", "semana", "amanha", "segunda", "terca", "quarta", "quinta", "sexta", "sabado", "domingo",

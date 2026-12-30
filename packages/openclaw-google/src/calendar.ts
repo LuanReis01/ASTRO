@@ -4,7 +4,7 @@ import { addDays, at, clock, day, daysBetween, instantOf, today } from "./time.t
 const MAX_DAYS = 62;
 const MAX_EVENTS = 60;
 
-interface Moment { readonly date?: string; readonly dateTime?: string }
+interface Moment { readonly date?: string; readonly dateTime?: string; readonly timeZone?: string }
 interface Person { readonly email?: string; readonly displayName?: string; readonly self?: boolean; readonly resource?: boolean; readonly responseStatus?: string }
 interface Entry {
   readonly id: string;
@@ -15,6 +15,11 @@ interface Entry {
   readonly htmlLink?: string;
   readonly eventType?: string;
   readonly guestsCanModify?: boolean;
+  /** É uma das vezes de um evento que se repete. */
+  readonly recurringEventId?: string;
+  readonly etag?: string;
+  /** O Google recusa uma versão com um número abaixo do atual. */
+  readonly sequence?: number;
   readonly start: Moment;
   readonly end: Moment;
   readonly creator?: Person;
@@ -24,6 +29,9 @@ interface Entry {
 interface CalendarEntry { readonly id: string; readonly summary?: string; readonly summaryOverride?: string; readonly primary?: boolean; readonly selected?: boolean }
 
 export interface Event {
+  /** Só nos que se podem mudar ou cancelar por aqui. */
+  readonly id?: string | undefined;
+  readonly repeats?: true | undefined;
   readonly title: string;
   readonly when: string;
   readonly calendar?: string | undefined;
@@ -57,7 +65,12 @@ export interface Listing {
 const isOwn = (entry: Entry) =>
   entry.creator?.self === true && entry.organizer?.self === true && entry.guestsCanModify !== true && entry.eventType !== "fromGmail";
 
+/** Os que têm convidados ficam de fora: mudá-los sem avisar engana as pessoas, e avisar é escrever-lhes. */
+const isChangeable = (entry: Entry) =>
+  isOwn(entry) && (entry.eventType ?? "default") === "default" && !entry.attendees?.some((person) => !person.self && !person.resource);
+
 const cut = (text: string | undefined, max: number) => (text && text.length > max ? `${text.slice(0, max)}…` : text || undefined);
+const titleOf = (entry: Entry) => cut(entry.summary, 200) ?? "(sem título)";
 const sortKey = ({ start }: Entry, zone: string) => (start.dateTime ? Date.parse(start.dateTime) : instantOf(start.date!, "00:00", zone).getTime());
 
 export function span(start: Moment, end: Moment, zone: string): string {
@@ -78,6 +91,19 @@ export interface NewEvent {
   readonly minutes?: number | undefined;
   readonly location?: string | undefined;
   readonly notes?: string | undefined;
+}
+
+/** O compromisso tal como a pessoa o viu ao autorizar. */
+export interface Known { readonly id: string; readonly title: string; readonly when: string }
+/** Só o que muda. */
+export type Edit = Partial<NewEvent>;
+
+/** O que mudou, e como volta ao que era. */
+export interface Changed {
+  readonly title: string;
+  readonly when: string;
+  readonly repeats: boolean;
+  readonly undo: () => Promise<void>;
 }
 
 export class Calendar {
@@ -111,7 +137,9 @@ export class Calendar {
       external: shown.some(({ calendar, entry }) => !calendar.primary || !isOwn(entry)),
       starts: shown.map(({ entry: { start: { dateTime } } }) => (dateTime && today(this.#zone, new Date(dateTime)) === from ? clock(new Date(dateTime), this.#zone) : undefined)),
       events: shown.map(({ calendar, entry }) => ({
-        title: cut(entry.summary, 200) ?? "(sem título)",
+        id: calendar.primary && isChangeable(entry) ? entry.id : undefined,
+        repeats: entry.recurringEventId ? true : undefined,
+        title: titleOf(entry),
         when: span(entry.start, entry.end, this.#zone),
         calendar: calendar.primary ? undefined : cut(calendar.summaryOverride ?? calendar.summary, 100),
         location: cut(entry.location, 200),
@@ -142,7 +170,7 @@ export class Calendar {
   }
 
   /** Sem convidados: convidar alguém envia um e-mail, e isso é outra ação. */
-  async create(event: NewEvent, signal?: AbortSignal): Promise<{ title: string; when: string; link?: string | undefined }> {
+  async create(event: NewEvent, signal?: AbortSignal): Promise<{ id: string; title: string; when: string; link?: string | undefined }> {
     const minutes = event.minutes ?? 60;
     const start = event.time ? instantOf(event.date, event.time, this.#zone) : undefined;
     const body = {
@@ -155,6 +183,82 @@ export class Calendar {
         : { start: { date: addDays(event.date, 0) }, end: { date: addDays(event.date, 1) } }),
     };
     const made = await this.#account.post<Entry>(`${this.#account.hosts.calendar}/calendars/primary/events`, body, { sendUpdates: "none" }, signal);
-    return { title: made.summary ?? event.title, when: span(made.start, made.end, this.#zone), link: made.htmlLink };
+    return { id: made.id, title: made.summary ?? event.title, when: span(made.start, made.end, this.#zone), link: made.htmlLink };
+  }
+
+  /** Muda só este dia, se o compromisso se repetir. */
+  async update(known: Known, edit: Edit, signal?: AbortSignal): Promise<Changed> {
+    const entry = await this.#find(known, signal);
+    const next = {
+      ...entry,
+      ...(edit.title !== undefined && { summary: edit.title }),
+      ...(edit.location !== undefined && { location: edit.location }),
+      ...(edit.notes !== undefined && { description: edit.notes }),
+      ...this.#moved(entry, edit),
+    };
+    const made = await this.#put(next, signal);
+    return { title: titleOf(made), when: span(made.start, made.end, this.#zone), ...this.#back(entry) };
+  }
+
+  async cancel(known: Known, signal?: AbortSignal): Promise<Changed> {
+    const entry = await this.#find(known, signal);
+    await this.#put({ ...entry, status: "cancelled" }, signal);
+    return { title: known.title, when: known.when, ...this.#back(entry) };
+  }
+
+  /** Para "desfaz isso", logo depois de criar. */
+  async remove(id: string): Promise<void> {
+    const entry = await this.#read(id);
+    if (entry.status === "cancelled") throw new Error("já não estava no calendário.");
+    if (!isChangeable(entry)) throw new Error("já tem convidados: cancele no Google Calendar.");
+    await this.#put({ ...entry, status: "cancelled" });
+  }
+
+  #url(id: string): string {
+    if (!/^[\w@-]{1,1024}$/.test(id)) throw new Error("Esse id não é de um compromisso. Consulte o calendário de novo.");
+    return `${this.#account.hosts.calendar}/calendars/primary/events/${id}`;
+  }
+
+  #read(id: string, signal?: AbortSignal): Promise<Entry> { return this.#account.get<Entry>(this.#url(id), {}, signal); }
+
+  /** O que a pessoa autorizou foi este texto: se o calendário diz outra coisa, não se mexe. */
+  async #find({ id, title, when }: Known, signal?: AbortSignal): Promise<Entry> {
+    const entry = await this.#read(id, signal);
+    if (entry.status === "cancelled") throw new Error("Esse compromisso já não está no calendário.");
+    if (titleOf(entry) !== title || span(entry.start, entry.end, this.#zone) !== when) {
+      throw new Error("O título e a data não correspondem a esse compromisso, e nada mudou. Consulte o calendário de novo.");
+    }
+    if (!isChangeable(entry)) throw new Error("Esse compromisso tem convidados ou foi marcado por outra pessoa: só se muda no Google Calendar.");
+    return entry;
+  }
+
+  async #put(entry: Entry, signal?: AbortSignal): Promise<Entry> {
+    const made = await this.#account.put<Entry>(this.#url(entry.id), entry, { sendUpdates: "none" }, signal);
+    if ((made.status === "cancelled") !== (entry.status === "cancelled")) throw new Error("O Google não confirmou a mudança. Consulte o calendário antes de tentar de novo.");
+    return made;
+  }
+
+  #back(entry: Entry): Pick<Changed, "repeats" | "undo"> {
+    return { repeats: entry.recurringEventId !== undefined, undo: async () => {
+      const { etag, sequence } = await this.#read(entry.id);
+      await this.#put({ ...entry, status: entry.status ?? "confirmed", ...(etag !== undefined && { etag }), ...(sequence !== undefined && { sequence }) });
+    } };
+  }
+
+  /** O novo começo e o novo fim. O que não se disser fica: a hora, o dia ou a duração. */
+  #moved({ start, end }: Entry, { date, time, minutes }: Edit): Pick<Entry, "start" | "end"> | undefined {
+    if (date === undefined && time === undefined && minutes === undefined) return undefined;
+    const timed = start.dateTime !== undefined && end.dateTime !== undefined;
+    if (!timed && time === undefined) {
+      if (minutes !== undefined) throw new Error("Esse compromisso é o dia todo. Para lhe dar uma duração, diga também a hora.");
+      return { start: { date: addDays(date!, 0) }, end: { date: addDays(date!, daysBetween(start.date!, end.date!)) } };
+    }
+    const from = new Date(start.dateTime ?? 0);
+    const begin = instantOf(date ?? start.date ?? today(this.#zone, from), time ?? clock(from, this.#zone), this.#zone);
+    const length = minutes !== undefined ? minutes * 60_000 : timed ? Date.parse(end.dateTime!) - from.getTime() : 60 * 60_000;
+    return {
+      start: { dateTime: begin.toISOString(), timeZone: this.#zone },
+      end: { dateTime: new Date(begin.getTime() + length).toISOString(), timeZone: this.#zone },
+    };
   }
 }

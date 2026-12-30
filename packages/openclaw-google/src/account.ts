@@ -1,4 +1,4 @@
-/** O mínimo para ver o calendário, criar eventos, ler e-mail e enviar. Nada aqui permite apagar e-mail. */
+/** O mínimo para ver o calendário, criar e mudar eventos, ler e-mail e enviar. Nada aqui permite apagar e-mail. */
 export const SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
@@ -79,14 +79,16 @@ export class Account {
 
   async get<T>(url: string, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, undefined, signal); }
   async post<T>(url: string, body: object, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, body, signal); }
+  /** Troca o item inteiro: o que não for no corpo perde-se. */
+  async put<T>(url: string, body: object, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, body, signal, "PUT"); }
 
-  async #call<T>(url: string, query: Query, body: object | undefined, signal: AbortSignal | undefined): Promise<T> {
+  async #call<T>(url: string, query: Query, body: object | undefined, signal: AbortSignal | undefined, method = body ? "POST" : "GET"): Promise<T> {
     const address = new URL(url);
     for (const [name, value] of Object.entries(query)) {
       for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) address.searchParams.append(name, String(one));
     }
     const send = async (token: string) => request(address, {
-      method: body ? "POST" : "GET",
+      method,
       headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     }, signal);

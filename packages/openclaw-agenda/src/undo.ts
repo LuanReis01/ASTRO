@@ -44,11 +44,11 @@ export class Undo {
     const chosen = this.#chosen;
     return {
       name: UNDO, label: "Desfazer", catalogMode: "direct-only" as const,
-      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, lista de tarefas, vigias, temas de notícias e documentos feitos. "
+      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, compromissos do calendário, lista de tarefas, vigias, temas de notícias e documentos feitos. "
         + "Use quando a pessoa disser \"desfaz isso\" ou \"volta como estava\".",
       parameters: {
         type: "object", additionalProperties: false, required: ["what"],
-        properties: { what: { type: "string", enum: [...UNDO_KINDS], description: "Onde foi a ação a desfazer. Se foi em outro lugar, como e-mail, calendário ou memória, não dá: diga isso" } },
+        properties: { what: { type: "string", enum: [...UNDO_KINDS], description: "Onde foi a ação a desfazer. agenda: lembretes. calendar: compromissos. Se foi em outro lugar, como e-mail ou memória, não dá: diga isso" } },
       },
       async execute(toolCallId: string, params: unknown) {
         assertCurrent();
