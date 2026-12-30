@@ -177,6 +177,15 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.doesNotMatch(JSON.stringify(events), /channel/);
   });
 
+  test("reticências sozinhas não são uma resposta", async () => {
+    for (const nothing of ["...", "…", " . "]) {
+      const { said, requests } = await run([{ parts: [text(nothing)] }, { parts: [text("Amanhã chove.")] }]);
+      assert.equal(said, "Amanhã chove.", nothing);
+      assert.equal(requests[1]!.messages.at(-1)!.content, NUDGE_EMPTY);
+    }
+    for (const short of ["Ok", "42", "👍"]) assert.deepEqual((await run([{ parts: [text(short)] }])).notes, [], short);
+  });
+
   test("ao fim de três ferramentas falhadas de seguida, responde com o que há", async () => {
     const result = (value: string, isError = false) => ({ role: "toolResult", isError, content: [{ type: "text", text: value }] });
     const bad = [result('{"error":"Não deu"}'), result("rede em baixo", true), result('{ "status": "error" }')];

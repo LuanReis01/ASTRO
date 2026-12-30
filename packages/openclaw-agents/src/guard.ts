@@ -27,10 +27,13 @@ export const PLAN = "astro_agent_plan";
 export const TASKS = "astro_tasks";
 export const PROJECTS = "astro_projects";
 export const LONG = "astro_research_long";
-export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS, PROJECTS];
+export const CODE = "astro_code";
+/** Prova um programa na oficina. Só o agente de programação a tem. */
+export const RUN = "astro_code_run";
+export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS, PROJECTS, CODE];
 
 /** Limites de cada trabalho, para um agente às voltas não gastar o plano do dono. */
-const MOST_CALLS: Readonly<Record<string, number>> = { web_search: MOST_IN_ALL.web_search, [READ]: 8, [PAGES]: 20, [TASKS]: 12 };
+const MOST_CALLS: Readonly<Record<string, number>> = { web_search: MOST_IN_ALL.web_search, [READ]: 8, [PAGES]: 20, [TASKS]: 12, [RUN]: 10 };
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 

@@ -145,6 +145,42 @@ teste "voz: diz uma frase e reconhece o que disse" falar_e_ouvir
 teste "voz: só o Gateway chega ao serviço" falha_com "não responde" env ASTRO_VOICE_SOCKET=/run/astro-voz.sock setpriv --reuid=ubuntu --regid=ubuntu --clear-groups /opt/astro/node/bin/node /opt/astro/packages/voice/dist/cli.js status
 voz_sem_rede() { ! nsenter -n -t "$(systemctl show -p MainPID --value astro-voz)" ip -o link | grep -v ' lo:'; }
 teste "voz: o serviço não tem rede" voz_sem_rede
+oficina() { # oficina UTILIZADOR LINGUAGEM CODIGO : o que o programa respondeu
+  setpriv --reuid="$1" --regid="$1" --init-groups /opt/astro/node/bin/node -e '
+    let texto = "";
+    require("node:net").connect("/run/astro-oficina.sock", function () { this.write(JSON.stringify({ language: process.argv[1], code: process.argv[2], input: "21" }) + "\n"); })
+      .on("data", (d) => { texto += d; }).on("error", (e) => { texto += e.code; }).on("close", () => { console.log(texto); });' "$2" "$3"
+}
+oficina_corre() {
+  oficina astro python 'print(int(input()) * 2)' | grep -F '"output":"42\n"' && oficina astro javascript 'console.log(require("fs").readFileSync(0, "utf8") * 2)' | grep -F '"output":"42\n"'
+}
+teste "oficina: corre Python e JavaScript" oficina_corre
+teste "oficina: só o Gateway chega ao serviço" bash -c "$(declare -f oficina); oficina ubuntu python 'print(1)' | grep -q EACCES"
+oficina_fechada() {
+  local saida
+  saida=$(oficina astro python '
+import os, socket
+for familia, sitio in ((socket.AF_INET, ("127.0.0.1", 18789)), (socket.AF_INET, ("1.1.1.1", 53)), (socket.AF_UNIX, "/run/postgresql/.s.PGSQL.5432")):
+    try: socket.socket(familia).connect(sitio); print("ENTROU", sitio)
+    except OSError: pass
+for p in ("/etc/astro", "/var/lib/astro", "/opt/astro/runtime", "/home", "/root", "/etc/shadow", "/run/postgresql", "/dev/shm"):
+    try: print("VIU", p, os.listdir(p) if os.path.isdir(p) else open(p).read())
+    except OSError: pass
+for p in ("/usr", "/etc", "/tmp", "/var/tmp", "/dev/shm", "/opt/astro"):
+    try: open(p + "/x", "w"); print("ESCREVEU", p)
+    except OSError: pass
+print("fim", os.getuid() > 1000)')
+  echo "$saida"
+  grep -qF '"output":"fim True\n"' <<<"$saida"
+}
+teste "oficina: um programa não vê a rede, a memória, as contas nem o disco" oficina_fechada
+oficina_limites() {
+  oficina astro python 'a = []
+while True: a.append(bytearray(10 ** 7))' | grep -F '"ended":"memory"' || return 1
+  oficina astro python 'open("resto", "w").write("x")' >/dev/null
+  oficina astro python 'import os; print(os.path.exists("resto"))' | grep -F 'False' && pronto
+}
+teste "oficina: a memória tem limite, e nada passa de um programa para o outro" oficina_limites
 teste "voz: recupera de uma queda" bash -c 'kill -9 "$(systemctl show -p MainPID --value astro-voz)"; sleep 1; for i in {1..40}; do astro estado | grep -q "Voz: *astro" && exit 0; sleep 1; done; exit 1'
 teste "voz: recusa uma voz que não existe" falha_com "Voz desconhecida" astro voz inventada
 mudar_voz() { astro voz faber && astro estado | grep -E "Voz: +faber" && falar_e_ouvir; }

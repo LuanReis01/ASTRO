@@ -1,6 +1,6 @@
 # 35. "Desfaz isso"
 
-**Estado:** aceite (2026-12-28)
+**Estado:** aceite (2026-12-28) Passou a desfazer também o que se guardou na memória ([decisão 48](0048-eu-autorizo.md)).
 
 ## Contexto
 

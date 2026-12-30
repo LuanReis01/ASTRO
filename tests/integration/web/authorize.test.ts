@@ -16,7 +16,7 @@ const CALL = readWav(readFileSync(join(import.meta.dirname, "som", "astro-que-ho
 const EVERY = 9;
 const mail = (to: string) => ({ tool: "astro_mail_send", args: { to: [to], subject: "Jantar", body: "Consigo ir na sexta." } });
 
-describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 420_000 }, () => {
+describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 600_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   let google: Awaited<ReturnType<typeof startFakeGoogle>>;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
@@ -34,12 +34,22 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
     assert.fail(`${what}: não aconteceu em ${seconds} s. Falas: ${voice.spoken.join(" | ")}. No ecrã: ${await page.locator("main").innerText()}`);
   };
   const spoke = (text: string | RegExp, from = 0) => until(`dizer “${String(text)}”`, () => voice.spoken.slice(from).some((line) => typeof text === "string" ? line === text : text.test(line)));
-  /** Espera que passe a fala que pode ir a meio, e combina a seguinte. */
-  const say = async (text: string) => {
+  /** Uma fala inteira, que se pode transcrever por partes. */
+  const next = async () => {
     const before = voice.heard.length;
     await until("ouvir uma fala", () => voice.heard.length > before);
-    voice.expect(text);
-    await until(`ouvir “${text}”`, () => voice.heard.length > before + 1);
+    for (let last = 0; last !== voice.heard.length;) {
+      last = voice.heard.length;
+      await new Promise((ok) => setTimeout(ok, 2_000));
+    }
+  };
+  /** Espera que passe a fala que pode ir a meio, e combina a seguinte. */
+  const say = async (text: string) => {
+    voice.onlyHears("");
+    await next();
+    voice.onlyHears(text);
+    await next();
+    voice.onlyHears("");
   };
   const asks = () => page.getByText("Diga “eu autorizo” ou “eu recuso”");
   const card = () => page.getByRole("alertdialog");
@@ -51,8 +61,8 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
       memory: { databaseUrl: "postgres://ninguem@127.0.0.1:1/nada", modelBaseUrl: model.baseUrl },
     });
     serve.to(gw.port);
-    const sound = Float32Array.from({ length: 400 * RATE }, () => (Math.random() - 0.5) * 0.002);
-    for (let at = 8; at < 390; at += EVERY) CALL.forEach((s, i) => { sound[at * RATE + i]! += s; });
+    const sound = Float32Array.from({ length: 590 * RATE }, () => (Math.random() - 0.5) * 0.002);
+    for (let at = 8; at < 580; at += EVERY) CALL.forEach((s, i) => { sound[at * RATE + i]! += s; });
     const file = join(dir, "pc.wav");
     writeFileSync(file, wav(sound));
     // Fica à espera, sem ninguém para responder.

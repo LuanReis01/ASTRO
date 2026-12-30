@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { AGENT_TOOLS, beginTurn, consumeApproval, decide, RULES } from "@astro/policy";
-import { createGuard, DOCUMENT, PLAN, READ, RESEARCH, TASKS } from "../src/guard.ts";
+import { CODE, createGuard, DOCUMENT, PLAN, READ, RESEARCH, RUN, TASKS } from "../src/guard.ts";
 import { Seen } from "../src/links.ts";
 import type { Run } from "../src/runs.ts";
 
@@ -14,7 +14,7 @@ const main = (toolName: string, params: object = {}, extra: object = {}) =>
   ({ toolName, params: params as Record<string, unknown>, toolCallId: "t", runId: "r", sessionId: "s", sessionKey: "agent:main:a", senderIsOwner: true, ...extra });
 
 test("só o dono chama agentes e mexe na lista", async () => {
-  for (const name of [RESEARCH, DOCUMENT, PLAN, TASKS]) {
+  for (const name of [RESEARCH, DOCUMENT, PLAN, TASKS, CODE]) {
     assert.equal((await setup().before(main(name, { action: "list" }, { senderIsOwner: false })))?.block, true);
     assert.equal(await setup().before(main(name, { action: "list" })), undefined);
   }
@@ -61,6 +61,10 @@ test("a política dá a cada agente só o que é dele", () => {
   assert.equal(outcome(READ, "tarefas"), "deny");
   assert.equal(outcome(TASKS, "tarefas", { action: "add" }), "allow");
   assert.equal(outcome(TASKS, "pesquisa", { action: "list" }), "deny");
+  assert.equal(outcome(RUN), "deny", "só o agente de programação executa código");
+  assert.equal(outcome(RUN, "programacao"), "allow");
+  assert.equal(outcome(CODE, "programacao", { action: "write" }), "deny");
+  for (const name of ["web_search", "astro_memory_search", "astro_pc"]) assert.equal(outcome(name, "programacao", { action: "run" }), "deny", name);
   for (const name of ["astro_memory_search", "sessions_list", "astro_mail_send", RESEARCH]) assert.equal(outcome(name, "pesquisa"), "deny", name);
 });
 

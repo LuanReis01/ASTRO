@@ -97,8 +97,8 @@ function undecided(text: string, acted: boolean): boolean {
 
 const textOf = (answer: Answer) => answer.content.map((part) => part.type === "text" ? part.text : "").join("").trim();
 const calls = (answer: Answer) => answer.content.some((part) => part.type === "toolCall");
-/** Só trazia marcas internas, que já se tiraram. */
-const hollow = (answer: Answer) => !calls(answer) && answer.content.some((part) => part.type === "text") && textOf(answer) === "";
+/** Só trazia marcas internas, que já se tiraram, ou pontuação: um "..." não responde a nada, e a voz calava-se. */
+const hollow = (answer: Answer) => !calls(answer) && answer.content.some((part) => part.type === "text") && !/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(textOf(answer));
 /** A mesma resposta sem o que veio antes das ferramentas. */
 const bare = (answer: Answer): Answer => ({ ...answer, content: answer.content.filter((part) => part.type !== "text") });
 

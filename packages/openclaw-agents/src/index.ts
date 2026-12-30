@@ -12,15 +12,17 @@ import { fetchWithSsrFGuard } from "openclaw/plugin-sdk/ssrf-runtime";
 import pg from "pg";
 import { gather, lookAhead, type Web } from "./ahead.ts";
 import { offerDue } from "./bridge.ts";
-import { createGuard, LONG, PAGES, READ, RESEARCH, TOOLS } from "./guard.ts";
+import { createGuard, LONG, PAGES, READ, RESEARCH, RUN, TOOLS } from "./guard.ts";
 import { LongResearch } from "./long.ts";
 import { Given } from "./links.ts";
 import { pageText } from "./page.ts";
+import { Programs } from "./programs.ts";
 import { Projects } from "./projects.ts";
 import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
-import { type Ahead, clockOf, createAgentTools, createLongTool, createProjectsTool, createReadTool, createTasksTool, dayIn } from "./tools.ts";
+import { workshopAt } from "./workshop.ts";
+import { type Ahead, clockOf, createAgentTools, createCodeTool, createLongTool, createProjectsTool, createReadTool, createRunTool, createTasksTool, dayIn } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const MOST_BYTES = 2_000_000;
@@ -65,6 +67,8 @@ export default definePluginEntry({
     pool.on("error", (error) => warn(error.message));
     const tasks = new Tasks(pool);
     const projects = new Projects(pool, zone);
+    const programs = new Programs(pool);
+    const workshop = workshopAt(process.env["ASTRO_WORKSHOP_SOCKET"] ?? "/run/astro-oficina.sock", warn);
     const runs = new Runs(api.runtime.subagent, { info: (message) => api.logger.info(`astro-agents: ${message}`), warn }, (sessionKey, agentId) =>
       // Sem o dono, a conversa não se podia apagar no fim.
       api.runtime.agent.session.upsertSessionEntry({ agentId, sessionKey, entry: { sessionId: randomUUID(), updatedAt: Date.now(), thinkingLevel: "low", pluginOwnerId: api.id } }));
@@ -126,6 +130,7 @@ export default definePluginEntry({
             return createReadTool(async (searches, pages, signal) =>
               wrapWebContent(JSON.stringify(await gather(web, run, { searches, pages, mayOpen, signal })), "web_fetch"), session);
           }
+          if (agent === "programacao" && run) return createRunTool(run, workshop, session);
           if (agent === "tarefas" && run) return createTasksTool(tasks, zone, session);
           const documents = run?.documents;
           if (agent !== "documentos" || !documents) return null;
@@ -136,10 +141,11 @@ export default definePluginEntry({
         const conversation = { links: () => given.of(sessionKey), documents: () => askDocuments(sessionKey), sessionKey };
         return [
           ...createAgentTools(runs, zone, conversation, session, ahead), createTasksTool(tasks, zone, session), createProjectsTool(projects, tasks, zone, session),
+          createCodeTool({ runs, programs, workshop, zone, read: (id, from) => askDocument(sessionKey, id, { from }) }, session),
           ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: () => markExposed(sessionId) }, conversation, session)]),
         ];
       },
-    }, { names: [...TOOLS, PAGES, READ] });
+    }, { names: [...TOOLS, PAGES, READ, RUN] });
 
     // Para a página do dono. Mudar a lista passa pela política, como quando é o modelo a pedir.
     api.registerGatewayMethod("astro.tasks.list", async ({ respond }) => {

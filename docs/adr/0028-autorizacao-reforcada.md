@@ -1,6 +1,6 @@
 # 28. PIN para o nível 3, pedidos por autorizar e paragem de emergência
 
-**Estado:** aceite (2026-12-28)
+**Estado:** aceite (2026-12-28) Os pedidos à espera também se ouvem e decidem por voz, menos os do nível 3: [decisão 48](0048-eu-autorizo.md).
 
 ## Contexto
 

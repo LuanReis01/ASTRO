@@ -22,7 +22,7 @@ const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("
 export const GROUPS: readonly Group[] = [
   {
     name: "google",
-    about: "ver, marcar, mudar e cancelar compromissos no Google Calendar; procurar, ler e enviar e-mails, os que precisam de resposta, e avisar quando chegar um",
+    about: "ver, marcar, mudar e cancelar compromissos no Google Calendar; procurar, ler e enviar e-mails, e avisar quando chegar um",
     tools: ["astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
     words: words(
       "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
@@ -45,7 +45,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tarefas",
-    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; acompanhar projetos, com prazo e diário; planejar algo com muitos passos",
+    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; projetos, com prazo e diário; planejar algo com muitos passos",
     tools: ["astro_tasks", "astro_projects", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
@@ -56,7 +56,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "agentes",
-    about: "entregar a um agente uma pesquisa a fundo (comparar, decidir uma compra, ler um link) ou a análise de documentos longos; uma pesquisa longa, de 5 a 60 minutos, em segundo plano",
+    about: "pesquisar a fundo com um agente (comparar, decidir uma compra, ler um link), até 60 minutos; analisar documentos longos",
     tools: ["astro_agent_research", "astro_research_long", "astro_agent_document", "astro_agent_plan"],
     words: words(
       "agente", "pesquis", "investig", "compar", "melhor(?:es)?(?![a-z])", "compr", "recomend", "a fundo", "aprofund", "detalh", "analis", "link", "https?:", "www", "site", "pagina", "artigo",
@@ -65,8 +65,15 @@ export const GROUPS: readonly Group[] = [
     sections: ["Agentes"],
   },
   {
+    name: "programas",
+    about: "escrever, correr ou mudar um programa: contas longas, simulações, dados",
+    tools: ["astro_code"],
+    words: words("program", "codigo", "script", "python", "java ?script", "algoritmo", "simul", "calculadora"),
+    sections: ["Programas"],
+  },
+  {
     name: "casa",
-    about: "ver e mudar os aparelhos de casa (luzes, tomadas, ar-condicionado, cortinas), procurar aparelhos novos, rotinas, falar pela Alexa e dar-lhe ordens (música, volume)",
+    about: "ver e mudar os aparelhos de casa (luzes, tomadas, ar, cortinas), procurar aparelhos novos, rotinas, falar pela Alexa e dar-lhe ordens (música, volume)",
     tools: ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine"],
     words: words(
       "luz(?:es)?(?![a-z])", "lampada", "candeeiro", "abajur", "ilumin", "acend", "acenda", "apag", "deslig", "lig(?:a|ue|ar|uem|a-)", "brilho", "escur", "clar[ao]", "alexa", "casa(?![a-z])", "sala", "quarto(?![a-z])", "cozinha",
@@ -84,21 +91,21 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tela",
-    about: "ver a tela do PC quando a pessoa pede",
+    about: "ver a tela do PC",
     tools: ["astro_screen_look"],
     words: words("tela", "ecra", "monitor", "olh", "ve(?:r|ja|s)?(?![a-z])", "vendo", "enxerg", "mostr", "print", "janela", "pc(?![a-z])", "computador"),
     sections: ["Tela do PC"],
   },
   {
     name: "pc",
-    about: "agir no PC da pessoa: abrir aplicações, sites e pastas, arrumar janelas, mudar o volume, ver e mexer em arquivos autorizados, correr tarefas autorizadas",
+    about: "agir no PC da pessoa: abrir aplicações, sites e pastas, arrumar janelas, mudar o volume, ver e mexer em arquivos, correr tarefas",
     tools: ["astro_pc"],
     words: words("pc(?![a-z])", "computador", "portatil", "notebook", "windows", "abr(?:e|a|ir)(?![a-z])", "fech", "aplicac", "programa", "app(?![a-z])", "site", "navegador", "chrome", "youtube", "spotify", "pasta", "arquivo", "ficheiro", "download", "bloque", "volume", "som(?![a-z])", "music", "minimiz", "maximiz", "janela", "suspend", "desfa[zc]", "lento", "lenta", "disco", "processador"),
     sections: ["Ações no PC"],
   },
   {
     name: "rede",
-    about: "que aparelhos estão ligados à rede de casa (Wi-Fi), dar-lhes nomes, avisar de um novo, e se a internet do router está ligada",
+    about: "aparelhos ligados à rede de casa (Wi-Fi), seus nomes, avisar de um novo, e se a internet do router está ligada",
     tools: ["astro_network"],
     words: words("rede(?![a-z])", "wi-?fi", "wai-?fai", "uai-?fai", "router", "roteador", "ruter", "rauter", "internet", "aparelho", "dispositivo", "intrus"),
     sections: ["Rede de casa"],
@@ -122,7 +129,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "documentos",
-    about: "ler um PDF, um Word, uma planilha ou uma foto que a pessoa enviou; criar ou mudar um Word, uma planilha ou um PDF",
+    about: "ler um PDF, Word, planilha ou foto que a pessoa enviou; criar ou mudar um Word, uma planilha ou um PDF",
     tools: ["astro_document_read", "astro_document_write"],
     // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
     words: words(

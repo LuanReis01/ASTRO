@@ -391,6 +391,8 @@ export class Voice {
     const offer = this.#offer;
     if (offer?.read && offer.until === undefined && !this.#mouth?.busy) {
       offer.until = Date.now() + ANSWER_MS;
+      // O silêncio só conta desde que acabou de ler.
+      this.#until = undefined;
       this.#offerEnds = setTimeout(() => this.#settle(), ANSWER_MS);
     }
     this.#set({
@@ -695,6 +697,7 @@ export class Voice {
       this.#skipped.add(id);
       // O último fica à espera, para ainda se poder recusar.
       if (this.#waiting().some((one) => !this.#skipped.has(one.id))) return this.#ask();
+      this.#until = undefined;
       return this.#settle();
     }
     for (const line of lines) {

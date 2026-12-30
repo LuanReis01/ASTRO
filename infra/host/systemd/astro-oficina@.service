@@ -1,0 +1,61 @@
+[Unit]
+Description=ASTRO: oficina, onde corre um programa escrito pelo agente de programação
+CollectMode=inactive-or-failed
+
+[Service]
+# O programa pode estar errado ou ter sido encomendado por um texto malicioso: não vê nada nem chega a lado nenhum.
+ExecStart=/opt/astro/node/bin/node /oficina.mjs
+StandardInput=socket
+StandardOutput=socket
+StandardError=null
+RuntimeMaxSec=45
+TimeoutStopSec=2
+# Se lhe faltar memória, morre o programa e a oficina ainda o conta.
+OOMPolicy=continue
+CPUWeight=20
+CPUQuota=100%
+MemoryMax=512M
+MemorySwapMax=0
+TasksMax=64
+LimitNOFILE=256
+LimitCORE=0
+
+# O disco da VM não existe aqui: a raiz é uma pasta vazia, com o sistema em leitura e uma pasta em memória que desaparece.
+DynamicUser=yes
+RootDirectory=/opt/astro/oficina
+MountAPIVFS=yes
+TemporaryFileSystem=/trabalho:size=64M,mode=1777
+WorkingDirectory=/trabalho
+BindReadOnlyPaths=/usr /bin /lib -/lib64 /etc/ld.so.cache -/etc/localtime /opt/astro/node
+BindReadOnlyPaths=/opt/astro/packages/openclaw-agents/dist/oficina.mjs:/oficina.mjs
+# O "+" quer dizer dentro da raiz acima. Sem isto, ficava a memória partilhada da VM, que é comum a todos.
+InaccessiblePaths=-+/dev/shm -+/dev/mqueue -+/tmp -+/var/tmp
+
+# Nem rede, nem a própria VM. "none" também fecha os serviços que escutam em ficheiros, como a base de dados.
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+PrivateIPC=yes
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service mincore
+SystemCallFilter=~@keyring
+SystemCallErrorNumber=EPERM

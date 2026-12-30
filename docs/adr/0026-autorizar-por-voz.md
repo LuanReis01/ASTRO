@@ -1,6 +1,6 @@
 # 26. Autorizar um e-mail por voz
 
-**Estado:** aceite (2026-12-28). Muda a [decisão 11](0011-palavra-astro.md), que só deixava autorizar no ecrã.
+**Estado:** aceite (2026-12-28). Muda a [decisão 11](0011-palavra-astro.md), que só deixava autorizar no ecrã. Alargada a todos os pedidos de nível 2, e só com a voz do dono: [decisão 48](0048-eu-autorizo.md).
 
 ## Contexto
 
