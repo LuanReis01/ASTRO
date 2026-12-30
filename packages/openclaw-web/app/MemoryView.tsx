@@ -13,7 +13,7 @@ export function MemoryView({ store, online, pin }: ViewProps) {
   if (!data) return <Waiting failed={failed} what="A memória" onRetry={() => void reload()} />;
 
   const facts = data.facts.filter(({ content }) => matches(content, wanted));
-  const procedures = data.procedures.filter(({ name, useWhen, steps }) => matches(`${name} ${useWhen} ${steps}`, wanted));
+  const procedures = data.procedures.filter(({ name, useWhen, steps, knowledge, quality, examples }) => matches(`${name} ${useWhen} ${steps} ${knowledge} ${quality} ${examples}`, wanted));
   const done = async (text: string) => { setNotice(text); await reload(); };
   const shared = { store, online, pin, onDone: done };
   return (
@@ -97,7 +97,7 @@ function FactRow({ fact, store, online, pin, onDone }: RowProps & { fact: Fact }
   );
 }
 
-function ProcedureRow({ procedure: { name, useWhen, steps }, store, online, pin, onDone }: RowProps & { procedure: Procedure }) {
+function ProcedureRow({ procedure: { name, useWhen, steps, knowledge, quality, examples }, store, online, pin, onDone }: RowProps & { procedure: Procedure }) {
   const [forgetting, setForgetting] = useState(false);
   const forget = async (typed: string) => {
     const { problem } = await store.act("astro_procedure_forget", { name }, typed);
@@ -108,7 +108,9 @@ function ProcedureRow({ procedure: { name, useWhen, steps }, store, online, pin,
     <li>
       <p className="what">{name}</p>
       <p className="quiet">{useWhen}</p>
-      <details><summary>Ver os passos</summary><p className="steps">{steps}</p></details>
+      <details><summary>Ver os passos</summary><p className="steps">{steps}</p>
+        {([["O que é preciso saber", knowledge], ["Como tem de ficar", quality], ["Exemplos", examples]] as const).map(([title, content]) => content && <p key={title} className="steps"><strong>{title}</strong>{`\n${content}`}</p>)}
+      </details>
       {forgetting
         ? <PinForm store={store} exists={pin} action="Esquecer" refuse="Cancelar" onPin={forget} onRefuse={() => setForgetting(false)} />
         : <div className="acts"><button disabled={!online} aria-label={`Esquecer: ${name}`} onClick={() => setForgetting(true)}>Esquecer</button></div>}

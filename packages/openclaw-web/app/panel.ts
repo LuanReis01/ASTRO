@@ -12,7 +12,7 @@ export interface Fact {
   readonly validUntil: string | null;
   readonly past: boolean;
 }
-export interface Procedure { readonly name: string; readonly useWhen: string; readonly steps: string }
+export interface Procedure { readonly name: string; readonly useWhen: string; readonly steps: string; readonly knowledge: string; readonly quality: string; readonly examples: string }
 export interface MemoryList { readonly facts: readonly Fact[]; readonly more: number; readonly procedures: readonly Procedure[] }
 
 /** packages/openclaw-agents/src/index.ts */

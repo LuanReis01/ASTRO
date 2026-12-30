@@ -4,7 +4,7 @@ import { GROUPS, OPEN, wanted, type Group } from "./tools.ts";
 import { isUpdate, updated } from "./updates.ts";
 
 interface Part { readonly type: string; readonly text?: string; readonly name?: string; readonly arguments?: unknown }
-interface Message { readonly role: string; readonly content?: string | readonly Part[] }
+interface Message { readonly role: string; readonly content?: string | readonly Part[]; readonly toolName?: string }
 interface Tool { readonly name: string; readonly description?: string; readonly parameters?: unknown }
 export interface Request {
   readonly systemPrompt?: string;
@@ -120,6 +120,10 @@ function openGroups(messages: readonly Message[], said: Said): Set<string> {
   // Um plugin que mande usar uma ferramenta, no contexto desta mensagem, precisa dela à vista.
   const now = messages.slice(people.at(-1) ?? 0).filter((m) => m.role === "user").map(text).join("\n");
   for (const group of GROUPS) if (group.tools.some((name) => now.includes(name))) open.add(group.name);
+  // E um procedimento precisa das ferramentas de que os passos falam, que a pessoa não disse ao pedi-lo pelo nome.
+  const steps = [...now.matchAll(/^Passos de .+$/gm)].map(([line]) => line);
+  const reads = recent.flatMap((message) => (message.role === "toolResult" && message.toolName === "astro_procedure_read" ? [text(message)] : []));
+  if (steps.length + reads.length) for (const name of wanted([...steps, ...reads])) open.add(name);
   for (const message of recent) {
     if (message.role !== "assistant" || typeof message.content === "string") continue;
     for (const part of message.content ?? []) {

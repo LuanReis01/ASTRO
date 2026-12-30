@@ -101,6 +101,14 @@ describe("pedido reduzido ao modelo gratuito", () => {
     assert.ok(!run([{ ...message, content }, reply("10"), user("Obrigado")]).names.includes("astro_document_read"));
   });
 
+  test("um procedimento traz as ferramentas de que os passos falam", () => {
+    const steps = 'Passos de "fecho do dia": "1. Ver os e-mails de hoje\\n2. Apagar a luz da sala"';
+    const named = run([user("Faz o fecho do dia"), context(steps)]);
+    for (const name of ["astro_mail_search", "astro_home_set"]) assert.ok(named.names.includes(name), name);
+    const read = run([user("Faz o costume"), call("astro_procedure_read", { name: "fecho do dia" }), { role: "toolResult", toolName: "astro_procedure_read", content: [{ type: "text", text: steps }] }]);
+    assert.ok(read.names.includes("astro_mail_search"));
+    assert.ok(!run([user("Faz o fecho do dia")]).names.includes("astro_mail_search"));
+  });
   test("sem a ferramenta que abre, não esconde nada", () => {
     const offered = tools.filter((t) => t.name !== OPEN);
     assert.deepEqual(run([user("Olá")], offered).names, offered.map((t) => t.name));

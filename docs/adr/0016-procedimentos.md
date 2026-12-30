@@ -1,6 +1,6 @@
 # 16. Procedimentos que o dono ensina
 
-**Estado:** aceite (2026-12-27)
+**Estado:** aceite (2026-12-27). Alargado pela [decisão 52](0052-skills.md).
 
 ## Contexto
 
@@ -18,4 +18,4 @@ O dono quer dizer "lembra-te de como se faz isto" e, mais tarde, pedir o mesmo s
 ## Limitações
 
 - O ASTRO só faz os passos para os quais tem ferramentas. Hoje, isso é sobretudo escrever, consultar, recordar e marcar.
-- Ao trocar os passos, a versão antiga só fica na conversa em que se trocou.
+- Ao trocar os passos, a versão antiga recupera-se com "desfaz isso" durante uma hora. Depois, só fica na conversa em que se trocou.

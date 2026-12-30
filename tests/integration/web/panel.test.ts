@@ -64,7 +64,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await app.say("casa", script("Prefiro reuniões de manhã", save("Prefere reuniões de manhã", "preference")));
     await app.say("casa", script("O meu carro é um Clio", save("O carro é um Renault Clio", "fact")));
     await app.say("casa", script("Estive no Porto", save("Está no Porto a trabalho", "fact", { valid_until: "2026-01-03" })));
-    await app.say("casa", script("Aprende a fechar a semana", { tool: "astro_procedure_save", args: { name: "Fecho da semana", use_when: "Às sextas", steps: "1. Ver as tarefas\n2. Fazer o resumo" } }));
+    await app.say("casa", script("Aprende a fechar a semana", { tool: "astro_procedure_save", args: { name: "Fecho da semana", use_when: "Às sextas", steps: "1. Ver as tarefas\n2. Fazer o resumo", quality: "Cabe numa página" } }));
     await app.say("casa", script("Tenho coisas a fazer", { tool: "astro_tasks", args: { action: "add", tasks: [
       { title: "Pagar a renda", due: "2026-01-02", project: "Mudança de casa" }, { title: "Pedir orçamento", notes: "Falar com o Rui" }] } }));
     await app.say("casa", script("Quero mudar de casa até março", { tool: "astro_projects", args: { action: "save", name: "Mudança de casa", goal: "Morar na casa nova", due: "2036-03-01" } },
@@ -88,6 +88,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await row(pc, "Está no Porto").getByText(/valeu até 3 de jan\./).waitFor();
     await row(pc, "Fecho da semana").getByText("Ver os passos").click();
     await row(pc, "Fecho da semana").getByText("2. Fazer o resumo").waitFor();
+    await row(pc, "Fecho da semana").getByText("Cabe numa página").waitFor();
     await shot(pc, "pc-memoria");
     await pc.getByLabel("Procurar na memória").fill("reunioes MANHA");
     await row(pc, "Renault Clio").waitFor({ state: "detached" });

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
+import { offerSkill } from "../../../memory/src/index.ts";
+import { createLongTool } from "../../src/tools.ts";
 import { Seen } from "../../src/links.ts";
 import { LongResearch } from "../../src/long.ts";
 import type { NewProgram } from "../../src/programs.ts";
@@ -138,6 +140,23 @@ describe("trabalhos longos com vários agentes", () => {
     await db.pool.query("update memory.researches set next_at = now(), failures = 5");
     await start().turn(here);
     assert.match((await store.get(1))!.report!, /Não consegui escrever o resultado final.*\*\*Ver preços\*\*.*❌ Comparar \(falhou\)/s);
+  });
+
+  test("segue o que a pessoa ensinou, sem o mostrar a quem pesquisa na Internet", async () => {
+    const skill = { name: "Dossiê de compra", useWhen: "Ao comprar", steps: "1. Três opções", knowledge: "Moramos em Braga", quality: "Sempre com o custo por ano", examples: "" };
+    offerSkill(async (wanted) => ("name" in wanted ? (wanted.name === skill.name ? skill : undefined) : wanted.request.includes("dossiê de compra") ? skill : undefined));
+    try {
+      const tool = createLongTool({ store, interrupt: () => {}, paused: () => undefined, expose: async () => {} }, { sessionKey: "agent:main:a", links: () => [], documents: () => [] }, { assertCurrent: () => {} });
+      const begin = async (more: object) => (await tool.execute("c", { action: "start", kind: "work", title: "Carro", task: "Escolha um carro", ...more })).details as Record<string, unknown>;
+      await assert.rejects(begin({ procedure: "Outro" }), /Não existe um procedimento/);
+      assert.equal((await begin({ procedure: "Dossiê de compra" }))["follows"], "Dossiê de compra");
+      act = answers(plan(["pesquisa", "Ver preços"]));
+      await start().turn(here);
+      const seen = Object.fromEntries(orders.map((order) => [stageOf(order), /custo por ano.*|Braga/.test(order.task)]));
+      assert.deepEqual(seen, { plan: true, step: false, write: true, check: true });
+      assert.equal((await begin({ task: "Faz o dossiê de compra do carro" }))["follows"], "Dossiê de compra");
+      assert.equal("follows" in await begin({}), false);
+    } finally { offerSkill(undefined); }
   });
 
   test("um problema corrige-se uma vez; se ficar, vai à vista, mesmo que o auditor diga que sim", async () => {
