@@ -1,5 +1,5 @@
 import { routeTo } from "./chain.ts";
-import { classify } from "./classify.ts";
+import { classify, unrelated } from "./classify.ts";
 
 export interface Route {
   readonly providerOverride: string;
@@ -14,7 +14,7 @@ const MAX_SESSIONS = 500;
 export function createRouter(complex: string, now: () => number = Date.now) {
   // Um trabalho difícil não passa em silêncio para um modelo mais fraco.
   const route = routeTo(complex);
-  const working = new Map<string, number>();
+  const working = new Map<string, { at: number; job: string; read: boolean }>();
 
   return {
     /** O que um agente usa sempre. */
@@ -28,11 +28,15 @@ export function createRouter(complex: string, now: () => number = Date.now) {
       const kind = withDocuments && asked !== "free" ? "complex" : asked;
       if (kind === "everyday") return undefined;
       if (kind === "free") working.delete(session);
-      const since = working.get(session);
-      const busy = since !== undefined && now() - since < STAY_MS;
+      const last = working.get(session);
+      const busy = last !== undefined && now() - last.at < STAY_MS;
+      // Como no dia a dia: responde o gratuito, e o trabalho continua à espera, sem ganhar mais tempo.
+      // Depois de um documento não: "quando vence a fatura?" pode ser sobre ele, e só o Claude o leu.
+      if (kind === "sticky" && busy && !last.read && unrelated(message, last.job)) return undefined;
       working.delete(session);
       if (kind === "free" || (kind === "sticky" && !busy)) return undefined;
-      working.set(session, now());
+      const before = kind === "sticky" ? last : undefined;
+      working.set(session, { at: now(), job: `${before?.job ?? ""}\n${message}`.slice(-2000), read: withDocuments || (before?.read ?? false) });
       if (working.size > MAX_SESSIONS) working.delete(working.keys().next().value!);
       return route;
     },

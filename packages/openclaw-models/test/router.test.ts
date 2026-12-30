@@ -133,10 +133,23 @@ describe("escolha do modelo", () => {
     assert.equal(route("s1", "E abril também"), undefined);
   });
 
+  test("uma pergunta sem relação com o trabalho volta ao gratuito, e não lhe dá mais tempo no Pro", () => {
+    let time = 0;
+    const { route } = createRouter("a/b", () => time);
+    assert.ok(route("s", "Compara dois aspiradores sem fios até 200 euros"));
+    for (const p of ["Quais são as notícias de hoje?", "Qual é a capital da Austrália?", "Quem escreveu Os Maias?", "Como está o tempo no Porto?", "Quem ganhou o jogo ontem?"]) assert.equal(route("s", p), undefined, p);
+    for (const p of ["Qual deles é mais silencioso?", "Quais são os mais baratos?", "E a bateria?", "Quais aspiradores têm filtro?", "Quanto pesa o da Dyson?", "Qual é o melhor?", "Agora só os que aspiram pelos", "Quanto fica com entrega?", "Qual recomenda?"]) assert.ok(route("s", p), p);
+    time += 6 * 60_000;
+    assert.equal(route("s", "Quais são as notícias de hoje?"), undefined);
+    time += 5 * 60_000;
+    assert.equal(route("s", "E a bateria?"), undefined);
+  });
+
   test("um documento acabado de enviar é uma análise, salvo se ele escolher o gratuito", () => {
     const { route } = createRouter("a/b");
     assert.ok(route("s", "Que horas são nesta foto?", true));
     assert.ok(route("s", "E quem assina?"), "as perguntas seguintes continuam no Pro");
+    assert.ok(route("s", "Quando vence a fatura?"), "só o Claude leu o documento");
     assert.equal(route("t", "Usa o gratuito: o que é isto?", true), undefined);
   });
 

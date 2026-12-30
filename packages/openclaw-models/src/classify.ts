@@ -69,6 +69,25 @@ export function classify(message: string): Kind {
   return "sticky";
 }
 
+/** Perguntas que se entendem sozinhas. "Como fica com 5%?" ou "e o segundo?" não: dependem do que se disse antes. */
+const QUESTION = /^(?:astro[,.]? )?(?:quem|qual|quais|quando|onde|quant[oa]s?|(?:o )?que|como (?:esta|estao|se)|em que)\b/;
+/** Apontam para o trabalho em curso. */
+const POINTS_BACK = /\b(?:iss?t?o|n?d?ess[ea]s?|n?d?est[ea]s?|n?d?aquel[ea]s?|n?d?aquilo|del[ea]s?|nel[ea]s?|el[ea]s?|ambos|mais|menos|melhor|pior|outr[oa]s?|primeir[oa]s?|segund[oa]s?|terceir[oa]s?|ultim[oa]s?|anterior|acima|resto|opc(?:ao|oes)|colunas?|linhas?|fic(?:a|am|ou|aria|ava)|seria|falta(?:m|va)?|recomend\w+|sugere\w*|achas?|resultados?|total|(?:tem|pesa|custa|e) [oa]s? d[aeo]s?)\b/;
+const topics = (text: string) => new Set((normalize(text).match(/[a-z]{5,}/g) ?? []).map((word) => word.slice(0, 5)));
+
+/**
+ * Uma pergunta sem nada a ver com o trabalho que se estava a fazer, como as notícias a meio de uma comparação.
+ * Na dúvida diz que não, e a conversa continua no Pro.
+ */
+export function unrelated(message: string, job: string): boolean {
+  const text = normalize(message).trim();
+  // Sem o acento, o verbo "está" parecia "esta".
+  if (!QUESTION.test(text) || POINTS_BACK.test(normalize(message.normalize("NFC").replace(/está/gi, "")))) return false;
+  const known = topics(job);
+  const asked = [...topics(text)].filter((topic) => !["quant", "quais", "quand"].includes(topic));
+  return asked.length > 0 && !asked.some((topic) => known.has(topic));
+}
+
 const ONE = String.raw`\d+(?:[.,:h]\d+)*|\b(?:dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|catorze|quatorze|quinze|dezasseis|dezesseis|dezassete|dezessete|dezoito|dezanove|dezenove|vinte|trinta|quarenta|cinquenta|sessenta|setenta|oitenta|noventa|cem|(?<!por )cento|duzentos|trezentos|quatrocentos|quinhentos|mil|metade|dobro|triplo)\b`;
 /** "Vinte e cinco" e "150 mil" são um número só. */
 const NUMBERS = `(?:${ONE})(?:(?: e)? (?:${ONE}))*`;

@@ -136,6 +136,8 @@ describe("modelos de IA, com o OpenClaw e o Claude Code reais", () => {
     await app.say("dia", answer("Que horas é a consulta?", { text: "São treze e vinte" }));
     assert.equal(claude.requests.length, 1);
     assert.match(free.lastRequest(), /feito pelo Claude/);
+    await app.say("dia", answer("Quais são as notícias de hoje?", { text: "Choveu no norte." }));
+    assert.equal(claude.requests.length, 1);
     await app.say("dia", "Agora muda a coluna B");
     assert.equal(claude.requests.length, 2);
     assert.match(claude.requests[1]!.body, /São treze e vinte/);
