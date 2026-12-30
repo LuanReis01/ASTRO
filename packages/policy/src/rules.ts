@@ -95,6 +95,8 @@ export const RULES: Rules = {
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
 
+  astro_projects: { actions: { list: 1, read: 1, save: 1, note: 1 } },
+
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
   astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },
 

@@ -45,14 +45,14 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tarefas",
-    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; planejar um projeto com muitos passos",
-    tools: ["astro_tasks", "astro_agent_plan"],
+    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; acompanhar projetos (em que ponto estão, prazo, diário); planejar um projeto com muitos passos",
+    tools: ["astro_tasks", "astro_projects", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
       "termin", "acabei", "conclu", "desisti", "ja (?:fiz|paguei|comprei|liguei|enviei|tratei|resolvi)", "(?:tenho|falta|preciso)(?: de| que)? (?:eu )?(?:para |pra )?(?:fazer|tratar|resolver)",
-      "a fazer", "por fazer",
+      "a fazer", "por fazer", "em que (?:ponto|pe)", "ponto da situac", "andamento", "a quantas anda",
     ),
-    sections: ["Lista de tarefas"],
+    sections: ["Lista de tarefas", "Projetos"],
   },
   {
     name: "agentes",

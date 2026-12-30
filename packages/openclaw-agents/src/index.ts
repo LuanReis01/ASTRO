@@ -16,10 +16,11 @@ import { createGuard, LONG, PAGES, READ, RESEARCH, TOOLS } from "./guard.ts";
 import { LongResearch } from "./long.ts";
 import { Given } from "./links.ts";
 import { pageText } from "./page.ts";
+import { Projects } from "./projects.ts";
 import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
-import { type Ahead, clockOf, createAgentTools, createLongTool, createReadTool, createTasksTool, dayIn } from "./tools.ts";
+import { type Ahead, clockOf, createAgentTools, createLongTool, createProjectsTool, createReadTool, createTasksTool, dayIn } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const MOST_BYTES = 2_000_000;
@@ -63,6 +64,7 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => warn(error.message));
     const tasks = new Tasks(pool);
+    const projects = new Projects(pool, zone);
     const runs = new Runs(api.runtime.subagent, { info: (message) => api.logger.info(`astro-agents: ${message}`), warn }, (sessionKey, agentId) =>
       // Sem o dono, a conversa não se podia apagar no fim.
       api.runtime.agent.session.upsertSessionEntry({ agentId, sessionKey, entry: { sessionId: randomUUID(), updatedAt: Date.now(), thinkingLevel: "low", pluginOwnerId: api.id } }));
@@ -133,7 +135,7 @@ export default definePluginEntry({
         if (context.senderIsOwner !== true) return null;
         const conversation = { links: () => given.of(sessionKey), documents: () => askDocuments(sessionKey), sessionKey };
         return [
-          ...createAgentTools(runs, zone, conversation, session, ahead), createTasksTool(tasks, zone, session),
+          ...createAgentTools(runs, zone, conversation, session, ahead), createTasksTool(tasks, zone, session), createProjectsTool(projects, tasks, zone, session),
           ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: () => markExposed(sessionId) }, conversation, session)]),
         ];
       },
@@ -142,8 +144,8 @@ export default definePluginEntry({
     // Para a página do dono. Mudar a lista passa pela política, como quando é o modelo a pedir.
     api.registerGatewayMethod("astro.tasks.list", async ({ respond }) => {
       try {
-        const [open, done, dropped] = await Promise.all((["open", "done", "dropped"] as const).map((status) => tasks.list({ status })));
-        respond(true, { today: dayIn(zone), open: open!.tasks, more: open!.more, done: done!.tasks.slice(0, CLOSED), dropped: dropped!.tasks.slice(0, CLOSED) });
+        const [running, [open, done, dropped]] = await Promise.all([projects.list(), Promise.all((["open", "done", "dropped"] as const).map((status) => tasks.list({ status })))]);
+        respond(true, { today: dayIn(zone), projects: running, open: open!.tasks, more: open!.more, done: done!.tasks.slice(0, CLOSED), dropped: dropped!.tasks.slice(0, CLOSED) });
       } catch (error) {
         warn(`a página não leu as tarefas: ${String(error)}`);
         respond(false, undefined, { code: "UNAVAILABLE", message: "A lista de tarefas não está disponível agora." });
@@ -202,7 +204,11 @@ export default definePluginEntry({
       apiVersion: 2,
       start: ({ scheduler }) => {
         runs.open();
-        offerDue((date) => tasks.due(date));
+        offerDue(async (date) => {
+          // Sem os projetos, as tarefas do dia continuam a valer.
+          const [due, near] = await Promise.all([tasks.due(date), projects.due(date).catch((error: unknown) => { warn(`os projetos não se leram: ${String(error)}`); return []; })]);
+          return { ...due, ...(near.length > 0 && { projects: near }) };
+        });
         scheduler.schedule({ id: "pesquisas", delayMs: 5_000, everyMs: TICK_MS, run: async () => { await long.turn(scheduler.signal); } });
         // À parte, para uma pesquisa em curso não atrasar a entrega de outra.
         scheduler.schedule({ id: "relatorios", delayMs: 5_000, everyMs: TICK_MS, run: tell });
