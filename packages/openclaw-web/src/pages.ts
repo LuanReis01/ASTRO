@@ -35,7 +35,7 @@ const HEADERS: Readonly<Record<string, string>> = {
     "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
   ].join("; "),
   "cross-origin-opener-policy": "same-origin",
-  "permissions-policy": "camera=(), geolocation=(), microphone=(self)",
+  "permissions-policy": "camera=(), geolocation=(self), microphone=(self)",
   "referrer-policy": "no-referrer",
   "x-content-type-options": "nosniff",
   "x-frame-options": "DENY",

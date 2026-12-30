@@ -85,7 +85,7 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     assert.equal(model.requestCount(), asked);
     assert.deepEqual((await db.pool.query("select name from memory.weather_home")).rows, [{ name: LISBON.name }]);
     for (let i = 0; i < 50 && !/Guardei/.test(await history("casa")); i++) await new Promise((ok) => setTimeout(ok, 100));
-    assert.match(await history("casa"), /Guardei que você mora em Lisboa\. De manhã digo como vai estar o tempo, e aviso antes da chuva/);
+    assert.match(await history("casa"), /Guardei que o senhor mora em Lisboa\. De manhã digo como vai estar o tempo, e aviso antes da chuva/);
     await app.say("casa2", "Em que cidade eu moro?");
     assert.match(model.lastRequest(), /Cidade da pessoa, guardada: Lisboa/);
     // Uma cidade que não se encontra fica para o modelo.
@@ -93,6 +93,23 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     await app.say("casa3", "Moro em Xptolandia.");
     assert.match(model.lastRequest(), /Xptolandia/);
     assert.deepEqual((await db.pool.query("select name from memory.weather_home")).rows, [{ name: LISBON.name }]);
+  });
+
+  test("a localização do telemóvel serve só o pedido que a trouxe, e não fica escrita em lado nenhum", async () => {
+    const put = (session: string, spot: object) => app.request("astro.location.put", { runId: app.nextId(session), ...spot });
+    await put("perto", { latitude: 41.14961, longitude: -8.61099, accuracy: 15 });
+    await app.request("astro.mine", { runId: app.nextId("perto") });
+    // Em casa respondia-se sem o modelo, com a previsão de Lisboa.
+    await app.say("perto", "Vai chover hoje?");
+    assert.match(model.lastRequest(), /A pessoa está agora em Porto, Portugal/);
+    assert.doesNotMatch(model.lastRequest(), /Tempo em Lisboa|41\.14/);
+    await app.say("perto", "Qual o tempo de viagem daqui para a Batalha?");
+    assert.doesNotMatch(model.lastBody().slice(model.lastBody().lastIndexOf("Batalha") - 1500), /está agora em Porto/);
+    assert.match(model.lastRequest(), /Cidade da pessoa, guardada: Lisboa/);
+    await put("negada", { problem: "denied" });
+    await app.say("negada", "Há uma farmácia aqui perto?");
+    assert.match(model.lastRequest(), /não deixou ler a localização/);
+    assert.doesNotMatch(await history("perto"), /está agora em|41\.14/);
   });
 
   test("vigia um preço e avisa na conversa quando baixa", async () => {

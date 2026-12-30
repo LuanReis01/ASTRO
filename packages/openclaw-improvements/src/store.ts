@@ -123,7 +123,7 @@ export class Improvements {
   /** Depois de uma falha: tenta mais tarde, e à terceira diz que não conseguiu. */
   async fail(attempt: number, now = new Date()): Promise<void> {
     if (attempt >= MAX_ATTEMPTS) {
-      return this.finish([], `Tentei procurar novidades ${attempt} vezes e não consegui. Volto a tentar no próximo domingo, ou quando você pedir.`, now);
+      return this.finish([], `Tentei procurar novidades ${attempt} vezes e não consegui. Volto a tentar no próximo domingo, ou quando o senhor pedir.`, now);
     }
     // A primeira falha costuma ser passageira; a segunda pode ser o limite do plano, que demora horas a repor.
     await this.#pool.query("update memory.improvement_plan set next_at = $1::timestamptz + make_interval(mins => $2)", [now, attempt === 1 ? 10 : 300]);

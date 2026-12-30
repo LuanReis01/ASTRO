@@ -21,13 +21,13 @@ describe("a agenda sem o modelo", () => {
 
   test("junta o calendário e os lembretes por ordem", () => {
     assert.equal(dayReply(tomorrow, [{ content: "Ligar para o Rui", at: "10:30" }], calendar(["15:00", "Dentista"], [undefined, "Férias da Ana"], ["09:00", "Recusado", true]), undefined, "11:00"),
-      "Amanhã você tem três coisas: o dia todo, Férias da Ana; às 10h30, Ligar para o Rui; às 15h, Dentista.");
+      "Amanhã o senhor tem três coisas: o dia todo, Férias da Ana; às 10h30, Ligar para o Rui; às 15h, Dentista.");
     assert.equal(dayReply(tomorrow, [], undefined, undefined, "11:00"), "Você não tem nada marcado para amanhã.");
     assert.equal(dayReply(ask("Tenho algum compromisso no sábado?")!, [], calendar(), undefined, "11:00"), "Você não tem nada marcado para sábado.");
   });
   test("de hoje diz só o que falta, e as tarefas com prazo", () => {
     const day = calendar(["09:00", "Reunião"], ["13:00", "Almoço"]);
-    assert.equal(dayReply(today, [], day, { tasks: [{ title: "Entregar o relatório", due: "" }], more: 0 }, "11:00"), "Hoje você ainda tem uma coisa: às 13h, Almoço. E uma tarefa com prazo: Entregar o relatório.");
+    assert.equal(dayReply(today, [], day, { tasks: [{ title: "Entregar o relatório", due: "" }], more: 0 }, "11:00"), "Hoje o senhor ainda tem uma coisa: às 13h, Almoço. E uma tarefa com prazo: Entregar o relatório.");
     assert.equal(dayReply(today, [], day, undefined, "14:00"), "Você não tem mais nada marcado para hoje.");
   });
   test("um título escrito por outra pessoa sai só como texto curto", () => {
