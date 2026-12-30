@@ -7,6 +7,7 @@ import type { Browser, Page } from "playwright-core";
 import { startFakeGoogle } from "../fake-google.ts";
 import { answer, script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
+import { pair } from "../paired.ts";
 import { hearing, openTalk } from "./browser.ts";
 import { enrol, OWNER, RATE, readWav, startFakeVoice, STRANGER, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
@@ -166,5 +167,22 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
     await spoke("Não há nada à espera da sua autorização.", from);
     await spoke("Já está a tocar.", from);
     assert.deepEqual(await page.locator(".said").allInnerTexts(), ["Liga a música."]);
+  });
+
+  test("quem continua um pedido depois de uma pausa: o modelo sabe que ferramentas o princípio já usou", async () => {
+    const app = await pair(gw);
+    try {
+      const audio = wav(new Float32Array(RATE)).toString("base64");
+      const first = app.nextId("partes");
+      await app.request("astro.voice.hear", { audio, sendId: first });
+      await app.say("partes", script("Veja os compromissos.", { tool: "astro_calendar_list", args: {} }));
+      const second = app.nextId("partes");
+      await app.request("astro.voice.hear", { audio, sendId: second });
+      await app.request("astro.voice.before", { sendId: second, text: "Veja os compromissos.", after: first });
+      await app.say("partes", answer("E diga depressa.", { text: "Está tudo bem." }));
+      assert.match(model.lastRequest(), /Antes disse: "Veja os compromissos\."[^]*Ficou feito[^[]*\["astro_calendar_list /);
+    } finally {
+      app.close();
+    }
   });
 });

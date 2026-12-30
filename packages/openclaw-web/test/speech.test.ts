@@ -18,6 +18,7 @@ const voice = createServer((req, res) => {
   let text = "";
   req.on("data", (part) => (text += part)).on("end", () => {
     spoken.push(text);
+    if (req.url!.startsWith("/transcrever")) return void res.end("O que se ouviu.");
     res.on("close", () => { if (!res.writableEnded) stopped++; });
     if (text === "Falha.") return void res.writeHead(500).end("avariado");
     res.write("som");
@@ -26,6 +27,7 @@ const voice = createServer((req, res) => {
 });
 
 const methods = new Map<string, (call: { params: object; respond: (ok: boolean, answer?: unknown) => void }) => void>();
+const hooks = new Map<string, (event: object, context: object) => { prependContext?: string } | undefined>();
 let route: RequestListener;
 const gateway = createServer((req, res) => route(req, res));
 const say = (text: string) => new Promise<string>((ok) => methods.get("astro.voice.say")!({ params: { text }, respond: (_, answer) => ok((answer as { ticket: string }).ticket) }));
@@ -39,7 +41,7 @@ before(async () => {
   registerVoice({
     registerGatewayMethod: (name: string, method: never) => methods.set(name, method),
     registerHttpRoute: ({ handler }: { handler: RequestListener }) => { route = handler; },
-    on: () => undefined,
+    on: (name: string, hook: never) => hooks.set(name, hook),
     logger: { info: () => undefined, warn: () => undefined },
   } as unknown as OpenClawPluginApi, "/voz", socket);
   await Promise.all([once(voice.listen(socket), "listening"), once(gateway.listen(0, "127.0.0.1"), "listening")]);
@@ -72,4 +74,40 @@ test("uma avaria da voz diz-se a quem a vem buscar", async () => {
   const ticket = await say("Falha.");
   await until(() => spoken.length === 1);
   assert.equal((await listen(ticket)).status, 502);
+});
+
+test("numa continuação, o modelo sabe o que as ferramentas já fizeram, e nunca dá por feito o que só prometeu", async () => {
+  const call = (name: string, params: object) => new Promise<void>((ok) => methods.get(name)!({ params, respond: (good) => { assert.ok(good); ok(); } }));
+  const hear = (sendId: string) => call("astro.voice.hear", { audio: "AAAA", sendId });
+  const tool = (runId: string, toolCallId: string, toolName: string, params: object) => hooks.get("before_tool_call")!({ toolName, params, toolCallId, runId }, {});
+  const ended = (runId: string, toolCallId: string, rest: object) => hooks.get("after_tool_call")!({ toolCallId, runId, ...rest }, {});
+  const note = (runId: string) => hooks.get("before_prompt_build")!({}, { runId })!.prependContext!;
+
+  await hear("a");
+  assert.doesNotMatch(note("a"), /Antes disse/);
+  await hear("b");
+  await call("astro.voice.before", { sendId: "b", text: "Guarda este endereço.", after: "a" });
+  assert.match(note("b"), /Antes disse: "Guarda este endereço\."[^]*Ainda NÃO fez nada/);
+  tool("a", "0", "astro_tasks", { title: "chegou tarde" });
+  assert.match(note("b"), /não se sabe se ficou feito: \["astro_tasks /, "a parte cortada ainda chamou uma ferramenta");
+  ended("a", "0", { error: "cancelada" });
+
+  tool("b", "1", "astro_memory_save", { content: "o endereço" });
+  tool("b", "2", "astro_home_control", { action: "on" });
+  tool("b", "3", "astro_mail_send", { subject: "Olá" });
+  ended("b", "1", { result: { content: [{ type: "text", text: "{\"saved\":true}" }] } });
+  ended("b", "2", { result: { content: [{ type: "text", text: "{\"error\":\"a luz não responde\"}" }] } });
+  await hear("c");
+  await call("astro.voice.before", { sendId: "c", text: "Guarda este endereço. É o meu.", after: "b" });
+  const said = note("c");
+  assert.doesNotMatch(said, /Ainda NÃO fez nada/);
+  assert.match(said, /Ficou feito[^[]*\["astro_memory_save /);
+  assert.match(said, /Falhou: [^\]]*"astro_home_control /);
+  assert.match(said, /não se sabe se ficou feito: \["astro_mail_send /);
+  // Acabou já depois da pausa: conta na mesma, também para quem continuar outra vez.
+  ended("b", "3", { result: { content: [] } });
+  assert.doesNotMatch(note("c"), /não se sabe/);
+  await hear("d");
+  await call("astro.voice.before", { sendId: "d", text: "Tudo.", after: "c" });
+  assert.match(note("d"), /Ficou feito[^]*astro_mail_send/);
 });

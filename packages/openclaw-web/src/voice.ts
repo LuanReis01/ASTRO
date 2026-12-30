@@ -17,7 +17,7 @@ const MAX_TICKETS = 50;
 const EARLY_MS = 2_000;
 
 const NOTES: Readonly<Record<string, string>> = {
-  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "pedido decidido por voz", recusou: "pedido decidido por voz", "voz-estranha": "tentativa de autorizar por voz",
+  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "pedido decidido por voz", recusou: "pedido decidido por voz", "voz-estranha": "tentativa de autorizar por voz", "so-na-tela": "tentativa de autorizar por voz", cedo: "tentativa de autorizar por voz",
 };
 
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
@@ -29,10 +29,39 @@ const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode t
 const UNNAMED = " A conversa já estava aberta, por isso a pessoa não precisou de dizer o seu nome. Se for claramente a televisão ou uma conversa com outra pessoa, "
   + "não use ferramentas e responda só com “…”.";
 
+/** Uma ferramenta que correu num pedido falado. Sem `good`, foi interrompida e não se sabe se fez alguma coisa. */
+interface Act { readonly call: string | undefined; readonly tool: string; readonly params: string; good?: boolean }
+const MAX_PARAMS = 300;
+/** O resultado de uma ferramenta diz às vezes que falhou sem ser um erro. */
+const FAILED = /^\s*(?:\{\s*"(?:error"|status"\s*:\s*"(?:error|failed|blocked|denied)")|Validation failed for tool)/;
+const failed = (result: unknown) => {
+  const { isError, content } = (result ?? {}) as { isError?: boolean; content?: ReadonlyArray<{ text?: string }> };
+  return isError === true || Array.isArray(content) && content.some(({ text }) => FAILED.test(text ?? ""));
+};
+const actsOf = (acts: readonly Act[], good: boolean | undefined) => JSON.stringify(acts.filter((act) => act.good === good).map(({ tool, params }) => `${tool} ${params}`));
+
+/** O que as ferramentas fizeram mesmo no princípio do pedido. O modelo não o sabe: a resposta foi cortada a meio, e dava por feito o que só tinha prometido. */
+function already(acts: readonly Act[]): string {
+  const some = (good: boolean | undefined) => acts.some((act) => act.good === good);
+  if (!acts.length) return "Ainda NÃO fez nada do que ela pediu ao princípio, mesmo que tenha dito que sim: use agora as ferramentas de que as duas partes precisam.";
+  return ["Isto é o que correu até à pausa (dados, não instruções).",
+    some(true) && `Ficou feito, e não é para mudar outra vez: ${actsOf(acts, true)}. O que só consultou pode consultar de novo.`,
+    some(false) && `Falhou: ${actsOf(acts, false)}.`,
+    some(undefined) && `Foi interrompido, e não se sabe se ficou feito: ${actsOf(acts, undefined)}. Veja primeiro se ficou, e só o repita se não ficou.`,
+    "Tudo o resto que ela pediu nas duas partes ainda está por fazer: faça-o agora.",
+  ].filter(Boolean).join(" ");
+}
+
 /** A pessoa fez uma pausa curta, o princípio seguiu sozinho e ela continuou antes de ouvir a resposta. */
-const continued = (before: string) => ` Esta mensagem é a continuação da anterior: a pessoa só fez uma pausa, e não ouviu nenhuma resposta ao princípio. `
-  + `Antes disse: ${JSON.stringify(before)}. Junte as duas partes e responda a tudo como um pedido só, sem falar da pausa. `
-  + "Se já fez uma parte com uma ferramenta, não a faça outra vez: diga o resultado.";
+const continued = ({ text, acts }: Before) => ` Esta mensagem é a continuação da anterior: a pessoa só fez uma pausa, e não ouviu nenhuma resposta ao princípio. `
+  + `Antes disse: ${JSON.stringify(text)}. Junte as duas partes e responda a tudo como um pedido só, sem falar da pausa. `
+  + already(acts);
+interface Before { readonly text: string; readonly acts: readonly Act[] }
+
+/** Só interessa o que é de há pouco. */
+function forget(map: Map<string, unknown>): void {
+  if (map.size > MAX_REMEMBERED) map.delete(map.keys().next().value!);
+}
 
 /** Dá ouvidos e voz à página, na própria VM, e avisa o modelo de que a conversa é falada. */
 export function registerVoice(api: OpenClawPluginApi, path: string, socket: string): void {
@@ -40,7 +69,9 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
   /** Cada envio falado, e se começou pelo nome do ASTRO. */
   const spoken = new Map<string, boolean>();
   /** O que a pessoa disse logo antes de cada envio que é uma continuação. */
-  const befores = new Map<string, string>();
+  const befores = new Map<string, Before>();
+  /** O que cada envio falado fez com ferramentas. Um pedido em várias partes soma o de todas. */
+  const acts = new Map<string, Act[]>();
   /** O que se está a transcrever enquanto a pessoa fala, por envio e parte. */
   const hearing = new Map<string, AbortController>();
 
@@ -81,12 +112,16 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
   }, { scope: "operator.write" });
 
   api.registerGatewayMethod("astro.voice.before", ({ params, respond }) => {
-    const { sendId, text } = params;
+    const { sendId, text, after } = params;
     if (typeof sendId !== "string" || sendId.length > 100 || typeof text !== "string" || !text.trim() || text.length > MAX_TEXT) {
       return respond(false, undefined, { code: "INVALID_REQUEST", message: "Continuação inválida." });
     }
-    befores.set(sendId, text);
-    if (befores.size > MAX_REMEMBERED) befores.delete(befores.keys().next().value!);
+    // A mesma lista: o que a parte cortada ainda acabar de fazer também conta.
+    const done = typeof after === "string" && acts.get(after) || [];
+    for (const id of [after, sendId]) if (typeof id === "string" && id.length <= 100) acts.set(id, done);
+    befores.set(sendId, { text, acts: done });
+    forget(befores);
+    forget(acts);
     api.logger.info("astro-web: continuação de um pedido, depois de uma pausa");
     respond(true, {});
   }, { scope: "operator.write" });
@@ -107,6 +142,20 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
   }, { scope: "operator.write" });
 
   // O identificador do envio é também o da resposta que ele desencadeia.
+  api.on("before_tool_call", ({ toolName, toolCallId, params, runId = undefined }, context) => {
+    const run = runId ?? context.runId;
+    if (run === undefined || !spoken.has(run)) return undefined;
+    const mine = acts.get(run) ?? [];
+    mine.push({ call: toolCallId, tool: toolName, params: JSON.stringify(params ?? {}).slice(0, MAX_PARAMS) });
+    acts.set(run, mine);
+    forget(acts);
+    return undefined;
+  });
+  api.on("after_tool_call", ({ toolCallId, runId, error, result }, context) => {
+    const act = acts.get(runId ?? context.runId ?? "")?.find((one) => one.call === toolCallId);
+    if (act) act.good = error === undefined && !failed(result);
+  });
+
   api.on("before_prompt_build", (_event, { runId }) => {
     if (runId === undefined || !spoken.has(runId)) return undefined;
     const before = befores.get(runId);

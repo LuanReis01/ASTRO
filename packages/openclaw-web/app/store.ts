@@ -24,13 +24,16 @@ export interface Chat {
   readonly busy: boolean;
 }
 
+/** O princípio de um pedido que a pessoa continuou depois de uma pausa, e o envio que o levou. */
+interface Before { readonly text: string; readonly after: string }
+
 export interface Outgoing {
   readonly id: string;
   readonly text: string;
   readonly docs: readonly Doc[];
   readonly failed: boolean;
   /** O que a pessoa disse logo antes, se isto for a continuação. */
-  readonly before?: string | undefined;
+  readonly before?: Before | undefined;
   /** A conversa a que se destina. Numa nova, só se sabe depois de criada. */
   chat?: string;
 }
@@ -531,7 +534,7 @@ export class Store {
   // --- Escrever ---
 
   /** Diz se chegou ao Gateway. */
-  async send(text: string, id: string = crypto.randomUUID(), before?: string): Promise<boolean> {
+  async send(text: string, id: string = crypto.randomUUID(), before?: Before): Promise<boolean> {
     // Escrito ou falado, não espera pelo modelo.
     if (isStopAll(text)) return this.stopAll();
     // Quem fala não vê que um ficheiro ainda está a subir.
@@ -599,7 +602,7 @@ export class Store {
       }
       // Um pedido curto pode ter resposta sem o modelo: uma ordem para a casa, o tempo ou a agenda. Só ao dono.
       // Uma continuação é com o modelo, que sabe o que veio antes.
-      if (message.before) await this.#connection.request("astro.voice.before", { sendId: message.id, text: message.before }).catch(console.error);
+      if (message.before) await this.#connection.request("astro.voice.before", { sendId: message.id, ...message.before }).catch(console.error);
       else if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
@@ -703,7 +706,7 @@ export class Store {
   }
 
   /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um pedido. */
-  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou" | "voz-estranha"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou" | "voz-estranha" | "so-na-tela" | "cedo"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
   times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }

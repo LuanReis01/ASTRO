@@ -271,7 +271,34 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     await talk.locator(".said", { hasText: "Às dez." }).waitFor({ state: "attached" });
     assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Me lembra amanhã de regar as plantas.", "Liga a música.", "Às dez."]);
     await until("responder às duas partes juntas", () => voice.spoken.includes("Às dez, a música."));
+    assert.match(model.lastRequest(), /Ainda NÃO fez nada do que ela pediu ao princípio/);
     assert.ok(!voice.spoken.includes("Já está a tocar."), "a resposta à primeira metade não se ouve");
+    await browser.close();
+  });
+
+  test("um ruído que parece o nome não deixa a resposta à espera", async () => {
+    const file = join(dir, "engano.wav");
+    writeFileSync(file, scene(45, [10, QUESTION], [10 + QUESTION.length / RATE + 1.2, QUESTION.slice(0, 0.55 * RATE)]));
+    voice.expect("Astro, conta os carros da rua.");
+    answer("Conta os carros da rua.", { text: "Vejo só três carros.", pauseMs: 500 });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    const [heard, before] = [voice.heard.length, gw.log().length];
+    await listen(talk);
+    const find = () => /primeira frase (\d+), primeiro som (\d+)/.exec(gw.log().slice(before));
+    await until("dizer a resposta", () => find() !== null);
+    const [text, first] = find()!.slice(1).map(Number);
+    const seconds = voice.heard.slice(heard).map((h) => h.length / RATE);
+    assert.ok(seconds.length >= 2 && Math.max(...seconds) < 3, `gravações de ${seconds.join(", ")} s: o ruído ouve-se, e não se fica à espera`);
+    assert.ok(first! - text! < 2_500, `esperou ${first! - text!} ms pela voz`);
+    assert.equal(await talk.locator(".said").count(), 1);
     await browser.close();
   });
 

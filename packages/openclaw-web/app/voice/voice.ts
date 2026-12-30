@@ -41,6 +41,7 @@ interface Asked {
 
 /** O último pedido falado. */
 interface Said {
+  readonly id: string;
   /** O que disse, com as partes a que este deu continuação. */
   readonly whole: string;
   readonly sent: number;
@@ -503,7 +504,10 @@ export class Voice {
 
   /** O detetor ficou na dúvida: a transcrição confirma o nome, para parar de falar e responder com o sinal sonoro. */
   async #confirm(audio: Float32Array, faint: boolean): Promise<void> {
-    const { text: heard } = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => ({ text: "" }));
+    const sure = this.#turn.sure;
+    const heard = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).then(({ text }) => text, () => sure ? undefined : "");
+    // O detetor teve a certeza, mas não havia palavra nenhuma: a resposta não fica à espera que um ruído acabe.
+    if (heard === undefined || sure && !(this.#talking && isNoise(heard) && this.#turn.drop(audio))) return;
     const request = this.#mixed && this.#isEcho(heard) ? undefined : this.#request(heard, !faint);
     if (request !== undefined || this.#free && !isNoise(heard)) {
       const event = this.#turn.confirm(audio, request !== "");
@@ -511,7 +515,7 @@ export class Voice {
       this.#confirmed = request;
       this.#take(event);
     } else {
-      if (!this.#turn.dismiss(audio)) return;
+      if (!sure && !this.#turn.dismiss(audio)) return;
       if (this.#turn.listening) {
         // Fica a gravar mais um pouco, mas já sem baixar a voz.
         this.#mouth?.resume();
@@ -523,6 +527,7 @@ export class Voice {
       this.#began = undefined;
       if (this.#mouth?.busy) this.#store.note("engano");
       this.#mouth?.resume();
+      this.#settle();
     }
   }
 
@@ -634,7 +639,7 @@ export class Voice {
     if (running) await this.#store.stop();
     this.#until = undefined;
     // Só fez uma pausa: o que disse antes ainda não teve resposta que se ouvisse, e não se pode perder.
-    const paused = free && called === undefined && this.#last && !this.#last.heard && began - this.#last.sent < GOES_ON_MS ? this.#last.whole : undefined;
+    const paused = free && called === undefined && this.#last && !this.#last.heard && began - this.#last.sent < GOES_ON_MS ? { text: this.#last.whole, after: this.#last.id } : undefined;
     this.#last = undefined;
     if (isBye(wanted)) {
       this.#endConversation();
@@ -646,7 +651,7 @@ export class Voice {
     if (isHush(wanted)) return this.#settle();
 
     this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
-    this.#last = { whole: paused === undefined ? wanted : `${paused} ${wanted}`, sent: this.#asked.sent, heard: false };
+    this.#last = { id, whole: paused === undefined ? wanted : `${paused.text} ${wanted}`, sent: this.#asked.sent, heard: false };
     this.#chat = this.#store.get().current;
     this.#settle();
     if (this.#session) void this.#prepare(this.#session.signal);
@@ -740,10 +745,12 @@ export class Voice {
     if (!request) return false;
     if (said !== "refuse") {
       if (this.#mouth?.busy) {
+        this.#store.note("cedo");
         this.#mouth.resume();
         return true;
       }
       if (!offer.read) {
+        this.#store.note("so-na-tela");
         this.#sayReady(offer.why);
         return true;
       }
