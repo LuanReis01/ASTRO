@@ -9,7 +9,7 @@ import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type Scene, type TurnEvent } from "./turn.ts";
 import { isCut } from "../words.ts";
-import { afterName, isBye, isCertain, isHush, isNoise, isStopAll, Sentences } from "./words.ts";
+import { afterName, isBye, isCertain, isEcho, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
@@ -69,6 +69,8 @@ interface Offer {
  */
 export const MAYBE = 0.2;
 export const SURE = 0.6;
+/** Por cima da fala do ASTRO, a partir daqui cala-se antes de a transcrição confirmar. Se não era, continua de onde ficou. */
+const CERTAIN = 0.95;
 /** A resposta parou a meio, no fim de uma frase: o modelo foi fazer outra coisa. */
 const PAUSE_MS = 350;
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
@@ -423,7 +425,10 @@ export class Voice {
     this.#listeningTo = loudness(audio);
     const scene = this.#scene();
     const event = this.#turn.hear(audio, heard, scene);
-    if (scene === "speaking" && heard.wake >= SURE && this.#turn.listening) this.#mouth?.lower();
+    // O próprio ASTRO a dizer o seu nome também soa a chamamento: aí decide a transcrição.
+    const calling = names(this.#mouth?.recent ?? "") ? 0 : this.#turn.calling;
+    if (calling >= CERTAIN) this.#mouth?.pause();
+    else if (calling >= SURE) this.#mouth?.lower();
     // O que se ouviu enquanto ele falava pode ser a voz dele: nunca serve para autorizar.
     if (scene === "speaking" && this.#answering) this.#answering = false;
     if (event) this.#take(event);
@@ -460,17 +465,17 @@ export class Voice {
   /** O detetor ficou na dúvida: a transcrição confirma o nome, para parar de falar e responder com o sinal sonoro. */
   async #confirm(audio: Float32Array): Promise<void> {
     const { text: heard } = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => ({ text: "" }));
-    const request = afterName(heard, this.#personal?.names);
+    const request = this.#mixed && this.#isEcho(heard) ? undefined : afterName(heard, this.#personal?.names);
     if (request !== undefined || this.#free && !isNoise(heard)) {
       const event = this.#turn.confirm(audio, request !== "");
       if (!event) return;
       this.#confirmed = request;
       this.#take(event);
     } else {
-      this.#turn.dismiss(audio);
+      if (!this.#turn.dismiss(audio)) return;
       if (this.#turn.listening) {
         // Fica a gravar mais um pouco, mas já sem baixar a voz.
-        if (!this.#turn.sure) this.#mouth?.resume();
+        this.#mouth?.resume();
         return;
       }
       this.#answering = undefined;
@@ -480,6 +485,9 @@ export class Voice {
       this.#mouth?.resume();
     }
   }
+
+  /** O microfone apanhou o ASTRO a dizer o próprio nome. */
+  #isEcho(heard: string): boolean { return isEcho(heard, this.#mouth?.recent ?? ""); }
 
   /** O pedido depois do nome. Só o detetor deixa aceitar palavras parecidas: numa conversa aberta, "passa o sal" não o chama. */
   #request(heard: string, named: boolean): string | undefined {
@@ -542,7 +550,7 @@ export class Voice {
     const called = this.#request(heard, named);
     // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
     const other = called === undefined && !mixed && !isNoise(heard) && !this.#caller.maybe(voice);
-    const wanted = named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR || other ? undefined : heard);
+    const wanted = mixed && this.#isEcho(heard) ? undefined : named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR || other ? undefined : heard);
     if (this.#mouth?.busy) this.#store.note(wanted ? "interrompeu" : "engano");
     else if (wanted === undefined) this.#store.note(named && !free ? "sem-nome" : other ? "outra-voz" : "ignorou");
     if (wanted !== undefined && !mixed) this.#caller.learn(voice, called !== undefined);

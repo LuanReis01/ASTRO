@@ -32,9 +32,13 @@ export type Scene = "speaking" | "open" | undefined;
 
 /** O nome demora menos do que isto a dizer. */
 const NAME = steps(0.9);
-/** Por cima da fala do ASTRO pode nunca haver silêncio: pergunta-se logo se foi o nome, e não se grava mais do que isto à espera. */
-const QUICK = steps(0.4);
+/** Por cima da fala do ASTRO pode nunca haver silêncio: pergunta-se logo se foi o nome, e outra vez se ainda não se percebia. Não se grava mais do que DOUBT à espera. */
+const QUICK = steps(0.16);
+const AGAIN = steps(0.4);
 const DOUBT = steps(4);
+/** O nome é uma voz: dos últimos passos, uns quantos têm de a ter. Uma porta ou um cão não chegam. */
+const LATELY = steps(0.56);
+const SOME = 3;
 
 export type TurnEvent =
   /** Disse a palavra, ou começou a falar numa conversa aberta. `sure`: não é preciso esperar pela transcrição. */
@@ -54,7 +58,10 @@ interface Recording {
   length: number;
   spoke: number;
   silence: number;
-  asking?: Float32Array;
+  /** As perguntas "foi o nome?" sem resposta, se ainda se vai fazer outra, e se já se sabe que não foi. */
+  asking: Float32Array[];
+  again: boolean;
+  refused: boolean;
   since?: number;
   /** Quantas partes já se guardaram, e em que passo começa e acaba a que está a ser dita. */
   part: number;
@@ -65,7 +72,7 @@ interface Recording {
   enough?: number | undefined;
 }
 
-const recording = (named: boolean, sure: boolean, length = 0, spoke = 0): Recording => ({ named, sure, length, spoke, silence: 0, part: 0, from: 0, to: 0 });
+const recording = (named: boolean, sure: boolean, length = 0, spoke = 0): Recording => ({ named, sure, length, spoke, silence: 0, asking: [], again: false, refused: false, part: 0, from: 0, to: 0 });
 
 /** Decide quando a pessoa começa e acaba um pedido. */
 export class Turn {
@@ -77,6 +84,10 @@ export class Turn {
   #recording: Recording | undefined;
   #last = 0;
   #over = 0;
+  /** O volume da voz nos últimos passos, e se o que pareceu o nome já se viu que não era. */
+  #lately: number[] = [];
+  #spent = false;
+  #calling = 0;
 
   /** A partir de `threshold` pode ser a palavra; a partir de `sure` é quase certo. */
   constructor(threshold: number, sure: number) {
@@ -89,8 +100,12 @@ export class Turn {
   /** Está a gravar e é quase certo que é para o ASTRO. */
   get sure(): boolean { return this.#recording?.sure === true; }
 
+  /** De 0 a 1: alguém está a dizer o nome por cima da fala do ASTRO, e ainda não se confirmou. */
+  get calling(): number { return this.#calling; }
+
   cancel(): void {
     this.#recording = undefined;
+    this.#calling = 0;
     this.#kept = [];
     this.#voiced = [];
   }
@@ -119,7 +134,7 @@ export class Turn {
    */
   confirm(audio: Float32Array, asked = false): TurnEvent | undefined {
     const talk = this.#recording;
-    if (!talk || talk.sure || talk.asking !== audio) return undefined;
+    if (!talk || talk.sure || !talk.asking.includes(audio)) return undefined;
     talk.sure = true;
     // Acabou agora de saber que está a ser ouvido: o tempo para fazer o pedido conta a partir daqui.
     talk.length = TAIL;
@@ -131,9 +146,17 @@ export class Turn {
     return { kind: "woke", named: true, sure: true };
   }
 
-  /** A gravação de um "named" não tinha o nome: deita-se fora, se entretanto ninguém disse mais nada. */
-  dismiss(audio: Float32Array): void {
-    if (this.#recording?.asking === audio && this.#recording.spoke < SPOKE) this.cancel();
+  /** A gravação de um "named" não tinha o nome. Se não falta outra resposta, deita-se fora, a não ser que entretanto alguém dissesse mais alguma coisa. Diz se foi engano. */
+  dismiss(audio: Float32Array): boolean {
+    const talk = this.#recording;
+    if (!talk?.asking.includes(audio)) return !talk;
+    talk.asking = talk.asking.filter((one) => one !== audio);
+    if (talk.sure || talk.again || talk.asking.length) return false;
+    talk.refused = true;
+    this.#calling = 0;
+    this.#spent = true;
+    if (talk.spoke < SPOKE) this.cancel();
+    return true;
   }
 
   /**
@@ -149,6 +172,10 @@ export class Turn {
     // Um passo sozinho costuma ser engano: contam dois seguidos.
     const score = Math.min(wake, this.#last);
     this.#last = wake;
+    this.#lately = [...this.#lately, voice].slice(-LATELY);
+    if (score < this.#threshold) this.#spent = false;
+    const called = scene === "speaking" && !this.#spent && this.#lately.filter((voice) => voice >= VOICE_OVER).length >= SOME ? score : 0;
+    this.#calling = this.#recording?.refused || this.#recording?.sure ? 0 : called;
     const talk = this.#recording;
     if (!talk) {
       this.#voiced.push(voice >= VOICE);
@@ -157,7 +184,7 @@ export class Turn {
         this.#voiced.shift();
       }
       this.#over = scene === "open" && voice >= VOICE_OVER ? this.#over + 1 : 0;
-      const named = score >= this.#threshold;
+      const named = (scene === "speaking" ? called : score) >= this.#threshold;
       if (!named && this.#over < OVER) return undefined;
       // Enquanto o ASTRO fala, o detetor não chega: um ruído ou o eco dele calavam-no. Decide a transcrição.
       const sure = !named || scene !== "speaking" && score >= this.#sure;
@@ -173,7 +200,7 @@ export class Turn {
       talk.silence = 0;
       if (talk.length > TAIL) talk.spoke += 1;
     } else talk.silence += 1;
-    if (!talk.sure && scene === "speaking" && score >= this.#sure && talk.length > NAME) {
+    if (!talk.sure && called >= this.#sure && talk.length > NAME) {
       // Já estava a gravar um engano: o nome tem de ficar no princípio.
       this.#kept = this.#kept.slice(-NAME);
       this.#recording = recording(true, false);
@@ -184,9 +211,11 @@ export class Turn {
       return { kind: "woke", named: true, sure: true };
     }
     const doubt = scene === "speaking" && talk.named && !talk.sure;
-    if (talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === ASK || doubt && !talk.asking && talk.length >= QUICK) {
-      talk.asking = this.#audio();
-      return { kind: "named", audio: talk.asking };
+    if (doubt ? talk.length === QUICK || talk.length === AGAIN : talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === ASK) {
+      const audio = this.#audio();
+      talk.asking.push(audio);
+      talk.again = doubt && talk.length < AGAIN;
+      return { kind: "named", audio };
     }
     const finished = talk.spoke >= SPOKE && talk.silence >= Math.max(LULL, talk.enough ?? (scene === "speaking" ? SILENCE_OVER : SILENCE));
     if (!finished && talk.length < (doubt ? DOUBT : LONGEST) && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {

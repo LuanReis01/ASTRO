@@ -8,7 +8,7 @@ As perguntas que o utilizador mais repete, sobre o tempo, a agenda e as notícia
 
 ## Decisão
 
-- **O tempo e a agenda respondem-se sem o modelo quando a pergunta é só isso:** "vai chover amanhã?", "como está o tempo?", "o que eu tenho na sexta?", "qual é a minha agenda?". "E amanhã?" continua a pergunta anterior. É o que já se fazia com as horas e com as luzes.
+- **O tempo e a agenda respondem-se sem o modelo quando a pergunta é só isso:** "vai chover amanhã?", "como está o tempo?", "o que eu tenho na sexta?", "qual é a minha agenda?". "E amanhã?" continua a pergunta anterior. Entre a meia-noite e as 4h, "amanhã" fica para o modelo, porque pode querer dizer o dia que já começou. É o que já se fazia com as horas e com as luzes.
 - **Qualquer outra coisa na frase vai para o modelo:** outra cidade, uma parte do dia, dois pedidos, ou um dia que se possa entender de duas maneiras, como "na segunda" dito a uma segunda.
 - **Só ao dono.** O OpenClaw não diz quem escreveu a quem responde sem o modelo. A página, que tem acesso total, marca cada pedido curto antes de o enviar (`astro.mine`), como já fazia com a casa.
 - **O modelo fica a saber** do que se respondeu sem ele, uma vez, para não repetir a resposta.

@@ -20,6 +20,17 @@ const CALL = /^(?:o|oi|ei|e|ey|ola)$/u;
 /** A palavra pode vir depois de um "ó" ou de um "ei", mas não a meio de uma frase. */
 const LEAD = 3;
 
+/** Este texto fala do ASTRO, ou de alguma coisa que soa a ele. */
+export const names = (text: string): boolean => flat(text).includes("astr");
+
+/** O que se ouviu é o ASTRO a dizer `said`, onde vem o nome dele. A transcrição do eco troca algumas palavras. */
+export function isEcho(heard: string, said: string): boolean {
+  if (!names(said)) return false;
+  const own = new Set(tokens(said));
+  const words = tokens(heard);
+  return words.filter((word) => own.has(word)).length > words.length * 0.6;
+}
+
 /** Como se escreveu uma gravação que só tinha o nome, se não for das formas que já se conhecem. */
 export function spelling(heard: string): string | undefined {
   const name = tokens(heard).join(" ");
@@ -60,6 +71,7 @@ export const isCertain = (heard: string, own: readonly string[] = []): boolean =
 
 const HUSH = new Set([
   "para", "pare", "parar", "para ai", "pode parar", "chega", "silencio", "quieto", "cala", "cala a boca", "cancela", "cancelar", "deixa", "deixa pra la",
+  "para de falar", "para por favor", "chega por favor", "ja chega", "espera", "espere", "espera ai", "espera um pouco", "um momento", "calma",
 ]);
 /** Pedidos para se calar, que não precisam do modelo. */
 export const isHush = (request: string): boolean => HUSH.has(tokens(request).join(" "));
