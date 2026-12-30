@@ -86,6 +86,9 @@ export const RULES: Rules = {
   astro_agent_document: 1,
   astro_agent_plan: 1,
   astro_document_pages: { only: "documentos", level: 1 },
+  // Os programas correm num serviço à parte, sem rede, sem o disco da VM e sem as contas: não mudam nada fora dele.
+  astro_code: { actions: { write: 1, run: 1, read: 1, list: 1 } },
+  astro_code_run: { only: "programacao", level: 1 },
 
   // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
   astro_weather: 1,

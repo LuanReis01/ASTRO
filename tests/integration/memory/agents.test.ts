@@ -10,6 +10,7 @@ import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";
 import { makePdf } from "../pdfs.ts";
 import { upload } from "../upload.ts";
+import { startWorkshop } from "../workshop.ts";
 
 const call = (tool: string, args: Record<string, unknown>) => ({ tool, args });
 const until = async (done: () => Promise<boolean>) => {
@@ -30,8 +31,10 @@ describe("agentes especializados com o OpenClaw real", () => {
   let web: Awaited<ReturnType<typeof startFakeSearch>>;
   let gw: Gateway;
   let app: Paired;
+  let shop: Awaited<ReturnType<typeof startWorkshop>>;
 
   before(async () => {
+    shop = await startWorkshop();
     [db, model, web] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeSearch(
       [{ url: STORE, title: "Aspirador X", excerpts: ["Um aspirador silencioso."] }],
       {
@@ -43,7 +46,7 @@ describe("agentes especializados com o OpenClaw real", () => {
         [LEAK]: "<p>apanhado</p>",
       },
     )]);
-    gw = await startGateway({ plugin: true, env: web.env, fakeWeb: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    gw = await startGateway({ plugin: true, env: { ...web.env, ASTRO_WORKSHOP_SOCKET: shop.path }, fakeWeb: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
     app = await pair(gw);
   });
   beforeEach(async () => {
@@ -54,6 +57,7 @@ describe("agentes especializados com o OpenClaw real", () => {
     app?.close();
     await gw?.stop();
     await model?.stop();
+    await shop?.stop();
     await web?.stop();
     await db?.drop();
   });
@@ -173,6 +177,22 @@ describe("agentes especializados com o OpenClaw real", () => {
     assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-agents"]);
     await app.say("doc2", script("Analisa outra vez", call("astro_agent_document", { documents: [mine.body.id], task })));
     assert.match(model.lastRequest(), /não é desta conversa/);
+  });
+
+  test("o agente de programação prova o programa na oficina, e o ASTRO volta a corrê-lo", async () => {
+    const code = "import sys\nv = [int(x) for x in (sys.stdin.read().split() or ['20', '22'])]\nprint('total', sum(v))";
+    const task = rehearse("Some 20 e 22", "O total é 42.", call("astro_code_run", { language: "python", code: "print(1/0)" }), call("astro_code_run", { language: "python", code }));
+    await app.say("prog", script("Faz um programa que soma", call("astro_code", { action: "write", name: "Soma", task }), call("astro_code", { action: "run", name: "soma", input: "1 2" })));
+    const inside = model.requestsWith(task).filter(({ body }) => body.includes("# Agente de programação"));
+    assert.deepEqual(inside[0]!.tools, ["astro_code_run"]);
+    assert.match(inside.at(-1)!.body, /ZeroDivisionError.*total 42/s);
+    assert.match(model.lastRequest(), /O total é 42.*total 3/s);
+    assert.ok(!model.lastTools().includes("astro_code_run"), "a conversa principal não executa código sem o agente");
+    assert.equal(shop.jobs.length, 3);
+    assert.equal(app.approvals.length, 0);
+    // O que um programa escreve conta como conteúdo de fora.
+    await app.say("prog", script("Anota", call("astro_tasks", { action: "add", tasks: [{ title: "Rever" }] })));
+    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-agents"]);
   });
 
   test("a primeira conversa do dia traz as tarefas para hoje e as atrasadas", async () => {
