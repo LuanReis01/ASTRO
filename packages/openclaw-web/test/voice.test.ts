@@ -101,6 +101,13 @@ describe("frases de uma resposta a chegar", () => {
     assert.deepEqual([...said.push("Vou ver."), ...said.push(""), ...said.push("Chove."), ...said.push(""), ...said.finish("Vou ver.\n\nChove.")], ["Vou ver.", "Chove."]);
     assert.deepEqual(new Sentences().finish("São 14h."), ["São 14h."]);
   });
+  test("uma resposta curta não se parte quando o texto se limpa a meio", () => {
+    const short = new Sentences();
+    assert.deepEqual([...short.push("Fica"), ...short.push(""), ...short.finish("Fica o lembrete.")], ["Fica o lembrete."]);
+    // O que ficou por acabar antes de uma ferramenta é só o anúncio dela.
+    const steps = new Sentences();
+    assert.deepEqual([...steps.push("Vou procurar"), ...steps.push(""), ...steps.finish("Encontrei três.")], ["Encontrei três."]);
+  });
   test("números, horas e abreviaturas não as partem", () => {
     const text = "A consulta com o Dr. Silva custa 1.250,00 reais e começa às 15.30 em ponto.";
     assert.deepEqual(stream(text), [text]);

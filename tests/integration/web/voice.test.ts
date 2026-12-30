@@ -252,8 +252,9 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     // Na primeira vez a frase ficou no ar, e na segunda parecia acabada.
     voice.expect("Astro, me lembra amanhã", "Astro, me lembra amanhã de regar as plantas.", "Astro, liga a música.", "Às dez.");
     answer("Me lembra amanhã de regar as plantas.", { text: "Fica o lembrete." });
+    // Vem primeiro: a continuação traz também o que se disse antes da pausa.
+    answer('Antes disse: "Liga a música."', { text: "Às dez, a música." });
     answer("Liga a música.", { text: "Já está a tocar.", pauseMs: 3_000 });
-    answer("Às dez.", { text: "Às dez, então." });
     voice.speakFor(1);
     const screen = hearing(file);
     const browser = await screen.launch();
@@ -269,6 +270,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     assert.equal(voice.heard.length, heard + 2, "transcreveu na pausa e no fim");
     await talk.locator(".said", { hasText: "Às dez." }).waitFor({ state: "attached" });
     assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Me lembra amanhã de regar as plantas.", "Liga a música.", "Às dez."]);
+    await until("responder às duas partes juntas", () => voice.spoken.includes("Às dez, a música."));
+    assert.ok(!voice.spoken.includes("Já está a tocar."), "a resposta à primeira metade não se ouve");
     await browser.close();
   });
 
