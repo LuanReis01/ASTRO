@@ -187,7 +187,7 @@ test("as três primeiras propostas, já resolvidas, fecham-se ao atualizar e a p
       return text.includes("Melhorias resolvidas") ? text : undefined;
     });
     assert.match(seen, /1\. ASTRO percebe.*já faço isso.*3\. Testar a versão nova.*não compensa/s);
-    assert.deepEqual((await db.pool.query("select status from memory.improvements order by number")).rows.map((row) => row.status), ["done", "done", "rejected"]);
+    assert.deepEqual((await db.pool.query("select status from memory.improvements order by number")).rows.map((row) => row.status), ["done", "done", "rejected", "done"]);
   } finally {
     app.close();
     await gw.stop();
