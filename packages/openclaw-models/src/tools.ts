@@ -45,7 +45,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tarefas",
-    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; acompanhar projetos (em que ponto estão, prazo, diário); planejar um projeto com muitos passos",
+    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; acompanhar projetos, com prazo e diário; planejar algo com muitos passos",
     tools: ["astro_tasks", "astro_projects", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
@@ -122,7 +122,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "documentos",
-    about: "ler um PDF, um Word, uma planilha ou uma foto que a pessoa enviou; criar ou mudar um documento Word, uma planilha Excel ou um PDF",
+    about: "ler um PDF, um Word, uma planilha ou uma foto que a pessoa enviou; criar ou mudar um Word, uma planilha ou um PDF",
     tools: ["astro_document_read", "astro_document_write"],
     // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
     words: words(
