@@ -16,6 +16,8 @@ erro() { echo "ERRO: $*" >&2; exit 1; }
 
 # shellcheck source=versoes.env
 . "$ORIGEM/versoes.env"
+# shellcheck source=pacotes.sh
+. "$ORIGEM/pacotes.sh"
 # shellcheck source=memoria.sh
 . "$ORIGEM/memoria.sh"
 # shellcheck source=modelos.sh
@@ -44,9 +46,9 @@ verificar_maquina() {
 
 instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
-  apt-get update -q
-  apt-get -qy -o Dpkg::Options::=--force-confold upgrade
-  apt-get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
+  apt_get update -q
+  apt_get -qy -o Dpkg::Options::=--force-confold upgrade
+  apt_get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector unattended-upgrades xz-utils
   timedatectl set-timezone Europe/Lisbon || ln -sf /usr/share/zoneinfo/Europe/Lisbon /etc/localtime
 }
 
@@ -93,8 +95,8 @@ instalar_tailscale() {
   install -m 644 "$tmp/chave.gpg" "$chave"
   rm -rf "$tmp"
   echo "deb [signed-by=$chave] https://pkgs.tailscale.com/stable/ubuntu noble main" >/etc/apt/sources.list.d/tailscale.list
-  apt-get update -q
-  apt-get -qy install tailscale
+  apt_get update -q
+  apt_get -qy install tailscale
   systemctl enable --now tailscaled
 }
 
