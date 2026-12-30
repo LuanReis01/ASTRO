@@ -22,6 +22,7 @@ Quem conta são as palavras dele, e não o que o modelo diz delas. Falhando uma,
 **"Eu autorizo" e "eu recuso" valem para todo o nível 2**, com as regras da decisão 26: lê-se tudo antes, e só conta o que começa depois de o ASTRO se calar, nos 60 segundos seguintes.
 
 - O que não se percebe de ouvido (comprido, código, listas) decide-se no ecrã. O nível 3 pede sempre o PIN.
+- Uma autorização falada que não conta fica no registo, sem o que foi dito: `cedo`, se ele ainda estava a ler o pedido, ou `so-na-tela`, se o pedido não se pode ler em voz alta. No teste de 30 de dezembro ouviu-se uma frase do tamanho de "ASTRO, eu autorizo" com um e-mail à espera, e nada no registo dizia porque não valeu. O destinatário era "me", que não é um endereço, por isso o e-mail não se podia ler e só se decidia no ecrã.
 - "Tem algo para eu autorizar?" é respondido pela página, sem o modelo. Lê um pedido de cada vez, e a resposta só vale para esse.
 - "Eu autorizo" sem nada lido não interrompe nada: lê o que estiver à espera, ou diz que não há.
 - Os pedidos das conversas de teste não entram na lista nem se leem.

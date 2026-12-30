@@ -47,7 +47,7 @@ export type TurnEvent =
   | { readonly kind: "woke"; readonly named: boolean; readonly sure: boolean }
   /** Fez uma pausa, ou acabou de falar: é o que disse desde a última parte guardada. `part` conta as que já se guardaram. */
   | { readonly kind: "lull"; readonly named: boolean; readonly part: number; readonly audio: Float32Array }
-  /** Pode ter dito o nome, e está à espera de resposta. Só quando não é certo que o disse. */
+  /** Pode ter dito o nome, e está à espera de resposta. Se já era certo, só se quer saber se se ouviu alguma coisa. */
   | { readonly kind: "named"; readonly audio: Float32Array; readonly faint: boolean }
   /** Continuou a falar depois de um "lull". `kept`: a transcrição dessa parte serve, e o próximo "lull" começa depois dela. */
   | { readonly kind: "resumed"; readonly kept: boolean }
@@ -163,6 +163,14 @@ export class Turn {
     return true;
   }
 
+  /** Era quase certo que tinha sido o nome, e a gravação de um "named" não tinha nada. Deita-a fora, a não ser que entretanto alguém falasse. */
+  drop(audio: Float32Array): boolean {
+    const talk = this.#recording;
+    if (!talk?.asking.includes(audio) || talk.spoke >= SPOKE) return false;
+    this.cancel();
+    return true;
+  }
+
   /**
    * Já se sabe o que se disse até ao "lull" que trouxe esta gravação: com `seconds` de silêncio, acabou.
    * Sem efeito se entretanto a pessoa continuou a falar.
@@ -217,7 +225,7 @@ export class Turn {
       return { kind: "woke", named: true, sure: true };
     }
     const doubt = scene === "speaking" && talk.named && !talk.sure;
-    if (doubt ? talk.length === QUICK || talk.length === AGAIN : talk.named && !talk.sure && talk.spoke < SPOKE && talk.silence === ASK) {
+    if (doubt ? talk.length === QUICK || talk.length === AGAIN : talk.named && talk.spoke < SPOKE && talk.silence === ASK) {
       const audio = this.#audio();
       talk.asking.push(audio);
       talk.again = doubt && talk.length < AGAIN;
