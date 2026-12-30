@@ -1,5 +1,5 @@
 import { bringsOutside, personSaid } from "@astro/policy";
-import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, isPast, Memory, MODEL, offerRecall, Procedures, type Embedder, type Reranker } from "@astro/memory";
+import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, Habits, isPast, Memory, mentions, MODEL, offerRecall, offerSkill, Procedures, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -208,6 +208,7 @@ export default definePluginEntry({
       apiVersion: 2,
       start({ scheduler }) {
         offerRecall(async (message) => { await loaded(); return remember(message); });
+        offerSkill(async (wanted) => ("name" in wanted ? procedures.get(wanted.name) : (await procedures.list()).find(({ name }) => mentions(wanted.request, name))));
         ready().catch((error: unknown) => api.logger.warn(`astro-memory: modelos por carregar: ${String(error)}`));
         scheduler.schedule({
           id: "revisao", delayMs: REVIEW_EVERY_MS, everyMs: REVIEW_EVERY_MS,
@@ -221,7 +222,7 @@ export default definePluginEntry({
           },
         });
       },
-      stop: () => { offerRecall(undefined); return pool.end(); },
+      stop: () => { offerRecall(undefined); offerSkill(undefined); return pool.end(); },
     });
   },
 });

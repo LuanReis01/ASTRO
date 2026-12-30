@@ -4,7 +4,7 @@ import runtime from "../../../infra/host/runtime/package.json" with { type: "jso
 const TODAY = [
   "conversa por texto e voz, em português do Brasil, com a palavra de ativação \"ASTRO\" (openWakeWord), Whisper/sherpa-onnx e voz própria na VM",
   "página web instalável no iPhone e no PC, com histórico partilhado, autorizações e avisos (Web Push)",
-  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados",
+  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados (passos, o que saber, como tem de ficar e exemplos), que os trabalhos longos também seguem",
   "agenda: lembretes, tarefas agendadas e resumo da manhã",
   "pesquisa na internet",
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",

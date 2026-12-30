@@ -2,7 +2,7 @@ import { readJson } from "./json.ts";
 import { normalize } from "./links.ts";
 import { Late, type Run } from "./runs.ts";
 import type { Finding, Research, Researches, State } from "./researches.ts";
-import { advance, plainWork, type Advance, type WorkDesk } from "./work.ts";
+import { advance, plainWork, taught, type Advance, type WorkDesk } from "./work.ts";
 
 const MINUTE = 60_000;
 /** O tempo de uma pergunta, e o mínimo para valer a pena começar outra. */
@@ -169,7 +169,7 @@ export class LongResearch {
     if (research.kind === "work") return advance(research, left, this.#options, signal);
     const about = [`Pedido: ${research.task}`, ...research.notes.length ? [`O usuário acrescentou depois: ${JSON.stringify(research.notes)}`] : []].join("\n\n");
     const think = (brief: string, extra: string, timeMs = THINK_MS) =>
-      this.#options.work({ agent: "pesquisa", task: `${about}${extra}`, brief: `${this.#options.clock()}\n${brief}`, timeMs, offline: true, signal, background: true });
+      this.#options.work({ agent: "pesquisa", task: `${about}${taught(state)}${extra}`, brief: `${this.#options.clock()}\n${brief}`, timeMs, offline: true, signal, background: true });
 
     if (!questions && !finish) {
       const most = Math.min(10, Math.ceil(minutes / 3));

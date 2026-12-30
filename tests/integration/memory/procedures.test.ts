@@ -40,6 +40,16 @@ describe("procedimentos num OpenClaw real", { timeout: 90_000 }, () => {
     assert.match(model.lastRequest(), /Somar as vendas/);
   });
 
+  test("guarda também o que saber e como tem de ficar, e desfaz-se", async () => {
+    const before = await steps();
+    await app.say("mais", script("Aprende melhor", { tool: "astro_procedure_save", args: { ...teach("1. Tudo novo").args, quality: "Cabe numa página" } }));
+    await app.say("ver", "Faz o relatório da semana");
+    assert.match(model.lastRequest(), /Tudo novo.*Cabe numa página/s);
+    await app.say("mais", script("Desfaz isso", { tool: "astro_undo", args: { what: "memory" } }));
+    assert.deepEqual(await steps(), before, model.lastRequest().slice(-600));
+    assert.equal((await db.pool.query("select quality from memory.procedures")).rows[0].quality, "");
+  });
+
   test("uma tarefa agendada segue o procedimento", async () => {
     await db.pool.query(
       `insert into memory.agenda (kind, content, starts, zone, repeat, next_at, session_key)

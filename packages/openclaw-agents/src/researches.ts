@@ -1,4 +1,5 @@
 import type { Pool } from "pg";
+import type { Procedure } from "@astro/memory";
 import type { Worker } from "./work.ts";
 
 export type ResearchStatus = "waiting" | "running" | "done" | "stopped" | "failed";
@@ -37,6 +38,8 @@ export interface State {
   readonly findings?: readonly Finding[];
   /** O que já gastou do Claude, em tokens equivalentes. */
   readonly spent?: number;
+  /** Como a pessoa ensinou a fazer isto, tal como estava quando pediu. */
+  readonly skill?: Procedure;
   readonly steps?: readonly Step[];
   /** Como se sabe que está feito, quando a pessoa não disse. */
   readonly criterion?: string;
@@ -84,12 +87,12 @@ export class Researches {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
 
-  async add(one: Pick<Research, "title" | "task" | "minutes" | "sessionKey" | "links"> & Partial<Pick<Research, "kind" | "doneWhen" | "documents">>): Promise<{ research: Research; ahead: number }> {
+  async add(one: Pick<Research, "title" | "task" | "minutes" | "sessionKey" | "links"> & Partial<Pick<Research, "kind" | "doneWhen" | "documents" | "state">>): Promise<{ research: Research; ahead: number }> {
     const { rows: [count] } = await this.#pool.query<{ active: number }>("select count(*)::int as active from memory.researches where ended_at is null");
     if (count!.active >= MOST_ACTIVE) throw new Error(`Já há ${MOST_ACTIVE} trabalhos longos na fila. Espere ou pare um.`);
     const { rows: [research] } = await this.#pool.query<Research>(
-      `insert into memory.researches (title, task, minutes, session_key, links, kind, done_when, documents) values ($1, $2, $3, $4, $5, $6, $7, $8) returning ${ROW}`,
-      [one.title, one.task, one.minutes, one.sessionKey, JSON.stringify(one.links), one.kind ?? "research", one.doneWhen ?? "", JSON.stringify(one.documents ?? [])]);
+      `insert into memory.researches (title, task, minutes, session_key, links, kind, done_when, documents, state) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning ${ROW}`,
+      [one.title, one.task, one.minutes, one.sessionKey, JSON.stringify(one.links), one.kind ?? "research", one.doneWhen ?? "", JSON.stringify(one.documents ?? []), JSON.stringify(one.state ?? {})]);
     return { research: research!, ahead: count!.active };
   }
 

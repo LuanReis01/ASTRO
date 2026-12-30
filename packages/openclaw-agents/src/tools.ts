@@ -1,3 +1,4 @@
+import { askSkill } from "@astro/memory/bridge";
 import type { DocumentInfo } from "@astro/openclaw-documents/bridge";
 import type { Pause } from "@astro/openclaw-models/bridge";
 import { consumeApproval, keepUndo } from "@astro/policy";
@@ -229,11 +230,12 @@ export function createLongTool({ store, interrupt, paused, expose }: LongDesk, c
       title: text("Só com start: o assunto, em poucas palavras", { maxLength: 120 }),
       task: text("Só com start: o pedido completo, com critérios, país e links. Os agentes não veem esta conversa. Não ponha dados pessoais", { maxLength: 6000 }),
       done_when: text("Só com kind work, se o usuário disse: como se vê que está feito", { maxLength: 1000 }),
+      procedure: text("Só com start: o nome de um procedimento que o usuário ensinou e que sirva para isto", { maxLength: 80 }),
       documents: { type: "array", items: { type: "string" }, maxItems: 5, description: "Só com kind work: ids de documentos desta conversa" },
       minutes: { type: "integer", minimum: 5, maximum: 60, description: "Só com start. Sem o usuário dizer, 15" },
       note: text("Só com note: o que ter em conta daqui em diante. Não ponha dados pessoais", { maxLength: 500 }),
     }, ["action"]), session,
-    async ({ action, id, kind = "research", title, task, done_when: doneWhen, documents = [], minutes = 15, note }) => {
+    async ({ action, id, kind = "research", title, task, done_when: doneWhen, documents = [], minutes = 15, note, procedure }) => {
       const reason = paused();
       const waiting = reason && `${reason} Com finish escreve-se já o que houver.`;
       if (action === "list") return { works: (await store.recent()).map(progress), ...(waiting && { paused: waiting }) };
@@ -247,11 +249,15 @@ export function createLongTool({ store, interrupt, paused, expose }: LongDesk, c
         if (ids.length && kind === "research") throw new Error("Para usar documentos, kind tem de ser work.");
         const known = conversation.documents().map((one) => one.id);
         if (ids.length > 5 || ids.some((one) => !known.includes(one))) throw new Error("Um destes documentos não é desta conversa ou já foi apagado. Peça ao usuário para enviar outra vez.");
+        const lesson = String(procedure ?? "").trim();
+        const skill = await askSkill(lesson ? { name: lesson } : { request: `${name} ${wanted}` });
+        if (lesson && !skill) throw new Error("Não existe um procedimento com esse nome.");
         const { research, ahead } = await store.add({
+          ...(skill && { state: { skill } }),
           kind, title: name.slice(0, 120), task: wanted.slice(0, 6000), minutes: time, sessionKey: conversation.sessionKey, links: conversation.links(),
           documents: ids, doneWhen: kind === "work" ? String(doneWhen ?? "").trim().slice(0, 1000) : "",
         });
-        return { started: progress(research), ...(ahead > 0 && { ahead, note: "Fazem-se um de cada vez: este espera pelos anteriores." }), ...(waiting && { paused: waiting }) };
+        return { started: progress(research), ...(skill && { follows: skill.name }), ...(ahead > 0 && { ahead, note: "Fazem-se um de cada vez: este espera pelos anteriores." }), ...(waiting && { paused: waiting }) };
       }
       const wanted = Number(id);
       const research = Number.isInteger(wanted) ? await store.get(wanted) : undefined;
