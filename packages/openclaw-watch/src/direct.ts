@@ -1,5 +1,5 @@
 import { capital, dayOf, END, followIn, plain, START, WHEN } from "@astro/openclaw-agenda/days";
-import { dayIn, sky, wetTimes, type Forecast } from "./weather.ts";
+import { dayIn, findPlace, sky, wetTimes, type Forecast, type Get, type Place } from "./weather.ts";
 
 const NOW = "agora|la fora|neste momento";
 const TIMES = `(?: (${WHEN}|${NOW}))?`;
@@ -62,4 +62,31 @@ export function weatherReply(message: string, forecast: Forecast, following: Wea
   return { kind, text: today
     ? `Agora ${Math.abs(Math.round(temperature)) === 1 ? "está" : "estão"} ${degrees(temperature)} em ${city}, ${withSky(forecast.now.code)}. Hoje a máxima é de ${degrees(that.max)}. ${wet}${wind}`
     : `${capital(day.name)}, em ${city}, ${sky(that.code)}, entre ${range}. ${wet}${wind}` };
+}
+
+const LIVES = new RegExp(`^${START}(?:(?:eu )?(?:agora )?(?:moro|vivo|resido)(?: agora)? (?:em|n[oa]s?)|(?:a )?minha (?:casa|morada) (?:e|fica) (?:em|n[oa]s?)) (.+?)(?: agora)?${END}$`);
+const MOVED = new RegExp(`^${START}(?:eu )?(?:agora )?(?:(?:me |ja )*mudei(?: me)?) (?:para|pra|pro) (?:[oa]s? )?(.+?)(?: (?:hoje|ontem|agora|n?est[ea] (?:semana|mes|ano)|n?[ao] (?:semana|mes|ano) passad[oa]))?${END}$`);
+/** Vêm depois de "moro em" e não são uma cidade. */
+const NOWHERE = /\b(?:casa|paz|apartamento|andar|familia|comunidade|uniao|harmonia|cidade|aldeia|vila$|campo$|uma?|interior|litoral|estrangeiro|hotel|quarto|rua|avenida|praca|bairro|perto|longe|sozinh[oa]|meus?|minhas?|com|sem|mas|porque|que|desde|ha|faz)\b/;
+
+/** "Moro em Braga": a cidade, como foi dita. Só quando a frase não diz mais nada. */
+export function homeSaid(message: string): { readonly name: string; readonly moved: boolean } | undefined {
+  if (message.length > 80 || /\?/.test(message)) return undefined;
+  const said = plain(message);
+  const lives = LIVES.exec(said)?.[1];
+  const name = lives ?? MOVED.exec(said)?.[1];
+  if (!name || name.length < 2 || name.split(" ").length > 5 || NOWHERE.test(name)) return undefined;
+  // Como ela o disse, com acentos: é assim que se procura.
+  const from = said.slice(0, ` ${said} `.lastIndexOf(` ${name} `)).split(" ").filter(Boolean).length;
+  const words = message.normalize("NFC").match(/[\p{L}\p{N}]+/gu) ?? [];
+  return { name: words.slice(from, from + name.split(" ").length).join(" "), moved: lives === undefined };
+}
+
+/** A cidade que ela disse, primeiro no país dela. Tem de ter esse nome: o serviço também devolve parecidos. */
+export async function homeIn(get: Get, { name, moved }: { readonly name: string; readonly moved: boolean }, country: string | undefined, signal: AbortSignal): Promise<Place | undefined> {
+  if (country && plain(country) === plain(name)) return undefined;
+  const same = (place: Place | undefined) => place && plain(place.name.split(",")[0]!) === plain(name) ? place : undefined;
+  const near = country ? same(await findPlace(get, `${name}, ${country}`, signal)) : undefined;
+  // "Mudei para" também se diz de um telemóvel ou de um clube: fora do país dela, decide o modelo.
+  return near ?? (moved ? undefined : same(await findPlace(get, name, signal)));
 }

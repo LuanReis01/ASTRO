@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { drafts, GAVE_UP, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_STUCK, promises, steady, undoneText, type StreamFn } from "../src/steady.ts";
+import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, nudgeGreeted, NUDGE_STUCK, promises, steady, undoneText, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -39,11 +39,11 @@ function model(...answers: Array<{ parts: Part[]; wait?: number; pause?: number 
   return { stream, requests };
 }
 
-async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: object[] = [], tools = ["web_search"]) {
+async function run(answers: Parameters<typeof model>, slowMs = 1_000, results: object[] = [], tools = ["web_search"], hers = "Quero notícias de Cuba") {
   const fake = model(...answers);
   const notes: string[] = [];
   const out = await steady(fake.stream, { slow: () => notes.push("lento"), promised: (again) => notes.push(again ? "outra vez" : "desistiu"), split: () => notes.push("separou"), stuck: () => notes.push("falhou tudo"), timed: () => undefined }, slowMs)(
-    { id: "m" } as never, { messages: [{ role: "user", content: "Quero notícias de Cuba", timestamp: 0 }, ...results], tools: tools.map((name) => ({ name })) } as never, {});
+    { id: "m" } as never, { messages: [{ role: "user", content: hers, timestamp: 0 }, ...results], tools: tools.map((name) => ({ name })) } as never, {});
   const events = [];
   for await (const event of out) events.push(event);
   const said = events.map((event) => event.type === "text_delta" ? event.delta : "").join("");
@@ -154,6 +154,20 @@ describe("o modelo gratuito faz o que diz", () => {
     assert.deepEqual((await run([{ parts: [text(draft)] }], 1_000, [{ role: "toolResult", isError: false, content: [{ type: "text", text: "{}" }] }], mail)).notes, []);
     for (const one of ["**Para:** rui@exemplo.pt\nChego tarde.", "Aqui está o rascunho:\nOlá, Rui.", "Preparei isto:\nAssunto: Atraso\nOlá, Rui."]) assert.equal(drafts(one), true, one);
     for (const one of ["A Marta escreveu sobre a reunião.", "Para ir a Lisboa, apanhe o comboio.", "Aqui está a previsão: não chove.", "Preparei a lista de compras.", "O e-mail do Rui pede o orçamento."]) assert.equal(drafts(one), false, one);
+  });
+
+  test("quem conta uma coisa não recebe só um cumprimento", async () => {
+    // Assim chegou "Eu moro em Braga." ao Gemma verdadeiro, e assim ele respondeu.
+    const sent = "[Wed 2026-12-30 10:19 GMT+0] Conversation info: x\n\nAgora: quarta-feira, às 10:19.\n\nEu moro em Braga.\n\nRuntime: agent=main | host=vm";
+    const hello = "Olá! Como posso ajudar você hoje?";
+    const saved = await run([{ parts: [text(hello)] }, { parts: [tool("astro_weather")] }], 1_000, [], ["astro_weather"], sent);
+    assert.equal(saved.requests[1]!.messages.at(-1)!.content, nudgeGreeted("Eu moro em Braga."));
+    assert.deepEqual([saved.said, saved.answer.stopReason], ["", "toolUse"]);
+    // Só se pede uma vez, e quem cumprimenta recebe o cumprimento.
+    assert.equal((await run([{ parts: [text(hello)] }, { parts: [text(hello)] }], 1_000, [], ["astro_weather"], sent)).said, hello);
+    for (const hers of ["Oi, tudo bem?", "Bom dia, ASTRO", "ASTRO", "Obrigado, era isso"]) assert.deepEqual((await run([{ parts: [text(hello)] }], 1_000, [], ["astro_weather"], hers)).notes, [], hers);
+    for (const one of [hello, "Olá! Como posso ajudar hoje?", "Oi, Luan! Em que posso ajudar?"]) assert.equal(greets(one), true, one);
+    for (const one of ["Olá! Amanhã chove em Lisboa.", "Guardei. Como posso ajudar mais?", "Oi! Tudo bem, e você?"]) assert.equal(greets(one), false, one);
   });
 
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {

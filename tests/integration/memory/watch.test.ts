@@ -77,6 +77,24 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 0);
   });
 
+  test("“moro em…” fica guardado e confirmado sem o modelo, e o modelo passa a saber", async () => {
+    await db.pool.query("truncate memory.weather_home");
+    const asked = model.requestCount();
+    await app.request("astro.mine", { runId: app.nextId("casa") });
+    await app.say("casa", "Eu moro em Lisboa.");
+    assert.equal(model.requestCount(), asked);
+    assert.deepEqual((await db.pool.query("select name from memory.weather_home")).rows, [{ name: LISBON.name }]);
+    for (let i = 0; i < 50 && !/Guardei/.test(await history("casa")); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(await history("casa"), /Guardei que você mora em Lisboa\. De manhã digo como vai estar o tempo, e aviso antes da chuva/);
+    await app.say("casa2", "Em que cidade eu moro?");
+    assert.match(model.lastRequest(), /Cidade da pessoa, guardada: Lisboa/);
+    // Uma cidade que não se encontra fica para o modelo.
+    await app.request("astro.mine", { runId: app.nextId("casa3") });
+    await app.say("casa3", "Moro em Xptolandia.");
+    assert.match(model.lastRequest(), /Xptolandia/);
+    assert.deepEqual((await db.pool.query("select name from memory.weather_home")).rows, [{ name: LISBON.name }]);
+  });
+
   test("vigia um preço e avisa na conversa quando baixa", async () => {
     await app.say("fone", script(`Me avise quando ${SHOP} baixar de 250 euros`, add()));
     assert.equal(app.approvals.length, 0);

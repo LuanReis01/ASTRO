@@ -164,7 +164,7 @@ describe("perguntas que o gratuito erra e passam para o Pro, até ao limite do d
   const all = (phrases: string[], expected: boolean) => assert.deepEqual(phrases.filter((phrase) => stumbles(phrase) !== expected), []);
   test("contas com três ou mais números, em algarismos ou por extenso", () => all([
     "Comprei quatro cadeiras a 35,50 e uma mesa a 189, com 25 euros de entrega. Quanto ficou?", "De 1250 euros, tiro 480 de renda, 96 de luz e água e 210 de comida. Quanto sobra?",
-    "ganho mil e quinhentos euros desconto onze por cento e treze de irs quanto recebo", "Quanto gasto para ir e voltar, são 313 quilómetros, o carro gasta 6,2 aos cem e a gasolina está a 1,74?",
+    "ganho mil e quinhentos euros desconto onze por cento e treze de irs quanto recebo", "São 240 quilômetros para lá e 240 para cá, o carro gasta 6,5 litros aos cem e a gasolina está a 1,70. Quanto gasto?", "Quanto gasto para ir e voltar, são 313 quilómetros, o carro gasta 6,2 aos cem e a gasolina está a 1,74?",
     "A conta da luz foi 68,40 em janeiro, 72,15 em fevereiro e 59,90 em março. Qual foi a média?",
   ], true));
   test("contar letras", () => all(["Quantas letras erre tem a palavra carregador?", "quantas vogais tem paralelepípedo"], true));
