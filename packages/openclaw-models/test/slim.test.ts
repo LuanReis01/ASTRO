@@ -213,12 +213,16 @@ describe("conjuntos que cada pedido abre logo", () => {
     ["Abre o Spotify", "pc"], ["Desfaz isso", "pc"], ["Minimiza o Spotify", "pc"], ["Vai chover amanhã?", "tempo"], ["Moro em Braga", "tempo"], ["Me avise quando baixar de 200 euros", "tempo"], ["Quais são as notícias de hoje?", "noticias"], ["Faz uma pesquisa de 10 minutos sobre baterias", "agentes"], ["Quais são os e-mails que precisam de mim?", "google"], ["O meu computador está ligado?", "pc"],
     ["Adiciona pão à lista", "tarefas"], ["Já paguei a renda", "tarefas"], ["O que falta fazer na mudança?", "tarefas"], ["Me ajuda a planejar a viagem", "tarefas"],
     ["Pesquisa o melhor aspirador até 200 euros", "agentes"], ["Lê https://example.com e resume", "agentes"], ["Compara estes dois contratos", "agentes"],
+    ["Faz uma pesquisa de 10 minutos sobre baterias", "trabalhos"], ["Prepara um dossiê sobre carros elétricos. Tens meia hora.", "trabalhos"], ["Já chega de pesquisar", "trabalhos"], ["Faz uma pausa nesse trabalho", "trabalhos"],
+    ["Pesquisa a fundo sobre bombas de calor", "trabalhos"], ["Quero um crítico, um defensor e um juiz", "trabalhos"], ["Me dá uma segunda opinião", "trabalhos"],
     ["Aprovo a segunda melhoria", "melhorias"], ["Há novidades?", "melhorias"], ["Me atualize sobre a situação de Cuba", "noticias"], ["Tens novidades sobre ti?", "melhorias"], ["Aprende como se faz o relatório", "procedimentos"], ["Esquece que eu gosto de café", "esquecer"],
     ["O que é que falamos ontem?", "conversas"], ["O que eu te disse sobre o carro?", "conversas"],
   ];
   for (const [text, group] of cases) test(`${text} → ${group}`, () => assert.ok(wanted([text]).has(group)));
 
   test("Há novidades? não abre as notícias", () => assert.ok(!wanted(["Há novidades?"]).has("noticias")));
+
+  test("uma pesquisa comum não leva os trabalhos longos", () => assert.ok(!wanted(["Pesquise o preço do arroz em Portugal"]).has("trabalhos")));
 
   for (const text of ["Olá, tudo bem?", "Que horas são?", "Qual é a capital da Austrália?", "Conta uma piada", "Quanto é 15% de 80?", "Obrigado!", "Quem escreveu Os Maias?"]) {
     test(`${text} → ${text.includes("escreveu") ? "só google" : "nenhum"}`, () =>

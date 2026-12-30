@@ -56,13 +56,24 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "agentes",
-    about: "pesquisar a fundo com um agente (comparar, decidir uma compra, ler um link); trabalhos longos em segundo plano, até 60 minutos; analisar documentos longos; discutir uma decisão com um crítico, um defensor e um juiz",
-    tools: ["astro_agent_research", "astro_long", "astro_agent_document", "astro_agent_plan", "astro_agent_debate"],
+    about: "pesquisar com um agente (comparar, decidir uma compra, ler um link); analisar documentos longos",
+    tools: ["astro_agent_research", "astro_agent_document", "astro_agent_plan"],
     words: words(
       "agente", "pesquis", "investig", "compar", "melhor(?:es)?(?![a-z])", "compr", "recomend", "a fundo", "aprofund", "detalh", "analis", "link", "https?:", "www", "site", "pagina", "artigo",
-      "documento", "pdf", "planej", "plane(?:ia|ar|ie)", "projeto", "relatorio", "estud", "minutos", "ja chega", "para com isso", "trabalho", "segundo plano", "trat(?:a|e) d", "prepar", "dossie", "paus", "continu", "retom", "decis", "decid", "critic", "defen[sd]", "juiz", "debat", "advogado", "contra", "segunda opiniao", "vale a pena",
+      "documento", "pdf", "planej", "plane(?:ia|ar|ie)", "projeto", "relatorio", "estud",
     ),
     sections: ["Agentes"],
+  },
+  {
+    // À parte dos agentes: são grandes, e uma pesquisa comum não precisa deles.
+    name: "trabalhos",
+    about: "trabalhos longos em segundo plano, até 60 minutos; discutir uma decisão com um crítico, um defensor e um juiz",
+    tools: ["astro_long", "astro_agent_debate"],
+    words: words(
+      "agente", "investig", "a fundo", "aprofund", "detalh", "relatorio", "estud", "minuto", "meia hora", "uma hora", "ja chega", "para com isso", "trabalho", "segundo plano", "trat(?:a|e) d", "prepar", "dossie", "paus", "continu", "retom",
+      "decis", "decid", "critic", "defen[sd]", "juiz", "debat", "advogado", "contra", "segunda opiniao", "vale a pena",
+    ),
+    sections: ["Trabalhos longos e debate"],
   },
   {
     name: "programas",
