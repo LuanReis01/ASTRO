@@ -14,8 +14,8 @@
     entries: {
       // Sem "workspace" aqui, o OpenClaw procurava a identidade em agents/astro/main e o ASTRO ficava sem ela.
       // Sem ferramentas de ficheiros não podia usar nenhuma "skill", e o OpenClaw procurava-as em cada mensagem.
-      main: { workspace: "/opt/astro/agents/astro", skills: [], tools: { deny: ["web_fetch"] } },
-      pesquisa: { workspace: "/opt/astro/agents/pesquisa", skills: [], tools: { allow: ["web_search", "web_fetch"] } },
+      main: { workspace: "/opt/astro/agents/astro", skills: [], tools: { deny: ["astro_web_read"] } },
+      pesquisa: { workspace: "/opt/astro/agents/pesquisa", skills: [], tools: { allow: ["web_search", "astro_web_read"] } },
       documentos: { workspace: "/opt/astro/agents/documentos", skills: [], tools: { allow: ["astro_document_pages"] } },
       tarefas: { workspace: "/opt/astro/agents/tarefas", skills: [], tools: { allow: ["astro_tasks"] } },
     },
@@ -56,7 +56,7 @@
     allow: [
       "web_search",
       // Só os agentes as veem: ver "entries", acima.
-      "web_fetch",
+      "astro_web_read",
       "astro_document_pages",
       "astro_agent_research",
       "astro_research_long",
@@ -110,9 +110,8 @@
     // Gratuita e sem conta (ver docs/adr/0017-pesquisa-na-internet.md). O fornecedor tem de estar
     // escrito: sem ele, alguns modelos usam a sua própria pesquisa, que não passa pelos plugins, e
     // a memória não saberia que a conversa leu conteúdo externo.
-    // Uma página inteira gastaria depressa o limite do plano: lê-se o começo. Uma que não responda
-    // em 8 segundos troca-se por outra: os 30 do OpenClaw eram metade do tempo de uma pesquisa.
-    web: { search: { enabled: true, provider: "parallel-free", maxResults: 5 }, fetch: { enabled: true, maxChars: 12000, maxCharsCap: 12000, timeoutSeconds: 8 } },
+    // As páginas abre-as o astro_web_read, várias ao mesmo tempo: o web_fetch só abre uma de cada vez.
+    web: { search: { enabled: true, provider: "parallel-free", maxResults: 5 }, fetch: { enabled: false } },
     // As mensagens de voz são transcritas na própria VM, pelo serviço astro-voz.
     media: {
       models: [

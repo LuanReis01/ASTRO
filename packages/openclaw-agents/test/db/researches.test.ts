@@ -23,7 +23,7 @@ describe("pesquisas longas", () => {
     resting: () => resting, clock: () => "Agora", warn: () => {},
     async work(order) {
       orders.push(order);
-      const run: Run = { agent: "pesquisa", seen: new Seen(), calls: new Map(), texts: new Map([[PAGE, "O X custa 199 euros"]]), offline: order.offline ?? false };
+      const run: Run = { agent: "pesquisa", seen: new Seen(), calls: new Map(), texts: new Map([[PAGE, "O X custa 199 euros"]]), offline: order.offline ?? false, turns: 0 };
       return { report: await act(stageOf(order), order), run };
     },
   });

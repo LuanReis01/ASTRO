@@ -3,7 +3,7 @@
  * tentar manipulá-lo, por isso não tem mais nada: nem memória, nem e-mail, nem outras conversas.
  */
 export const AGENT_TOOLS = {
-  pesquisa: ["web_search", "web_fetch"],
+  pesquisa: ["web_search", "astro_web_read"],
   documentos: ["astro_document_pages"],
   tarefas: ["astro_tasks"],
 } as const satisfies Readonly<Record<string, readonly string[]>>;

@@ -1,4 +1,5 @@
 import { agentOf, ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { MOST_IN_ALL } from "./ahead.ts";
 import type { Run } from "./runs.ts";
 
 export interface GuardCall {
@@ -20,13 +21,15 @@ export interface GuardResult {
 export const RESEARCH = "astro_agent_research";
 export const DOCUMENT = "astro_agent_document";
 export const PAGES = "astro_document_pages";
+/** Pesquisa e abre páginas de uma só vez. Só o agente de pesquisa a tem. */
+export const READ = "astro_web_read";
 export const PLAN = "astro_agent_plan";
 export const TASKS = "astro_tasks";
 export const LONG = "astro_research_long";
 export const TOOLS = [RESEARCH, LONG, DOCUMENT, PLAN, TASKS];
 
 /** Limites de cada trabalho, para um agente às voltas não gastar o plano do dono. */
-const MOST_CALLS: Readonly<Record<string, number>> = { web_search: 8, web_fetch: 12, [PAGES]: 20, [TASKS]: 12 };
+const MOST_CALLS: Readonly<Record<string, number>> = { web_search: MOST_IN_ALL.web_search, [READ]: 8, [PAGES]: 20, [TASKS]: 12 };
 
 const block = (reason: string): GuardResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 
@@ -36,16 +39,13 @@ const changes = (toolName: string, params: Readonly<Record<string, unknown>>) =>
 
 export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, runOf: (sessionKey: string | undefined) => Run | undefined) {
   /** O que um agente faz dentro do trabalho que lhe foi entregue. */
-  const inside = ({ toolName, params, runId, toolCallId, sessionKey }: GuardCall): GuardResult | undefined => {
+  const inside = ({ toolName, runId, toolCallId, sessionKey }: GuardCall): GuardResult | undefined => {
     const run = runOf(sessionKey);
     if (!run) return block("este agente só trabalha a pedido do ASTRO.");
     if (run.offline) return block("nesta etapa não use ferramentas. Responda com o que recebeu.");
     const count = (run.calls.get(toolName) ?? 0) + 1;
     run.calls.set(toolName, count);
-    if (count > (MOST_CALLS[toolName] ?? 0)) return block("você chegou ao limite de consultas deste trabalho. Responda com o que já tem e diga o que faltou.");
-    if (toolName === "web_fetch" && !run.seen.allows(String(params["url"]))) {
-      return block("só pode abrir um endereço que apareceu em um resultado ou em uma página já lida, copiado tal e qual.");
-    }
+    if (count > (MOST_CALLS[toolName] ?? 0) || ++run.turns > (run.most ?? Infinity)) return block("você chegou ao limite de consultas deste trabalho. Responda com o que já tem e diga o que faltou.");
     // A autorização para mexer na lista foi dada quando o trabalho começou.
     if (toolName === TASKS && toolCallId !== undefined) recordApproval(runId, toolCallId);
     return undefined;

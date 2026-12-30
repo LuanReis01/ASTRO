@@ -3,7 +3,7 @@
   "name": "ASTRO Agents",
   "description": "Agentes especializados e lista de tarefas",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_agent_research", "astro_research_long", "astro_agent_document", "astro_agent_plan", "astro_tasks", "astro_document_pages"] },
+  "contracts": { "tools": ["astro_agent_research", "astro_research_long", "astro_agent_document", "astro_agent_plan", "astro_tasks", "astro_document_pages", "astro_web_read"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }
