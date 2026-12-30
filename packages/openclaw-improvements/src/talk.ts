@@ -1,6 +1,6 @@
 /** Durante este tempo, "todas" ou "a segunda" ainda é sobre as propostas. */
 const STILL_MS = 10 * 60_000;
-const ABOUT = /novidade|melhoria|melhor(?:ar|e)(?![a-z])|propost|aprov|recus|rejeit|implement|atualizac|funcionalidade/;
+const ABOUT = /novidade|atualiz|melhoria|melhor(?:ar|e)(?![a-z])|propost|aprov|recus|rejeit|implement|atualizac|funcionalidade/;
 
 export const HOW_TO_DECIDE = "Se o usuário quiser uma, várias ou todas, chame approve já, uma vez para cada uma, com o número e o título. "
   + "A autorização aparece na tela dele. Sem essa chamada nada fica registrado: nunca diga que registrou.";

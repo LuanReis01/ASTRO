@@ -31,10 +31,14 @@ memoria_guardar() { # memoria_guardar FICHEIRO
   como_astro pg_dump --format=custom --schema=memory astro >"$1"
 }
 
-# Enche uma base nova a partir de uma cópia. Não toca na que está em uso.
-memoria_carregar() { # memoria_carregar FICHEIRO BASE
+# Enche uma base nova a partir de uma cópia, tal como ela estava. Não toca na que está em uso.
+memoria_encher() { # memoria_encher FICHEIRO BASE
   como_postgres dropdb --if-exists "$2" 2>/dev/null
-  memoria_base "$2" && como_astro pg_restore --exit-on-error --single-transaction --no-owner -d "$2" <"$1" && memoria_atualizar "$2"
+  memoria_base "$2" && como_astro pg_restore --exit-on-error --single-transaction --no-owner -d "$2" <"$1"
+}
+
+memoria_carregar() { # memoria_carregar FICHEIRO BASE
+  memoria_encher "$1" "$2" && memoria_atualizar "$2"
 }
 
 memoria_factos() { como_astro psql -qAtX -d astro -c 'select count(*) from memory.facts where superseded_at is null' 2>/dev/null; }

@@ -1,0 +1,11 @@
+[Unit]
+Description=ASTRO: procurar uma versão nova, já testada
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/etc/astro/atualizar.env
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/astro atualizar procurar
+TimeoutStartSec=15min
+Nice=10

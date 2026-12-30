@@ -1,0 +1,8 @@
+[Unit]
+Description=ASTRO: instalar a versão que o dono autorizou, e voltar atrás se falhar
+
+[Service]
+Type=oneshot
+# O instalador precisa de mandar na máquina. Só instala o que o root já descarregou e confirmou.
+ExecStart=/usr/local/bin/astro atualizar instalar
+TimeoutStartSec=2h

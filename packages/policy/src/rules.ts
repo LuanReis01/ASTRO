@@ -103,7 +103,7 @@ export const RULES: Rules = {
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar. O que ela pede por palavras suas
   // (suggest) segue sem cartão, como ela quis: o plugin confirma que foi ela, e o que se constrói é só uma proposta de código.
-  astro_improvements: { actions: { list: 1, search: 1, suggest: 1, reject: 1, approve: 2 } },
+  astro_improvements: { actions: { list: 1, search: 1, suggest: 1, reject: 1, approve: 2, install: 2 } },
 
   // O agente do Windows só conhece estas ações, e a lista do que pode abrir está no PC. Fechar é como carregar no X.
   astro_pc: {

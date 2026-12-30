@@ -1,0 +1,8 @@
+[Unit]
+Description=ASTRO: o dono autorizou uma atualização
+
+[Path]
+PathExists=/var/lib/astro/atualizacao/pedido
+
+[Install]
+WantedBy=paths.target

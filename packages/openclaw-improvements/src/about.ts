@@ -23,6 +23,7 @@ const TODAY = [
   "estado do próprio ASTRO: \"relatório de sistemas\" respondido na hora, e aviso sozinho quando algo avaria (memória, voz, casa, rede, disco, cópias, Google) e quando volta",
   "escolha automática entre modelos gratuitos (Gemma na Cloudflare, ChatGPT) e o Claude Pro",
   "quando lhe pedem algo que ainda não sabe fazer, envia o pedido ao Claude na nuvem, que escreve a função, e avisa quando ela chega",
+  "atualizações: avisa quando há uma versão nova já testada, instala-a com um sim e volta sozinho à anterior se falhar",
   "três níveis de autorização, com PIN para apagar e para o que é crítico, lista de pedidos por autorizar, registro de ações e parada de emergência por voz, na página e na VM",
 ];
 
@@ -31,7 +32,7 @@ const LIMITS = [
   "nada pago, com cartão, período de teste ou limite grátis pequeno: só código aberto ou serviços realmente grátis",
   "nada que precise de GPU ou de comprar equipamento: a VM é ARM64 com 2 CPUs e 12 GB, partilhados com tudo o resto",
   "nada que envie a memória, a voz ou os e-mails da pessoa para outro serviço",
-  "nada que tire autorizações ou deixe o ASTRO alterar-se sozinho",
+  "nada que tire autorizações ou deixe o ASTRO alterar-se sem o sim da pessoa",
   "não trocar OpenClaw, PostgreSQL, Tailscale, Home Assistant ou n8n; já foram recusados: Gemini, Nemotron, FreeLLMAPI, clicar e escrever nos programas do PC",
 ];
 

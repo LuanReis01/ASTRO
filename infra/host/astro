@@ -21,6 +21,8 @@ MANTER_COPIAS=14
 . "$HOST/voz.sh"
 # shellcheck source=casa.sh
 . "$HOST/casa.sh"
+# shellcheck source=atualizar.sh
+. "$HOST/atualizar.sh"
 
 erro() { echo "ERRO: $*" >&2; exit 1; }
 ok() { echo "OK: $*"; }
@@ -491,7 +493,7 @@ copia_criar() (
   install -d -m 700 "$tmp/astro" "$tmp/astro/policy"
   memoria_guardar "$tmp/astro/memoria.dump" || erro "Não foi possível copiar a memória."
   find "$DADOS/policy" -maxdepth 1 -type f -name 'audit.jsonl*' -exec cp -a {} "$tmp/astro/policy/" \;
-  for f in gateway.env modelo.env google.env melhorias.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
+  for f in gateway.env modelo.env google.env melhorias.env atualizar.env voz.env copia.pub alertas.url openclaw/modelo.json5; do
     if [[ -f $CFG/$f ]]; then install -D -m 600 "$CFG/$f" "$tmp/astro/etc/$f"; fi
   done
   if [[ -f $DADOS/pc/computador.json ]]; then install -D -m 600 "$DADOS/pc/computador.json" "$tmp/astro/pc.json"; fi
@@ -571,7 +573,7 @@ copia_repor() (
   mv "$estado" "$DADOS/openclaw"
   chown -R astro:astro "$DADOS/openclaw"
   chmod 700 "$DADOS/openclaw"
-  for f in gateway.env modelo.env google.env melhorias.env voz.env copia.pub alertas.url; do
+  for f in gateway.env modelo.env google.env melhorias.env atualizar.env voz.env copia.pub alertas.url; do
     if [[ -f $tmp/astro/etc/$f ]]; then install -m 600 "$tmp/astro/etc/$f" "$CFG/$f"; fi
   done
   install -m 640 -g astro "$tmp/astro/etc/openclaw/modelo.json5" "$CFG/openclaw/modelo.json5"
@@ -827,6 +829,8 @@ Uso: sudo astro COMANDO
   google testar | desligar   Confirma a ligação | retira o acesso
   melhorias                  Liga a tarefa do Claude que constrói as melhorias aprovadas
   melhorias testar | desligar   Confirma o acesso | apaga-o
+  atualizar                  Deixa o ASTRO saber de versões novas e instalá-las quando dizes que sim
+  atualizar procurar | desligar   Vê já se há uma | deixa de procurar
   casa luz | alexa           Liga as luzes do Smart Life | a Alexa
   casa testar | desligar     Confirma as ligações | retira tudo
   copia chave                Cria a chave que cifra as cópias de segurança
@@ -846,7 +850,7 @@ comando=$1
 shift
 case $comando in
   estado) cmd_estado ;;
-  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -u astro-casa-contas -u "astro-oficina*" -n 80 --no-pager ;;
+  registos) journalctl -u astro-gateway -u astro-voz -u astro-monitor -u astro-backup -u astro-casa -u astro-casa-contas -u astro-procurar -u astro-atualizar -u "astro-oficina*" -n 80 --no-pager ;;
   travar) cmd_travar ;;
   soltar) cmd_soltar ;;
   pin) cmd_pin "$@" ;;
@@ -862,6 +866,7 @@ case $comando in
   ecra) cmd_ecra "$@" ;;
   google) cmd_google "$@" ;;
   melhorias) cmd_melhorias "$@" ;;
+  atualizar) cmd_atualizar "$@" ;;
   casa) cmd_casa "$@" ;;
   alertas) cmd_alertas ;;
   auditoria) oc security audit ;;

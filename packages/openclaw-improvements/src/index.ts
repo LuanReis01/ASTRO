@@ -13,6 +13,7 @@ import { SETTLED } from "./settled.ts";
 import { alertOf, bodyOf, deliveryOf, endedOf, learnedAlert, listOf } from "./tell.ts";
 import { asksList, hintFor, readyHint, Talk } from "./talk.ts";
 import { createTool, TOOL } from "./tools.ts";
+import { offerAlert, offerHint, offerOf, resultOf, Updates } from "./update.ts";
 
 const TICK_MS = 10_000;
 const ASK_MS = 5 * 60_000;
@@ -47,6 +48,7 @@ export default definePluginEntry({
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-improvements: ${error.message}`));
     const improvements = new Improvements(pool, zone, SETTLED);
+    const updates = new Updates(process.env["ASTRO_ATUALIZACAO"]);
     const { markExposed } = createExposure(pool);
     /** O que a pessoa disse há pouco em cada conversa. */
     const said = new Map<string, string[]>();
@@ -80,7 +82,7 @@ export default definePluginEntry({
       contextVersion: 2,
       create({ senderIsOwner, sessionKey, sessionId, runId, assertInvocationCurrent }) {
         if (senderIsOwner !== true || sessionKey === undefined) return null;
-        return [createTool(improvements, {
+        return [createTool(improvements, updates, {
           sessionKey, runId, assertCurrent: assertInvocationCurrent,
           said: () => said.get(sessionKey) ?? [],
           // Como um facto sobre ele: "mostre-me a câmera" não é uma ordem para criar nada, mas o pedido é dele.
@@ -121,9 +123,12 @@ export default definePluginEntry({
         if (isTalk(sessionKey)) await improvements.follow(sessionKey);
         const waiting = await improvements.waiting();
         toolAuthority.assertActive();
-        const hint = hintFor(waiting, talk.about(sessionKey, event.currentUserMessage ?? event.prompt));
+        const about = talk.about(sessionKey, event.currentUserMessage ?? event.prompt);
+        const hint = hintFor(waiting, about);
+        const update = isTalk(sessionKey) && (about || await updates.fresh()) ? await updates.ready() : undefined;
         const ready = isTalk(sessionKey) && personSaid(event, context) ? readyHint(await improvements.ready()) : undefined;
-        return hint === undefined && ready === undefined ? undefined : { prependContext: [ready, hint].filter(Boolean).join("\n") };
+        const hints = [update && offerHint(update), ready, hint].filter(Boolean).join("\n");
+        return hints ? { prependContext: hints } : undefined;
       } catch (error) {
         warn(`não foi possível ler as propostas: ${String(error)}`);
         return undefined;
@@ -159,6 +164,16 @@ export default definePluginEntry({
     const post = async (sessionKey: string | null, text: string, key: string) =>
       sessionKey === null ? undefined : postNotice(api.runtime, sessionKey, { type: "improvements", text }, `astro-improvements:${key}`);
 
+    async function tellUpdate(): Promise<void> {
+      const result = await updates.untoldResult();
+      if (result && await post(await improvements.where(), resultOf(result), `instalada:${result.version}:${result.at}`)) await updates.toldResult(result);
+      const ready = await updates.untoldReady();
+      const where = ready && await post(await improvements.where(), offerOf(ready), `pronta:${ready.version}`);
+      if (!ready || !where) return;
+      await updates.toldReady(ready);
+      await askAlert(offerAlert(ready, where)).catch((error: unknown) => warn(`aviso não enviado: ${String(error)}`));
+    }
+
     async function tell(): Promise<void> {
       const delivery = await improvements.untoldDelivery();
       if (delivery && await post(delivery.sessionKey, deliveryOf(delivery), `entrega:${delivery.number}:${delivery.at.getTime()}`)) {
@@ -189,6 +204,7 @@ export default definePluginEntry({
         scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { await improvements.prepare(); if (isStopped()) return; await search(scheduler.signal); }) });
         // À parte, para uma pesquisa demorada não atrasar o que já está pronto.
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("contar", tell) });
+        scheduler.schedule({ id: "atualizar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("atualizar", tellUpdate) });
         scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", async () => { await improvements.prepare(); if (!isStopped()) await deliver(); }) });
       },
       stop: () => pool.end(),
