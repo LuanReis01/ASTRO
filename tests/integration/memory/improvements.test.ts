@@ -165,7 +165,7 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
   });
 });
 
-test("as três primeiras propostas, já resolvidas, fecham-se ao atualizar e a pessoa sabe-o", { timeout: 120_000 }, async () => {
+test("as propostas já resolvidas fecham-se ao atualizar e a pessoa sabe-o", { timeout: 120_000 }, async () => {
   const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
   await db.pool.query("insert into memory.improvement_plan (next_at, session_key) values (now() + interval '1 day', 'agent:main:fim')");
   const { rows: [run] } = await db.pool.query("insert into memory.improvement_runs (told_at) values (now()) returning id");
@@ -184,7 +184,7 @@ test("as três primeiras propostas, já resolvidas, fecham-se ao atualizar e a p
       return text.includes("Melhorias resolvidas") ? text : undefined;
     });
     assert.match(seen, /1\. ASTRO percebe.*já faço isso.*3\. Testar a versão nova.*não compensa/s);
-    assert.deepEqual((await db.pool.query("select status from memory.improvements order by number")).rows.map((row) => row.status), ["done", "done", "rejected"]);
+    assert.deepEqual((await db.pool.query("select status from memory.improvements order by number")).rows.map((row) => row.status), SETTLED.map(({ status }) => status));
   } finally {
     app.close();
     await gw.stop();
