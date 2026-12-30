@@ -22,15 +22,35 @@ export function bodyOf({ note, proposals }: News): string {
   ].join("\n\n");
 }
 
-export function deliveryOf({ number, title, state, url, note }: DeliveryNews): string {
+export function deliveryOf({ number, title, state, url, note, asked }: DeliveryNews): string {
+  if (state === "sent" && asked) {
+    return `🛠️ **${title}:** o Claude já está trabalhando nessa função, a melhoria ${number}. Pode acompanhar em ${url}. Costuma levar horas: precisa ser escrita, testada, revista e instalada. Quando eu souber fazer, aviso.`;
+  }
   return state === "sent"
     ? `🛠️ **Melhoria ${number}, ${title}:** entreguei ao Claude, que vai escrever e testar o código. Pode acompanhar em ${url}. No fim ele deixa uma proposta de alteração no GitHub, ou explica nesse endereço por que não vale a pena. Eu só mudo numa atualização.`
     : `🛠️ **Melhoria ${number}, ${title}:** não consegui entregar ao Claude: ${note}. Continua na lista. Para eu tentar outra vez, diga “aprova de novo a ${number}”.`;
 }
 
+/** Foi ele que a pediu, e ficou feita. */
+export const learned = (ended: readonly Ended[]) => ended.filter(({ status, words }) => status === "done" && words !== null);
+
 /** O que acabou com a atualização. */
-export const endedOf = (ended: readonly Ended[]) =>
-  ["🛠️ **Melhorias resolvidas**", ...ended.map(({ number, title, outcome }) => `**${number}. ${title}:** ${outcome}`)].join("\n\n");
+export function endedOf(ended: readonly Ended[]): string {
+  const mine = learned(ended);
+  const others = ended.filter((one) => !mine.includes(one));
+  return [
+    ...mine.map(({ title, outcome, words }) => `🛠️ **Já aprendi: ${title}.** ${outcome}\n\nO senhor tinha pedido: “${words!.replace(/\s+/g, " ")}”.`),
+    ...(mine.length ? [mine.length === 1 ? "Quer que eu faça agora?" : "Quer que eu faça alguma delas agora?"] : []),
+    ...(others.length ? ["🛠️ **Melhorias resolvidas**", ...others.map(({ number, title, outcome }) => `**${number}. ${title}:** ${outcome}`)] : []),
+  ].join("\n\n");
+}
+
+export function learnedAlert(ended: readonly Ended[], sessionKey: string): Alert | undefined {
+  const mine = learned(ended);
+  if (mine.length === 0) return undefined;
+  const titles = mine.map(({ title }) => title).join("; ");
+  return { title: "Já aprendi o que pediu", text: titles, spoken: `Senhor, já aprendi o que me pediu: ${titles}. Quer que eu faça agora?`, sessionKey };
+}
 
 const COUNTS = ["", "Há uma melhoria", "Há duas melhorias", "Há três melhorias", "Há quatro melhorias", "Há cinco melhorias"];
 /** A lista, dita sem o modelo: ele já a inventou. */

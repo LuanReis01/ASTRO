@@ -4,7 +4,7 @@ import { recordApproval } from "@astro/policy";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import type { Proposal } from "../../src/research.ts";
 import { Improvements } from "../../src/store.ts";
-import { alertOf, bodyOf, deliveryOf, endedOf, listOf } from "../../src/tell.ts";
+import { alertOf, bodyOf, deliveryOf, endedOf, learnedAlert, listOf } from "../../src/tell.ts";
 import { createTool } from "../../src/tools.ts";
 
 const LISBON = "Europe/Lisbon";
@@ -96,7 +96,7 @@ describe("propostas de melhoria", () => {
   test("aprovar exige a autorização da pessoa e o título certo; recusar não", async () => {
     await store.prepare(MONDAY);
     await store.finish([proposal("Voz"), proposal("Casa")], undefined);
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => [], expose: async () => {} }, false);
+    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => [], asked: () => false, paused: () => undefined, expose: async () => {} }, false);
     const approve = { action: "approve", number: 1, title: "Voz", adjustments: " só no PC " };
     await assert.rejects(tool.execute("c", approve), /Falta a autorização/);
     recordApproval("r", "c");
@@ -129,7 +129,7 @@ describe("propostas de melhoria", () => {
     assert.equal(await updated.claimDelivery(MONDAY), undefined, "a aprovada já não se entrega");
     assert.equal(await updated.decide(1, "Voz", "approved"), "ended");
     // Se ele voltar a pedir a que se pôs de parte, reiniciar não a fecha outra vez.
-    assert.equal((await updated.suggest("Casa", "quero mesmo isto")).status, "proposed");
+    assert.equal((await updated.suggest("Casa", "quero mesmo isto")).improvement.status, "proposed");
     const again = new Improvements(db.pool, LISBON, settled);
     await again.prepare(MONDAY);
     assert.deepEqual((await again.open()).map((p) => p.number), [2, 3, 4]);
@@ -140,7 +140,7 @@ describe("propostas de melhoria", () => {
     await store.prepare(MONDAY);
     let said: string[] = [];
     let exposed = 0;
-    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => said, expose: async () => { exposed++; } }, true);
+    const tool = createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {}, said: () => said, asked: () => false, paused: () => undefined, expose: async () => { exposed++; } }, true);
     const suggest = { action: "suggest", title: "Reconhecer a sua voz" };
     await assert.rejects(tool.execute("c", suggest), /do próprio usuário/);
     said = ["Quero aprovar por voz.", "Implemente também a opção reconhecimento por voz."];
@@ -160,6 +160,58 @@ describe("propostas de melhoria", () => {
     assert.equal(exposed, 1);
     assert.match(listOf(await store.open()), /\*\*2\. Casa\.\*\* Bom\..*Já aprovadas, e por construir: 1, Reconhecer a sua voz\./s);
     assert.match(listOf([]), /nenhuma melhoria/);
+  });
+
+  test("o que ele pediu agora segue sozinho, até três por dia, e o mesmo pedido não segue duas vezes", async () => {
+    await store.prepare(MONDAY);
+    const camera = await store.suggest("Mostrar a câmera", "Mostre-me a câmera.", { alone: true }, MONDAY);
+    assert.equal(camera.improvement.status, "approved");
+    assert.equal(await store.hasDelivery(MONDAY), true);
+    const again = await store.suggest("Ver imagens das câmeras", "E a câmera?", { alone: true }, MONDAY);
+    assert.deepEqual([again.improvement.number, again.alike], [1, true]);
+    assert.equal((await store.suggest("Ver imagens das câmeras", "Outra coisa.", { alone: true, different: true }, MONDAY)).improvement.number, 2);
+    assert.equal((await store.suggest("Tocar Spotify", "Toque música.", { alone: true }, MONDAY)).improvement.status, "approved");
+    const fourth = await store.suggest("Pedir pizza", "Peça uma pizza.", { alone: true }, MONDAY);
+    assert.deepEqual([fourth.improvement.status, fourth.full], ["proposed", true]);
+    const tomorrow = new Date(MONDAY.getTime() + 24 * 3_600_000);
+    assert.equal((await store.suggest("Pedir pizza", "Peça uma pizza.", { alone: true }, tomorrow)).improvement.status, "approved", "no dia seguinte já pode seguir");
+    assert.equal((await store.claimDelivery(MONDAY))!.adjustments, "Mostre-me a câmera.");
+  });
+
+  test("uma proposta que veio da Internet não segue sem o cartão, mesmo que ele peça o mesmo", async () => {
+    await store.prepare(MONDAY);
+    await store.finish([proposal("Voz")], undefined);
+    assert.equal((await store.suggest("Voz", "quero voz", { alone: true }, MONDAY)).improvement.status, "proposed");
+    assert.equal(await store.hasDelivery(MONDAY), false);
+  });
+
+  test("quando a função que ele pediu chega, lembra-se do pedido em três mensagens e não mais", async () => {
+    await store.prepare(MONDAY);
+    await store.suggest("Mostrar a câmera", "Mostre-me a câmera.", { alone: true }, MONDAY);
+    const updated = new Improvements(db.pool, LISBON, [{ title: "Mostrar a câmera", status: "done", outcome: "Diga “mostre a câmera”." }]);
+    await updated.follow("agent:main:a");
+    const { ended } = (await updated.untoldEnded())!;
+    assert.match(endedOf(ended), /Já aprendi: Mostrar a câmera\..*“Mostre-me a câmera\.”.*Quer que eu faça agora\?/s);
+    assert.match(learnedAlert(ended, "agent:main:a")!.spoken!, /já aprendi.*Mostrar a câmera/);
+    assert.deepEqual(await updated.ready(), [], "ainda não lhe foi dito");
+    await updated.toldEnded([1]);
+    for (let i = 0; i < 3; i++) assert.deepEqual((await updated.ready()).map(({ words }) => words), ["Mostre-me a câmera."]);
+    assert.deepEqual(await updated.ready(), []);
+  });
+
+  test("a ferramenta só manda sozinha o que se prova ser dele, e diz a verdade sobre o tempo", async () => {
+    await store.prepare(MONDAY);
+    const make = (asked: boolean, linked: boolean, paused = false) => createTool(store, { sessionKey: "agent:main:a", runId: "r", assertCurrent: () => {},
+      said: () => ["Boa tarde.", "Mostre-me a câmera."], asked: () => asked, paused: () => paused ? { reason: "week" } : undefined, expose: async () => {} }, linked);
+    const suggest = async (title: string, tool: ReturnType<typeof make>) => (await tool.execute("c", { action: "suggest", title })).details as { status: string; note: string };
+    const [foreign, unlinked, sent, held] = [await suggest("Mostrar a câmera", make(false, true)), await suggest("Tocar Spotify", make(true, false)),
+      await suggest("Pedir pizza", make(true, true)), await suggest("Chamar táxi", make(true, true, true))];
+    assert.deepEqual([foreign, unlinked, sent, held].map(({ status }) => status), ["proposed", "proposed", "approved", "approved"]);
+    assert.match(foreign.note, /approve/);
+    assert.match(sent.note, /pode levar horas/);
+    assert.doesNotMatch(sent.note, /limite/);
+    assert.match(held.note, /quase no limite/);
+    assert.equal((await store.open())[0]!.adjustments, "Mostre-me a câmera.", "o cumprimento não sai da VM");
   });
 
   describe("entregar a quem constrói", () => {
