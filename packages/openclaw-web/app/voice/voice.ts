@@ -619,7 +619,7 @@ export class Voice {
       if (await this.#decide(this.#offer, wanted, answering, isCertain(heard, this.#personal?.names), audio)) return this.#settle();
     }
     const asks = asksPending(wanted);
-    if (asks || isVerdict(wanted) && (this.#store.get().run || this.#waiting(true).length)) {
+    if (asks || isVerdict(wanted) && (this.#asked || this.#store.get().run || this.#waiting(true).length)) {
       this.#voice = named ? level : this.#voice;
       this.#talking = true;
       this.#until = undefined;

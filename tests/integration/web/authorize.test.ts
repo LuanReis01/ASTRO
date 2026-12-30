@@ -11,6 +11,7 @@ import { hearing, openTalk } from "./browser.ts";
 import { enrol, OWNER, RATE, readWav, startFakeVoice, STRANGER, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
 
+const PLAIN = readWav(readFileSync(join(import.meta.dirname, "som", "e-amanha-vai-chover.wav")));
 const CALL = readWav(readFileSync(join(import.meta.dirname, "som", "astro-que-horas-sao.wav")));
 /** De tantos em tantos segundos alguém diz uma frase. O que ela diz combina-se durante o teste, e sem isso é um ruído. */
 const EVERY = 9;
@@ -31,7 +32,7 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
       if (ready()) return;
       await new Promise((ok) => setTimeout(ok, 100));
     }
-    assert.fail(`${what}: não aconteceu em ${seconds} s. Falas: ${voice.spoken.join(" | ")}. No ecrã: ${await page.locator("main").innerText()}`);
+    assert.fail(`${what}: não aconteceu em ${seconds} s. Gravações: ${voice.heard.map((one) => (one.length / RATE).toFixed(1)).slice(-8).join(", ")}. Falas: ${voice.spoken.slice(-8).join(" | ").slice(-600)}. No ecrã: ${await page.locator("main").innerText()}`);
   };
   const spoke = (text: string | RegExp, from = 0) => until(`dizer “${String(text)}”`, () => voice.spoken.slice(from).some((line) => typeof text === "string" ? line === text : text.test(line)));
   /** Uma fala inteira, que se pode transcrever por partes. */
@@ -54,6 +55,19 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
   const asks = () => page.getByText("Diga “eu autorizo” ou “eu recuso”");
   const card = () => page.getByRole("alertdialog");
 
+  /** Abre a página num navegador que ouve este ficheiro. */
+  const open = async (file: string) => {
+    const screen = hearing(file);
+    browser = await screen.launch();
+    page = await (await browser.newContext(screen.options)).newPage();
+    await page.goto(`${serve.origin}/astro/`);
+    await page.getByRole("button", { name: "Pedir código" }).click();
+    await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
+    await openTalk(page);
+    await page.getByRole("button", { name: "Nova conversa" }).first().click();
+    await page.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
+  };
+
   before(async () => {
     [google, model, voice, serve] = await Promise.all([startFakeGoogle(), startFakeModel(), startFakeVoice(), startServe()]);
     gw = await startGateway({
@@ -70,15 +84,7 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
     await gw.say("casa", script("Responda", mail("rui@example.com")));
 
     voice.speakFor(0.3);
-    const screen = hearing(file);
-    browser = await screen.launch();
-    page = await (await browser.newContext(screen.options)).newPage();
-    await page.goto(`${serve.origin}/astro/`);
-    await page.getByRole("button", { name: "Pedir código" }).click();
-    await gw.cli("pair", (await page.locator(".command").innerText()).split(" ").at(-1)!, "--yes");
-    await openTalk(page);
-    await page.getByRole("button", { name: "Nova conversa" }).first().click();
-    await page.getByRole("button", { name: "Ouvir a palavra ASTRO" }).click();
+    await open(file);
     await until("pedir os avisos", () => voice.spoken.length >= 2);
   });
   after(async () => {
@@ -144,5 +150,21 @@ describe("“eu autorizo” e “eu recuso” numa conversa falada", { timeout: 
     await say("Astro, eu autorizo.");
     await spoke("Não há nada à espera da sua autorização.", from);
     await spoke(/Fim da história/, from);
+  });
+
+  test("dito logo a seguir a um pedido, também não passa por continuação dele", async () => {
+    await browser.close();
+    const sound = Float32Array.from({ length: 45 * RATE }, () => (Math.random() - 0.5) * 0.002);
+    CALL.forEach((s, i) => { sound[10 * RATE + i]! += s; });
+    PLAIN.forEach((s, i) => { sound[Math.round(10.9 * RATE) + CALL.length + i]! += s; });
+    const file = join(dir, "logo.wav");
+    writeFileSync(file, wav(sound));
+    voice.onlyHears();
+    voice.expect(`Astro, ${answer("Liga a música.", { text: "Já está a tocar.", pauseMs: 3_000 })}`, "Eu autorizo.");
+    const from = voice.spoken.length;
+    await open(file);
+    await spoke("Não há nada à espera da sua autorização.", from);
+    await spoke("Já está a tocar.", from);
+    assert.deepEqual(await page.locator(".said").allInnerTexts(), ["Liga a música."]);
   });
 });
