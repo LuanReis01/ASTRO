@@ -29,6 +29,8 @@ export interface Outgoing {
   readonly text: string;
   readonly docs: readonly Doc[];
   readonly failed: boolean;
+  /** O que a pessoa disse logo antes, se isto for a continuação. */
+  readonly before?: string | undefined;
   /** A conversa a que se destina. Numa nova, só se sabe depois de criada. */
   chat?: string;
 }
@@ -529,14 +531,14 @@ export class Store {
   // --- Escrever ---
 
   /** Diz se chegou ao Gateway. */
-  async send(text: string, id: string = crypto.randomUUID()): Promise<boolean> {
+  async send(text: string, id: string = crypto.randomUUID(), before?: string): Promise<boolean> {
     // Escrito ou falado, não espera pelo modelo.
     if (isStopAll(text)) return this.stopAll();
     // Quem fala não vê que um ficheiro ainda está a subir.
     await Promise.all(this.#uploads.values());
     const docs = this.#state.attached.flatMap(({ doc }) => doc ?? []);
     if (docs.length) this.#set({ attached: this.#state.attached.filter(({ doc }) => !doc) });
-    return this.#deliver({ id, text: text || defaultRequest(docs), docs, failed: false });
+    return this.#deliver({ id, text: text || defaultRequest(docs), docs, failed: false, before });
   }
 
   async retry(id: string): Promise<void> {
@@ -596,7 +598,9 @@ export class Store {
         await this.#connection.request("astro.documents.attach", { ids: message.docs.map(({ id }) => id), sessionKey: key, sendId: message.id });
       }
       // Um pedido curto pode ter resposta sem o modelo: uma ordem para a casa, o tempo ou a agenda. Só ao dono.
-      if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
+      // Uma continuação é com o modelo, que sabe o que veio antes.
+      if (message.before) await this.#connection.request("astro.voice.before", { sendId: message.id, text: message.before }).catch(console.error);
+      else if (message.text.length <= 80 && !message.docs.length) this.#connection.request("astro.mine", { runId: message.id }).catch(() => undefined);
       await this.#connection.request("chat.send", {
         sessionKey: key, idempotencyKey: message.id, message: message.text,
         // Um texto começado por "/" é uma mensagem, não um comando do OpenClaw fora da política do ASTRO.

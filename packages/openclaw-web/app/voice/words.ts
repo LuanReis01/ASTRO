@@ -120,6 +120,8 @@ export class Sentences {
 
   /** O texto todo até agora. Devolve só as frases novas que já acabaram. */
   push(text: string): string[] {
+    // O Gateway limpa o texto entre passos, e às vezes também no fim: numa resposta curta, dizia-se "Fica" e depois "o lembrete".
+    if (!text.trim()) return this.pause();
     // Um passo novo da resposta recomeça o texto.
     // Do que ainda não se disse basta o princípio: o fim pode mudar enquanto chega.
     const known = this.#seen.slice(0, Math.max(this.#at, SAME)).trim();
