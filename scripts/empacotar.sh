@@ -30,5 +30,6 @@ for agente in agents/*/; do
   cp "$agente"*.md "$tmp/astro/$agente"
 done
 echo "$versao" >"$tmp/astro/VERSAO"
+git log -1 --format=%ct >"$tmp/astro/DATA"
 tar -C "$tmp" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$(git log -1 --format=%ct)" -c astro | gzip -n >dist/astro-instalador.tar.gz
 echo "dist/astro-instalador.tar.gz ($versao)"

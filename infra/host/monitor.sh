@@ -15,6 +15,9 @@ falhas=$(cat "$estado/falhas" 2>/dev/null || echo 0)
 if [[ -e /var/lib/astro/policy/brake ]]; then
   problema travao "Travão de emergência puxado: o ASTRO está parado."
   falhas=0
+elif [[ $(systemctl is-active astro-atualizar) == activating ]]; then
+  # O dono sabe que ele fica uns minutos sem responder.
+  falhas=0
 elif curl -fsS -m 10 -o /dev/null http://127.0.0.1:18789/readyz 2>/dev/null; then
   falhas=0
 else

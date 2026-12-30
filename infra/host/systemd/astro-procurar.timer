@@ -1,0 +1,10 @@
+[Unit]
+Description=ASTRO: procurar uma versão nova de meia em meia hora
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=30min
+RandomizedDelaySec=2min
+
+[Install]
+WantedBy=timers.target
