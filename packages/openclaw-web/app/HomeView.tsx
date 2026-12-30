@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ago, schedule, stateOf, type Appliance, type House, type Routine, type Status } from "./panel.ts";
 import { Stale, Sure, useReading, Waiting, type ViewProps } from "./Panel.tsx";
-import type { Acted } from "./store.ts";
+import type { Acted, Store } from "./store.ts";
 import { step } from "./words.ts";
 
 /** Depois de a pessoa largar o brilho, o tempo até mandar. */
@@ -42,6 +42,15 @@ export function HomeView({ store, online }: ViewProps) {
               {data.others.length > 0 && <p className="quiet">Nas suas contas também há aparelhos que não sei controlar: {data.others.join(", ")}.</p>}
               <p className="quiet">Um aparelho novo aparece aqui sozinho, depois de ligado no aplicativo da marca.</p>
             </section>
+            {data.cameras.length > 0 && (
+              <section aria-label="Câmeras">
+                <h2>Câmeras</h2>
+                <ul className="rows">
+                  {data.cameras.map((camera) => <CameraRow key={camera.id} camera={camera} store={store} online={online} />)}
+                </ul>
+                <p className="quiet">É a imagem deste momento. Gravações antigas ficam no aplicativo da marca.</p>
+              </section>
+            )}
             <section aria-label="Rotinas">
               <h2>Rotinas</h2>
               {!data.routines ? <p className="problem">Não consegui ler as rotinas.</p>
@@ -101,6 +110,49 @@ function DeviceRow({ device, online, onSet }: { device: Appliance; online: boole
           <input type="range" min={1} max={100} value={wanted ?? level ?? 1} disabled={!usable} aria-label={`${LEVEL[kind]}: ${name}`} onChange={(event) => slide(Number(event.target.value))} />
         </label>
       )}
+    </li>
+  );
+}
+
+type CameraOf = Extract<House, { installed: true }>["cameras"][number];
+
+/** Desenha numa tela em vez de um <img>: assim a página continua sem aceitar imagens de endereços. */
+function CameraRow({ camera: { id, name, available, recording }, store, online }: { camera: CameraOf; store: Store; online: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [seenAt, setSeenAt] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const look = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      const { type, data } = await store.picture(id);
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], { type }));
+      const target = canvas.current;
+      if (target) {
+        target.width = image.width;
+        target.height = image.height;
+        target.getContext("2d")!.drawImage(image, 0, 0);
+        setSeenAt(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+      }
+      image.close();
+    } catch (error) {
+      console.error(error);
+      setFailed(true);
+    }
+    setBusy(false);
+  };
+  return (
+    <li>
+      <div className="line">
+        <div className="body">
+          <p className="what">{name}</p>
+          <p className="quiet">{!available ? "Sem resposta" : recording ? "Gravando" : "Sem gravar"}{seenAt && ` · imagem das ${seenAt}`}</p>
+        </div>
+        <button disabled={!available || !online || busy} aria-label={`${seenAt ? "Atualizar" : "Ver agora"}: ${name}`} onClick={() => void look()}>{busy ? "Buscando…" : seenAt ? "Atualizar" : "Ver agora"}</button>
+      </div>
+      {failed && <p className="problem" role="alert">A câmera não mandou a imagem. Tente de novo.</p>}
+      <canvas ref={canvas} className="view" role="img" aria-label={`Imagem de ${name}`} hidden={!seenAt} />
     </li>
   );
 }

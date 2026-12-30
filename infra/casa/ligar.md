@@ -14,6 +14,10 @@ Depois da primeira vez, também se liga ou religa uma conta na página do ASTRO:
 
 O ASTRO controla luzes, tomadas, ventoinhas, estores e ar condicionado. Não abre portas, portões nem fechaduras.
 
+## Câmaras
+
+Uma câmara que esteja no Smart Life aparece na página, em **Dispositivos**. Carrega em **Ver agora** para ver a imagem desse momento. Só tu a vês: não passa pela IA nem fica guardada. As gravações antigas continuam na aplicação Smart Life. Câmaras de outras marcas não aparecem.
+
 ## Rotinas
 
 Diz ao ASTRO, por exemplo: "Cria a rotina Boa noite: apaga a luz, desliga a tomada e diz na Alexa até amanhã." Ele mostra os passos e tu autorizas uma vez. Depois:

@@ -131,10 +131,12 @@ const list = new Intl.ListFormat("pt-BR");
 
 /** Como se conta à pessoa. */
 export function newsOf({ devices, alexa, back = [] }: Welcome): string {
-  const names = (controllable: boolean) => devices.filter((one) => one.controllable === controllable).map(({ name }) => name);
+  const names = (controllable: boolean) => devices.filter((one) => !one.camera && one.controllable === controllable).map(({ name }) => name);
   const [ready, others] = [names(true), names(false)];
+  const cameras = devices.filter((one) => one.camera).map(({ name }) => name);
   return [
     ...(ready.length ? [`Encontrei ${list.format(ready)} e já dá para usar comigo.`] : []),
+    ...(cameras.length ? [`Encontrei ${list.format(cameras)}. A imagem se vê na página, em Dispositivos.`] : []),
     ...(back.length ? [`${list.format(back)} ${back.length > 1 ? "voltaram" : "voltou"} a responder e já dá para usar comigo.`] : []),
     ...(others.length ? [`Encontrei ${list.format(others)}, mas ainda não sei controlar.`] : []),
     ...(alexa === undefined ? [] : [alexa === "searching" ? "Pedi à Alexa para procurar também."

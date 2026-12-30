@@ -14,7 +14,7 @@ const TODAY = [
   "agente de programação: escreve programas em Python ou JavaScript, prova-os num serviço isolado da VM, sem rede, e guarda-os para voltar a correr",
   "lista de tarefas por projeto, com prazos, e projetos acompanhados com objetivo, diário e próximo passo",
   "ler PDFs, fotos, Word e planilhas enviados na página, e fazer documentos Word, Excel e PDF",
-  "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada",
+  "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada, e imagem de agora das câmeras do Smart Life na página",
   "ver a tela do PC a pedido, sem clicar nem escrever",
   "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",
   "aviso meia hora antes de cada compromisso do Google Calendar, com um resumo dos e-mails e da memória sobre ele",

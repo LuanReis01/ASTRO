@@ -79,6 +79,10 @@ describe("aparelhos novos", () => {
     assert.deepEqual(sent, []);
   });
 
+  test("uma câmera nova diz-se onde se vê, e não que se controla", () => {
+    assert.equal(newsOf({ devices: [{ key: "tuya:x", name: "Câmera da entrada", controllable: true, camera: true }] } as never), "Encontrei Câmera da entrada. A imagem se vê na página, em Dispositivos.");
+  });
+
   test("a pedido, conta logo os novos e a Alexa procura mesmo sem haver nenhum", async () => {
     const newcomers = start();
     await newcomers.watch(0);

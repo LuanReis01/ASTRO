@@ -40,6 +40,16 @@ const never = async () => { throw new Error("não devia ser chamado"); };
 const sources = { sync: never, linked: never, welcome: never, open: never };
 const book = { list: async () => [], save: never, remove: async () => false, run: async () => undefined };
 
+test("uma câmera é reconhecida, diz se está gravando e não conta como aparelho que não se controla", async () => {
+  const camera = (state: string) => ({ entity_id: "camera.sala", state, attributes: { friendly_name: "Câmera da sala" } });
+  for (const [state, available, recording] of [["recording", true, true], ["idle", true, false], ["streaming", true, false], ["unavailable", false, false]] as const) {
+    const { send } = house([camera(state) as unknown as ReturnType<typeof lamp>]);
+    const read = await readHome(send);
+    assert.deepEqual(read.cameras, [{ id: "camera.sala", name: "Câmera da sala", available, recording }]);
+    assert.deepEqual([read.appliances, read.others], [[], []]);
+  }
+});
+
 test("lê o estado de uma lâmpada", () => {
   assert.deepEqual(applianceOf(lamp("on", { brightness: 128, color_mode: "hs", rgb_color: [255, 0, 10] })), {
     id: "light.quarto", name: "Luz do quarto", kind: "light", available: true, on: true, level: 50, color: "#ff000a", can: ["level", "color", "kelvin"],
@@ -175,7 +185,7 @@ test("ligar uma conta avança passo a passo, e a senha nunca volta para a págin
     scan: async (code: string) => { if (code !== "certo") throw new LinkProblem("código errado"); return { flow: "f", qr: "q" }; },
     scanned: async () => undefined, cancel: async () => {}, health: async () => "linked" as const,
     login: async (login: object) => { seen.push(login); throw new Error("rebentou com segredo"); },
-    read: async () => ({ appliances: [], echoes: [], readings: [], routines: [], others: ["Sensor"], known: [] }),
+    read: async () => ({ appliances: [], echoes: [], cameras: [], readings: [], routines: [], others: ["Sensor"], known: [] }),
   };
   const logged: string[] = [];
   const linker = new Linker(accounts, () => ["101"], (line) => logged.push(line));

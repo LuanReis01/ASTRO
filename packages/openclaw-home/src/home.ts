@@ -59,6 +59,15 @@ export interface Echo {
 
 export interface Reading { readonly name: string; readonly value: string }
 
+/** Uma câmera só se vê, na página do dono. Não se controla. */
+export interface Camera {
+  readonly id: string;
+  readonly name: string;
+  readonly available: boolean;
+  /** O que a própria câmera diz: está gravando no cartão ou na conta dela. */
+  readonly recording: boolean;
+}
+
 /** Uma rotina feita na aplicação Alexa. */
 export interface AlexaRoutine { readonly id: string; readonly name: string }
 
@@ -68,11 +77,14 @@ export interface Known {
   readonly key: string;
   readonly name: string;
   readonly controllable: boolean;
+  /** Uma câmera só se vê. */
+  readonly camera?: true;
 }
 
 export interface House {
   readonly appliances: readonly Appliance[];
   readonly echoes: readonly Echo[];
+  readonly cameras: readonly Camera[];
   readonly readings: readonly Reading[];
   readonly routines: readonly AlexaRoutine[];
   /** Aparelhos que as contas trazem e que o ASTRO não sabe controlar. */
@@ -163,8 +175,10 @@ export async function readHome(send: Send): Promise<House> {
   const found: Array<Appliance & { platform: string }> = [];
   const echoes: Echo[] = [];
   const readings: Reading[] = [];
+  const cameras: Camera[] = [];
   const routines: AlexaRoutine[] = [];
   const known = new Set<string>();
+  const watched = new Set<string>();
   for (const entity of entities) {
     const state = stateOf.get(entity.entity_id);
     if (!state || entity.disabled_by || entity.hidden_by || entity.entity_category) continue;
@@ -174,6 +188,12 @@ export async function readHome(send: Send): Promise<House> {
     // Nas Alexas, "não incomodar" também aparece como um interruptor.
     if (KINDS.includes(domain) && !(domain === "switch" && alexa && type !== "outlet") && !(domain === "cover" && ENTRANCES.includes(type))) {
       found.push({ ...applianceOf(state), platform: entity.platform });
+    } else if (domain === "camera") {
+      cameras.push({
+        id: entity.entity_id, name: String(state.attributes["friendly_name"] ?? entity.entity_id),
+        available: state.state !== "unavailable", recording: state.state === "recording",
+      });
+      if (entity.device_id) watched.add(entity.device_id);
     } else if (domain === "sensor" && ["temperature", "humidity"].includes(type) && Number.isFinite(Number.parseFloat(state.state))) {
       readings.push({ name: String(state.attributes["friendly_name"] ?? entity.entity_id), value: `${state.state} ${String(state.attributes["unit_of_measurement"] ?? "")}`.trim() });
     } else if (alexa && domain === "button") {
@@ -193,13 +213,13 @@ export async function readHome(send: Send): Promise<House> {
   const appliances = found.filter((one) => one.platform !== "alexa_devices"
     || !found.some((other) => other.platform !== one.platform && other.kind === one.kind && plain(other.name) === plain(one.name)));
   return {
-    appliances: appliances.map(({ platform: _, ...one }) => one), echoes, readings, routines,
+    appliances: appliances.map(({ platform: _, ...one }) => one), echoes, cameras, readings, routines,
     others: devices.filter((device) => !known.has(device.id) && !device.disabled_by && device.entry_type !== "service")
       .flatMap((device) => nameOf(device) ?? []),
     known: devices.flatMap((device) => {
       const [account, id] = device.identifiers?.find(([domain]) => domain === "tuya" || domain === "alexa_devices") ?? [];
       if (id === undefined || device.disabled_by || device.entry_type === "service") return [];
-      return [{ key: `${account}:${id}`, name: nameOf(device) ?? "um aparelho sem nome", controllable: known.has(device.id) }];
+      return [{ key: `${account}:${id}`, name: nameOf(device) ?? "um aparelho sem nome", controllable: known.has(device.id), ...(watched.has(device.id) ? { camera: true as const } : {}) }];
     }),
   };
 }
