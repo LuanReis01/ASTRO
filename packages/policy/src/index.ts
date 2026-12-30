@@ -8,6 +8,7 @@ export {
 } from "./approvals.ts";
 export { keepUndo, lastDone, UNDO_KINDS, UNDO_MS, undoAll, type Done, type UndoKind } from "./undo.ts";
 export { allowedByPolicy, isStopped, offerStopped, offerVerdict, type PolicyCall } from "./verdict.ts";
+export { offerPrepare, prepareCall, type Prepare } from "./prepare.ts";
 export { answered, isMine, lastAnswered, markMine, takeAnswered } from "./mine.ts";
 export { saidAlready } from "./said.ts";
 export { bringsOutside, isTalk, personSaid } from "./turn.ts";

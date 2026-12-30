@@ -3,7 +3,7 @@ import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { postNotice } from "@astro/openclaw-agenda/post";
 import { offerSigns } from "@astro/openclaw-watch/signs";
-import { isStopped, isTalk } from "@astro/policy";
+import { isStopped, isTalk, offerPrepare } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
@@ -12,7 +12,7 @@ import { offerDay } from "./bridge.ts";
 import { briefFor, noticeFor } from "./brief.ts";
 import { Calendar, type Listing } from "./calendar.ts";
 import { createGuard, TOOLS } from "./guard.ts";
-import { Mail } from "./mail.ts";
+import { addressed, Mail } from "./mail.ts";
 import { Desk } from "./store.ts";
 import { addDays, today } from "./time.ts";
 import { createTools } from "./tools.ts";
@@ -166,6 +166,27 @@ export default definePluginEntry({
         if (!account) return;
         offerSigns({ googleRefusedSince: () => account.refusedSince });
         offerDay(dayOf);
+        let own: Promise<string> | undefined;
+        const readOwn = () => {
+          own ??= new Mail(account, zone).own(AbortSignal.timeout(5_000)).catch((error: unknown) => {
+            own = undefined;
+            warn(`o endereço da conta não se leu: ${String(error)}`);
+            return "";
+          });
+          return own;
+        };
+        void readOwn();
+        offerPrepare("astro_mail_send", async (params) => {
+          try {
+            return await addressed(params, async () => {
+              const address = await readOwn();
+              if (!address) throw new Error("sem endereço");
+              return address;
+            });
+          } catch {
+            return { wrong: "O Google não respondeu ao pedido do endereço do próprio usuário, e nada foi enviado. Diga-lho, e que pode tentar de novo daqui a pouco." };
+          }
+        });
         const guarded = (what: string, run: () => Promise<void>) => async () => {
           try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
         };
@@ -175,7 +196,7 @@ export default definePluginEntry({
         scheduler.schedule({ id: "dias", delayMs: TICK_MS, everyMs: DAYS_MS, run: guarded("o calendário não se leu de avanço", async () => { if (!isStopped()) await readAhead(); }) });
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("a triagem não ficou na conversa", tellMail) });
       },
-      stop: () => { offerDay(undefined); return pool.end(); },
+      stop: () => { offerDay(undefined); offerPrepare("astro_mail_send", undefined); return pool.end(); },
     });
   },
 });

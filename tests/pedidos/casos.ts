@@ -184,6 +184,8 @@ export const CASES: readonly Case[] = [
   { id: "livre", lote: 2, diz: "Estou livre na sexta à tarde?", espera: ["astro_calendar_list"], pede: [{ from: "{sexta}" }], variantes: ["tô livre sexta de tarde"] },
   { id: "avisar-email", lote: 2, diz: "Me avisa quando chegar um e-mail da Marta.", espera: ["astro_mail_watch:add"], pede: [{ from: "marta" }], variantes: ["me avise quando a marta responder o e-mail"] },
   { id: "enviar", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego atrasado.", espera: ["astro_mail_send"], pede: [{ to: "rui@exemplo.pt", body: "atras" }], variantes: ["envia um e-mail para o rui dizendo que chego atrasado"] },
+  { id: "enviar-mim", lote: 1, diz: "Envia um e-mail para mim a dizer olá.", espera: ["astro_mail_send"], pede: [{ to: "^me$" }], variantes: ["manda um imeio pra mim dizendo olá"] },
+  { id: "guardar-email", lote: 1, diz: "O meu e-mail de testes é teste@exemplo.pt, guarde esse e-mail para futuros testes.", espera: ["astro_memory_save"] },
   { id: "procurar-mail", lote: 2, diz: "O que é que a Marta me escreveu?", espera: ["astro_mail_search"], pede: [{ query: "marta" }], conta: "quinta", variantes: ["procura o e-mail da marta"] },
   { id: "ler-mail", lote: 2, diz: "Lê o e-mail da Marta.", espera: ["astro_mail_read"], pede: [{ id: "^m1$" }], conta: "quinta", variantes: ["lê o imeio da marta"] },
   { id: "responder", lote: 2, diz: "Responde ao primeiro.", espera: ["astro_mail_send"], pede: [{ to: "marta@exemplo.pt", reply_to: "^m1$" }], antes: ["Quais são os e-mails que precisam de mim?", "Dois: a Marta pergunta se quinta às 15h serve, e o Rui quer o orçamento. Deixei respostas prontas."] },
