@@ -1,4 +1,4 @@
-import { ask, consumeApproval, lastDone, recordApproval, undoAll, UNDO_KINDS, type Done, type UndoKind } from "@astro/policy";
+import { ask, consumeApproval, lastDone, ownerAsked, recordApproval, undoAll, UNDO_KINDS, type Done, type UndoKind } from "@astro/policy";
 import type { GuardResult } from "./guard.ts";
 
 export const UNDO = "astro_undo";
@@ -24,7 +24,7 @@ export class Undo {
     if (this.#chosen.size > MOST_WAITING) this.#chosen.delete(this.#chosen.keys().next().value!);
     // Uma página lida podia mandar desfazer, e sem a base de dados não se sabe se a houve. Numa lâmpada ou no volume não faz mal, e o resto pergunta-se.
     const free = actions.every((action) => action.free || !action.undo);
-    if (free || (sessionId !== undefined && !(await this.#isExposed(sessionId).catch(() => true)))) {
+    if (free || ownerAsked({ sessionId, runId, texts: [] }) || (sessionId !== undefined && !(await this.#isExposed(sessionId).catch(() => true)))) {
       recordApproval(runId, toolCallId);
       return undefined;
     }
@@ -44,11 +44,11 @@ export class Undo {
     const chosen = this.#chosen;
     return {
       name: UNDO, label: "Desfazer", catalogMode: "direct-only" as const,
-      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, compromissos do calendário, lista de tarefas, vigias, temas de notícias e documentos feitos. "
+      description: "Repõe como estava tudo o que a sua última ação mudou, até uma hora depois: aparelhos da casa, volume, janelas e arquivos movidos no PC, agenda, compromissos do calendário, lista de tarefas, vigias, temas de notícias, documentos feitos e o que guardou na memória. "
         + "Use quando a pessoa disser \"desfaz isso\" ou \"volta como estava\".",
       parameters: {
         type: "object", additionalProperties: false, required: ["what"],
-        properties: { what: { type: "string", enum: [...UNDO_KINDS], description: "Onde foi a ação a desfazer. agenda: lembretes. calendar: compromissos. Se foi em outro lugar, como e-mail ou memória, não dá: diga isso" } },
+        properties: { what: { type: "string", enum: [...UNDO_KINDS], description: "Onde foi a ação a desfazer. agenda: lembretes. calendar: compromissos. Se foi em outro lugar, como um e-mail, não dá: diga isso" } },
       },
       async execute(toolCallId: string, params: unknown) {
         assertCurrent();

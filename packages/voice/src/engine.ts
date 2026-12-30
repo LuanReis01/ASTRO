@@ -14,6 +14,8 @@ export interface Engine {
   transcribe(audio: Uint8Array, called?: boolean, signal?: AbortSignal): Promise<string>;
   /** Números que dizem como é a voz de quem falou, para comparar com outra. Nada, se falou pouco. */
   voiceprint(audio: Uint8Array): Promise<Float32Array | undefined>;
+  /** O mesmo para uma frase curta, como "eu autorizo", já sem os silêncios à volta. */
+  shortprint(audio: Uint8Array): Promise<Float32Array | undefined>;
   speak(text: string, format: Format): Promise<Buffer>;
   /** O mesmo, num WAV que chega à medida que é dito. */
   stream(text: string, signal: AbortSignal): AsyncIterable<Uint8Array>;
@@ -23,6 +25,8 @@ export const MAX_TEXT = 5_000;
 const THREADS = 2;
 /** Com menos som do que isto, duas vozes da mesma pessoa já não se parecem. */
 const ENOUGH = 1.5 * RATE;
+/** Sem os silêncios, basta isto. Quanto se acerta: docs/adr/0048-eu-autorizo.md. */
+const ENOUGH_SPEECH = 0.5 * RATE;
 
 /**
  * "Oi, Astro.", na voz do ASTRO. Ouvido antes da gravação, diz ao Parakeet a língua e o nome que aí vêm. Sem isto,
@@ -76,6 +80,22 @@ export async function* once(sound: AsyncIterable<Uint8Array>, text: string): Asy
     kept = kept.subarray(at);
   }
   if (kept.length) yield kept;
+}
+
+/** Tira o silêncio à volta da fala e deixa sempre o mesmo: em frases curtas, conta tanto como a voz. */
+export function trimmed(samples: Float32Array): Float32Array | undefined {
+  const size = 0.02 * RATE;
+  const levels = Array.from({ length: Math.floor(samples.length / size) }, (_, i) =>
+    Math.sqrt(samples.subarray(i * size, (i + 1) * size).reduce((sum, s) => sum + s * s, 0) / size));
+  // Um estalido não conta como a parte mais alta.
+  const loud = levels.toSorted((a, b) => a - b).at(-3) ?? 0;
+  const speaks = (level: number) => level > loud * 0.08;
+  if (!loud) return undefined;
+  const speech = samples.subarray(Math.max(0, levels.findIndex(speaks) - 3) * size, (levels.findLastIndex(speaks) + 4) * size);
+  if (speech.length < ENOUGH_SPEECH) return undefined;
+  const out = new Float32Array(speech.length + 0.6 * RATE);
+  out.set(speech, 0.1 * RATE);
+  return out;
 }
 
 interface Speaker {
@@ -151,6 +171,12 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
   // Uma instalação antiga pode ainda não o ter: sem ele, ouve-se toda a gente.
   const people = join(dir, SPEAKER.name);
   const speakers = existsSync(people) ? new sherpa.SpeakerEmbeddingExtractor({ model: people, numThreads: 1, provider: "cpu" }) : undefined;
+  const print = (samples: Float32Array): Float32Array | undefined => {
+    if (!speakers) return undefined;
+    const stream = speakers.createStream();
+    stream.acceptWaveform({ samples, sampleRate: RATE });
+    return speakers.compute(stream, false);
+  };
   const greeting = await decode(await readFile(GREETING));
 
   const read = async (samples: Float32Array): Promise<{ text: string; tokens: string[]; timestamps: number[] }> => {
@@ -203,10 +229,11 @@ export async function createEngine(dir: string, voice: VoiceId): Promise<Engine>
     },
     async voiceprint(audio) {
       const samples = await decode(audio);
-      if (!speakers || samples.length < ENOUGH) return undefined;
-      const stream = speakers.createStream();
-      stream.acceptWaveform({ samples, sampleRate: RATE });
-      return speakers.compute(stream, false);
+      return samples.length < ENOUGH ? undefined : print(samples);
+    },
+    async shortprint(audio) {
+      const speech = trimmed(await decode(audio));
+      return speech && print(speech);
     },
     async speak(text, format) {
       const spoken = prepare(text);

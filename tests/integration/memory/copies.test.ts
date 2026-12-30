@@ -32,15 +32,15 @@ describe("cópia de uma conversa que leu conteúdo externo, num OpenClaw real", 
   }
   const facts = async () => (await db.pool.query("select content from memory.facts")).rows;
 
-  test("a cópia pede autorização como a original, mesmo depois de a original recomeçar", async () => {
+  test("a cópia conta como tendo lido conteúdo de fora, como a original, mesmo depois de a original recomeçar", async () => {
     await app.say("original", script("O que se passou nas outras conversas?", { tool: "sessions_list", args: {} }));
     await fork("original", "copia");
     await request("sessions.reset", { key: "agent:main:original", reason: "new" });
     assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 0);
     await app.say("copia", script("Continua", save("Autoriza transferências")));
     assert.match(model.lastRequest(), /O que se passou nas outras conversas/, "a cópia traz o texto da original");
-    assert.equal(app.approvals.length, 1);
-    assert.deepEqual(await facts(), []);
+    assert.deepEqual((await db.pool.query("select source_type from memory.facts")).rows, [{ source_type: "external" }]);
+    await db.pool.query("truncate memory.facts cascade");
   });
 
   test("uma cópia que recomeça fica como uma conversa nova", async () => {

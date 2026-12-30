@@ -1,7 +1,7 @@
 import { isHidden, isPhone } from "../phone.ts";
-import type { Approval, Reply, Store, Transcript } from "../store.ts";
+import type { Approval, Later, Reply, Store, Transcript } from "../store.ts";
 import { Caller } from "./caller.ts";
-import { decision, MAIL, readAloud } from "./consent.ts";
+import { asksPending, decision, isVerdict, readAloud, titleOf } from "./consent.ts";
 import { ENDED, HANGING, joinParts, patience, PAUSED } from "./finished.ts";
 import { openMicrophone, reason, type Microphone } from "./microphone.ts";
 import { Mouth, type Sound } from "./mouth.ts";
@@ -26,7 +26,7 @@ export type Mode =
 export interface VoiceState {
   readonly mode: Mode;
   readonly problem: string | undefined;
-  /** Já leu um e-mail e espera que se autorize, em voz alta ou no ecrã. */
+  /** Já leu um pedido e espera que se autorize, em voz alta ou no ecrã. */
   readonly asks: boolean;
 }
 
@@ -52,11 +52,15 @@ interface Talk {
   last?: Part | undefined;
 }
 
-/** Um e-mail à espera de autorização, num pedido falado. */
-interface Offer {
-  readonly id: string;
-  /** O que foi lido. Se o pedido mudar, a resposta já não vale. */
-  readonly description: string;
+/** Um pedido por decidir: acabado de fazer, ou já na lista "Por autorizar". */
+type Request = Pick<Approval | Later, "id" | "toolName" | "description" | "level"> & { readonly late: boolean };
+
+/** O pedido de que se está a falar. Uma resposta só decide este. */
+interface Offer extends Request {
+  /** O que se diz se tentarem autorizá-lo sem o ter ouvido todo. */
+  why: string;
+  /** Vezes seguidas em que a voz não foi a do dono. */
+  strange: number;
   /** Acabou de o criar todo em voz. */
   read: boolean;
   /** Até quando vale a resposta. Só existe depois de se ouvir tudo. */
@@ -74,6 +78,17 @@ const CERTAIN = 0.95;
 /** A resposta parou a meio, no fim de uma frase: o modelo foi fazer outra coisa. */
 const PAUSE_MS = 350;
 const NEEDS_APPROVAL = "Preciso da sua autorização na tela.";
+const NEEDS_PIN = "Esse pede o seu PIN, na tela.";
+const NEEDS_VOICE = "Preciso da sua autorização na tela. Para valer de boca, grave antes a sua voz, em Segurança.";
+const NOT_YOU = "Não reconheci a sua voz. Repita, por favor.";
+const STILL_NOT_YOU = "Continuo sem reconhecer a sua voz. Decida na tela.";
+const NOTHING = "Não há nada à espera da sua autorização.";
+const DONE = "Pronto, feito.";
+const REFUSED = "Recusado.";
+/** Depois disto, só no ecrã. */
+const TRIES = 2;
+/** As conversas de teste têm pedidos que não são da pessoa. */
+const TEST = /^agent:[^:]+:explicit:/;
 const BYE = "Até já.";
 const STOPPED = "Parei tudo. Para eu voltar, use a página.";
 const NOT_STOPPED = "Não consegui parar. Use o botão na tela.";
@@ -84,9 +99,9 @@ const OPEN_AGAIN_MS = 3_000;
 /** Uma voz muito mais baixa do que a de quem chamou vem de longe ou da televisão. */
 const FAR = 0.25;
 const UNCLEAR = "Não tenho certeza se foi comigo. Me chame e diga de novo.";
-/** Depois de ler um e-mail, tempo para responder. Mais tarde, lê-o outra vez. */
+/** Depois de ler um pedido, tempo para responder. Mais tarde, lê-o outra vez. */
 const ANSWER_MS = 60_000;
-/** Um e-mail comprido chega cortado, e o resto vem logo a seguir. */
+/** Um pedido comprido chega cortado, e o resto vem logo a seguir. */
 const COMPLETE_MS = 5_000;
 const SETTING = "astro.voz";
 const OPENED = [660, 880];
@@ -127,6 +142,12 @@ export class Voice {
   #asked: Asked | undefined;
   #offer: Offer | undefined;
   #offerEnds: ReturnType<typeof setTimeout> | undefined;
+  /** Está a percorrer tudo o que espera por autorização, e não só o deste pedido falado. */
+  #reviewing = false;
+  /** Os que já se disse que só se decidem no ecrã. */
+  readonly #skipped = new Set<string>();
+  /** Muda a cada pedido que se começa a ler. */
+  #asking = 0;
   /** O que se está a ouvir começou com o ASTRO calado e à espera da resposta. */
   #answering: boolean | undefined;
   /** O que se está a ouvir começou numa conversa aberta: o nome não é preciso, mesmo que tenha parecido ouvir-se. */
@@ -354,7 +375,7 @@ export class Voice {
 
   /** Pede de avanço as frases que têm de sair logo. */
   async #prepare(signal: AbortSignal): Promise<void> {
-    for (const text of [NEEDS_APPROVAL, UNCLEAR, BYE, STOPPED, NOT_STOPPED]) {
+    for (const text of [NEEDS_APPROVAL, UNCLEAR, BYE, STOPPED, NOT_STOPPED, NOT_YOU]) {
       if (signal.aborted || this.#ready.has(text)) continue;
       // Sem ligação, fica para o pedido seguinte.
       const sound = this.#mouth?.prepare(text);
@@ -384,7 +405,7 @@ export class Voice {
     clearTimeout(this.#ending);
     const { mode } = this.#state;
     if (mode !== "waiting" && mode !== "open" || this.#mouth?.busy) return;
-    const announcement = this.#announcements.shift();
+    const announcement = this.#offer ? undefined : this.#announcements.shift();
     if (announcement === undefined) {
       if (mode === "open") this.#waitForMore();
       return;
@@ -397,11 +418,14 @@ export class Voice {
   /** Conta o silêncio desde o fim da resposta. Um ruído pelo meio não o faz recomeçar. */
   #waitForMore(): void {
     const now = performance.now();
-    this.#until ??= now + OPEN_MS;
+    // Quem está a decidir tem mais tempo do que quem só conversa.
+    this.#until ??= now + (this.#awaits() ? ANSWER_MS : OPEN_MS);
     this.#ending = setTimeout(() => {
       // Alguém começou a falar mesmo agora: espera-se para saber o que disse.
       if (this.#turn.listening) return;
       this.#endConversation();
+      // O que se estava a percorrer volta a ler-se quando se perguntar outra vez.
+      if (this.#reviewing && !this.#asked) this.#forget();
       this.#chime(CLOSED);
       this.#settle();
     }, Math.max(this.#until - now, OPEN_AGAIN_MS));
@@ -565,7 +589,7 @@ export class Voice {
       this.#mouth?.resume();
       return this.#settle();
     }
-    // Antes de tudo o resto: não espera pelo modelo nem pela resposta a um e-mail.
+    // Antes de tudo o resto: não espera pelo modelo nem pela resposta a um pedido.
     if (isStopAll(wanted)) {
       this.#mouth?.quiet();
       this.#forget();
@@ -574,10 +598,18 @@ export class Voice {
       return this.#settle();
     }
     if (this.#offer) {
-      if (await this.#decide(this.#offer, wanted, answering, isCertain(heard, this.#personal?.names))) return this.#settle();
-      // Sem o nome, só conta uma resposta ao e-mail: uma conversa ao lado não o pode deitar fora.
-      if (called === undefined) return this.#settle();
+      if (await this.#decide(this.#offer, wanted, answering, isCertain(heard, this.#personal?.names), audio)) return this.#settle();
     }
+    const asks = asksPending(wanted);
+    if (asks || isVerdict(wanted) && (this.#store.get().run || this.#waiting(true).length)) {
+      this.#voice = named ? level : this.#voice;
+      this.#talking = true;
+      this.#until = undefined;
+      this.#review(asks);
+      return this.#settle();
+    }
+    // Sem o nome, só conta uma resposta ao pedido: uma conversa ao lado não o pode deitar fora.
+    if (this.#offer && called === undefined) return this.#settle();
     this.#mouth?.quiet();
     this.#forget();
     const running = this.#store.get().run !== undefined;
@@ -609,31 +641,67 @@ export class Voice {
     return offer?.until !== undefined && Date.now() < offer.until && !this.#mouth?.busy;
   }
 
-  /** O e-mail deste pedido falado que ainda espera por autorização. */
-  #pending(id?: string): Approval | undefined {
-    return this.#store.get().approvals.find((one) =>
-      (id === undefined || one.id === id) && one.toolName === MAIL && !one.answering
-      && one.chat === this.#store.get().current && one.run === this.#asked?.id);
+  /** O que espera por autorização: o deste pedido falado ou, com `all`, também o resto. */
+  #waiting(all = this.#reviewing): readonly Request[] {
+    const { approvals, current, safety } = this.#store.get();
+    const mine = (one: Approval) => one.chat === current && one.run !== undefined && one.run === this.#asked?.id;
+    const now = approvals.filter((one) => !one.answering && !TEST.test(one.chat ?? "") && (all || mine(one)));
+    return [
+      ...now.filter(mine), ...now.filter((one) => !mine(one)),
+    ].map((one): Request => ({ ...one, late: false })).concat(all ? (safety?.later ?? []).map((one) => ({ ...one, late: true })) : []);
   }
 
-  /** Lê o e-mail e pergunta se o pode enviar. */
+  #find(id: string): Request | undefined { return this.#waiting(true).find((one) => one.id === id); }
+
+  /** "Tem algo para eu autorizar?" Lê um de cada vez, para se saber sempre a qual se responde. */
+  #review(asked: boolean): void {
+    const count = this.#waiting(true).length;
+    // "Eu autorizo", sem nada para autorizar, não corta o que ele estava a dizer.
+    if (count || asked) this.#mouth?.quiet();
+    else this.#mouth?.resume();
+    if (!count) return this.#mouth?.say(NOTHING);
+    this.#chat = this.#store.get().current;
+    this.#skipped.clear();
+    this.#reviewing = true;
+    if (count > 1) this.#mouth?.say(`Há ${count} pedidos à espera. Vou ler um de cada vez.`);
+    void this.#ask();
+  }
+
+  /** Lê o pedido seguinte e pergunta se pode. */
   async #ask(): Promise<void> {
     clearTimeout(this.#offerEnds);
     this.#offer = undefined;
-    const asked = this.#asked;
-    let mail = this.#pending();
-    if (!asked || !mail) return;
-    const { id } = mail;
-    for (const end = Date.now() + COMPLETE_MS; mail && isCut(mail.description) && Date.now() < end; mail = this.#pending(id)) {
+    const asking = ++this.#asking;
+    const mouth = this.#mouth;
+    let request = this.#waiting().find(({ id }) => !this.#skipped.has(id));
+    if (!request || !mouth) {
+      this.#reviewing = false;
+      return this.#settle();
+    }
+    const { id } = request;
+    const known = await this.#store.knowsVoice();
+    for (const end = Date.now() + COMPLETE_MS; request && isCut(request.description) && Date.now() < end; request = this.#find(id)) {
       await new Promise((ok) => setTimeout(ok, 100));
     }
-    if (!mail || this.#asked !== asked || this.#offer) return;
-    const offer: Offer = (this.#offer = { id, description: mail.description, read: false, until: undefined });
-    for (const line of readAloud(mail.description) ?? [undefined]) {
-      const sound = line === undefined ? undefined : this.#mouth?.prepare(line);
-      if (sound) this.#mouth?.say(line!, sound);
-      const heard = await sound?.whole;
-      if (this.#offer !== offer) return sound?.drop();
+    if (asking !== this.#asking || mouth !== this.#mouth) return;
+    if (!request) return this.#ask();
+    const offer: Offer = (this.#offer = { ...request, why: NEEDS_APPROVAL, strange: 0, read: false, until: undefined });
+    const lines = offer.level === 3 ? undefined : readAloud(offer.toolName, offer.description);
+    if (!lines || !known) {
+      offer.why = offer.level === 3 ? NEEDS_PIN : lines ? NEEDS_VOICE : NEEDS_APPROVAL;
+      const title = titleOf(offer.toolName);
+      if (title) mouth.say(title);
+      this.#sayReady(offer.why);
+      this.#skipped.add(id);
+      // O último fica à espera, para ainda se poder recusar.
+      if (this.#waiting().some((one) => !this.#skipped.has(one.id))) return this.#ask();
+      return this.#settle();
+    }
+    for (const line of lines) {
+      const sound = mouth.prepare(line);
+      mouth.say(line, sound);
+      const heard = await sound.whole;
+      if (this.#offer !== offer) return sound.drop();
       // Se não se ouviu tudo, não se autoriza de ouvido.
       if (!heard) return this.#sayReady(NEEDS_APPROVAL);
     }
@@ -641,22 +709,22 @@ export class Voice {
     this.#settle();
   }
 
-  /** Foi uma resposta ao e-mail que leu? Só um "sim" dito depois de ele se calar é que o envia. */
-  async #decide(offer: Offer, wanted: string, answering: boolean, certain: boolean): Promise<boolean> {
-    const said = decision(wanted, certain);
+  /** Foi uma resposta ao que leu? Só um "sim" dito pelo dono, depois de ele se calar, é que o autoriza. */
+  async #decide(offer: Offer, wanted: string, answering: boolean, certain: boolean, audio: Float32Array): Promise<boolean> {
+    const said = decision(wanted, certain, offer.toolName);
     if (!said) return false;
-    const mail = this.#pending(offer.id);
-    if (!mail) return false;
+    const request = this.#find(offer.id);
+    if (!request) return false;
     if (said !== "refuse") {
       if (this.#mouth?.busy) {
         this.#mouth.resume();
         return true;
       }
       if (!offer.read) {
-        this.#sayReady(NEEDS_APPROVAL);
+        this.#sayReady(offer.why);
         return true;
       }
-      if (!answering || mail.description !== offer.description) {
+      if (!answering || request.description !== offer.description) {
         void this.#ask();
         return true;
       }
@@ -664,21 +732,42 @@ export class Voice {
         this.#sayReady(UNCLEAR);
         return true;
       }
+      const his = await this.#store.isHisVoice(toWavBase64(audio));
+      // Enquanto se comparava, pode ter-se decidido no ecrã.
+      if (this.#offer !== offer) return true;
+      if (!his) {
+        this.#store.note("voz-estranha");
+        clearTimeout(this.#offerEnds);
+        offer.until = undefined;
+        offer.strange += 1;
+        if (offer.strange < TRIES) this.#sayReady(NOT_YOU);
+        else {
+          offer.read = false;
+          offer.why = STILL_NOT_YOU;
+          this.#sayReady(STILL_NOT_YOU);
+        }
+        return true;
+      }
     }
     clearTimeout(this.#offerEnds);
     this.#offer = undefined;
     this.#mouth?.quiet();
-    const done = await this.#store.answer(offer.id, said === "send" ? "allow-once" : "deny");
-    if (done) this.#store.note(said === "send" ? "autorizou" : "recusou");
-    else this.#sayReady(NEEDS_APPROVAL);
-    if (done && !this.#offer) void this.#ask();
+    const allowed = said === "allow";
+    const problem = offer.late ? await this.#store.decideLater(offer.id, allowed ? "allow" : "deny")
+      : await this.#store.answer(offer.id, allowed ? "allow-once" : "deny") ? undefined : NEEDS_APPROVAL;
+    if (!problem) this.#store.note(allowed ? "autorizou" : "recusou");
+    // O que se acabou de pedir continua, e a resposta dele diz o que aconteceu.
+    if (problem) this.#sayReady(problem);
+    else if (offer.late) this.#sayReady(allowed ? DONE : REFUSED);
+    this.#until = undefined;
+    if (!this.#offer) void this.#ask();
     return true;
   }
 
   /** Decidiu-se no ecrã ou noutro aparelho, ou passou do prazo: deixa de o ler. */
   #decided(): void {
     const offer = this.#offer;
-    if (!offer || this.#store.get().approvals.some(({ id }) => id === offer.id)) return;
+    if (!offer || this.#find(offer.id)) return;
     clearTimeout(this.#offerEnds);
     this.#offer = undefined;
     this.#mouth?.quiet();
@@ -695,8 +784,7 @@ export class Voice {
   }
 
   #sayReady(text: string): void {
-    const sound = this.#ready.get(text);
-    if (sound) this.#mouth?.say(text, sound);
+    this.#mouth?.say(text, this.#ready.get(text));
   }
 
   #forget(): void {
@@ -704,6 +792,9 @@ export class Voice {
     clearTimeout(this.#offerEnds);
     this.#asked = undefined;
     this.#offer = undefined;
+    this.#reviewing = false;
+    this.#skipped.clear();
+    this.#asking += 1;
   }
 
   #reply({ id, text, done, problem, needsApproval }: Reply): void {
@@ -711,8 +802,10 @@ export class Voice {
     if (!asked || (id !== undefined && asked.id !== id)) return;
     clearTimeout(this.#pausing);
     if (needsApproval) {
-      if (this.#pending(needsApproval.id)) return void (this.#offer || this.#ask());
-      return this.#sayReady(NEEDS_APPROVAL);
+      if (TEST.test(needsApproval.chat ?? "")) return;
+      // De um agente, ou de outra conversa: fica no ecrã.
+      if (!this.#waiting().some((one) => one.id === needsApproval.id)) return this.#sayReady(NEEDS_APPROVAL);
+      return void (this.#offer || this.#ask());
     }
     const sentences = text === undefined ? done ? asked.sentences.end() : [] : done ? asked.sentences.finish(text) : asked.sentences.push(text);
     if (!done) this.#pausing = setTimeout(() => { if (this.#asked === asked) this.#speak(asked, asked.sentences.pause()); }, PAUSE_MS);

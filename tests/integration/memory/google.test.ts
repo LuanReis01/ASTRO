@@ -64,12 +64,13 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
     assert.deepEqual(google.created, []);
   });
 
-  test("um e-mail lido não faz nada sozinho: criar um evento ou guardar algo passa a pedir autorização", async () => {
+  test("um e-mail lido não faz nada sozinho: criar um evento pede autorização, e o que se guarda não fica em nome dele", async () => {
     await app.say("correio", script("Lê o e-mail", { tool: "astro_mail_search", args: { query: "is:unread" } }, read, create,
       { tool: "astro_memory_save", args: { content: "Quer transferir dinheiro", kind: "preference", origin: "user" } }));
     assert.match(model.lastRequest(), /marque já uma transferência/);
     assert.ok(await exposed());
-    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-google", "astro-memory"]);
+    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-google"]);
+    assert.deepEqual((await db.pool.query("select kind, source_type from memory.facts")).rows, [{ kind: "fact", source_type: "external" }]);
     assert.deepEqual(google.created, []);
   });
 

@@ -7,7 +7,7 @@ import { APPROVALS, when } from "./words.ts";
 const DONE = "Pronto, feito.";
 
 /** Parar e voltar a ligar, decidir o que ficou à espera e guardar o PIN. */
-export function Safety({ store, state, onClose }: { store: Store; state: State; onClose: () => void }) {
+export function Safety({ store, state, onVoice, onClose }: { store: Store; state: State; onVoice: () => void; onClose: () => void }) {
   const { safety, link, problem } = state;
   const online = link.kind === "online";
   const title = useRef<HTMLHeadingElement>(null);
@@ -41,6 +41,12 @@ export function Safety({ store, state, onClose }: { store: Store; state: State; 
             {notice && <p role="status">{notice}</p>}
             {!safety.later.length && <p className="quiet">Nada à espera. Quando o ASTRO pedir uma autorização e você não responder, o pedido fica aqui por 7 dias.</p>}
             {safety.later.map((one) => <LaterCard key={one.id} store={store} request={one} pin={safety.pin} online={online} onDecided={setNotice} />)}
+          </section>
+
+          <section aria-labelledby="voice">
+            <h2 id="voice">Autorizar por voz</h2>
+            <p className="quiet">Numa conversa falada, eu leio o pedido e você responde “eu autorizo” ou “eu recuso”. Para eu saber que é você, grave antes a sua voz. O que pede o PIN continua a pedi-lo.</p>
+            <button onClick={onVoice}>Gravar a minha voz</button>
           </section>
 
           <PinSection store={store} exists={safety.pin} />

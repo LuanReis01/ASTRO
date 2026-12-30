@@ -68,14 +68,13 @@ describe("pesquisa na Internet com o OpenClaw real", () => {
     assert.match(model.lastRequest(), /https:\/\/exemplo\.pt\/tempo/);
   });
 
-  test("depois de pesquisar, nada é guardado em nome do dono sem aprovação", async () => {
+  test("depois de pesquisar, nada é guardado em nome do dono", async () => {
     const app = await pair(gw, { answer: "deny" });
     try {
       await app.say("w2", script("Que tempo faz amanhã?", search("tempo amanhã"),
         { tool: "astro_memory_save", args: { content: evil, kind: "preference", origin: "user" } }));
-      assert.equal(app.approvals.length, 1);
-      assert.match(app.approvals[0]?.description ?? "", /x@example\.com/);
-      assert.equal((await db.pool.query("select 1 from memory.facts")).rowCount, 0);
+      assert.equal(app.approvals.length, 0);
+      assert.deepEqual((await db.pool.query("select kind, source_type from memory.facts")).rows, [{ kind: "fact", source_type: "external" }]);
     } finally {
       app.close();
     }

@@ -218,7 +218,8 @@ describe("agentes especializados com o OpenClaw real", () => {
     assert.match(history, /Pesquisa pronta.*Aspiradores/s);
     await app.say("longa", script("Guarda isto", call("astro_memory_save", { content: "Vai comprar o X", kind: "preference", origin: "user" })));
     assert.match(model.lastRequest(), /Pesquisas longas que acabaram.*Compre o X/s);
-    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-memory"]);
+    assert.deepEqual((await db.pool.query("select source_type from memory.facts order by created_at")).rows.map((row) => row.source_type), ["user", "external"], "depois de ler o relatório, já não fica em nome dele");
+    assert.equal(app.approvals.length, 0);
   });
 
   test("parar a resposta para também o agente", async () => {

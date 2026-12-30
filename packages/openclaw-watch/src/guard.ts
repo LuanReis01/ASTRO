@@ -1,5 +1,5 @@
 import { normalize } from "@astro/openclaw-agents/links";
-import { ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { ask, isFromOwner, ownerAsked, recordApproval, type ApprovalRequest } from "@astro/policy";
 import { NEWS, WATCH } from "./tools.ts";
 
 export interface GuardCall {
@@ -46,7 +46,8 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
     const knownLink = link !== undefined && linksOf(sessionKey).includes(link);
     const hers = news && saidBy(said, params["topic"]) && params["url"] === undefined;
     const known = !adding || hers || knownLink && (!news || saidBy(said, params["topic"]));
-    if (hers) {
+    // Deixar de vigiar ou de seguir só tira o que ela tinha pedido, e desfaz-se.
+    if (hers || !adding && ownerAsked({ sessionId, runId, texts: [] })) {
       recordApproval(runId, toolCallId);
       return undefined;
     }

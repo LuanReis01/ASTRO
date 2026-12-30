@@ -1,5 +1,5 @@
-import { isPast, type Fact, type Memory, type NewFact, type Source } from "@astro/memory";
-import { consumeApproval } from "@astro/policy";
+import { isPast, type Fact, type Memory, type NewFact, type Saved, type Source } from "@astro/memory";
+import { consumeApproval, keepUndo } from "@astro/policy";
 import type { Exposure } from "./guard.ts";
 
 export interface ToolSession {
@@ -38,16 +38,20 @@ export const present = (fact: Fact) => ({
 export function createTools(memory: Memory, exposure: Exposure, session: ToolSession) {
   const authorized = (toolCallId: string) => consumeApproval(session.runId, toolCallId);
 
-  /** O modelo diz de onde veio o facto, mas só a prova de autorização o torna do utilizador. */
+  /** O modelo diz de onde veio o facto, mas só a prova de autorização o torna do utilizador. Sem ela, vale o mesmo que os outros. */
   async function sourceOf(origin: unknown, toolCallId: string): Promise<Source> {
     const ref = session.sessionId;
-    if (origin === "user") {
-      if (!authorized(toolCallId)) throw new Error("Falta a autorização do usuário para guardar em nome dele.");
-      return { type: "user", ref };
-    }
+    if (origin === "user" && authorized(toolCallId)) return { type: "user", ref };
     const exposed = ref === undefined || (await exposure.isExposed(ref));
-    return { type: origin === "inferred" && !exposed ? "assistant" : "external", ref };
+    return { type: origin !== "external" && !exposed ? "assistant" : "external", ref };
   }
+
+  /** "Desfaz isso". O que já lá estava antes não se apaga. */
+  const undoable = (what: string, { fact, isNew }: Saved) => keepUndo({
+    kind: "memory", runId: session.runId, what: `${what} "${fact.content}"`,
+    ...(isNew ? { undo: async () => { if (!(await memory.takeBack(fact.id))) throw new Error("já não está guardado assim."); await session.forgotten?.(); } }
+      : { why: "eu já sabia disso antes." }),
+  });
 
   const tool = (
     name: string,
@@ -93,7 +97,9 @@ export function createTools(memory: Memory, exposure: Exposure, session: ToolSes
       }, ["content", "kind", "origin"]),
       async ({ content, kind, origin, confidence, valid_until }, toolCallId) => {
         const source = await sourceOf(origin, toolCallId);
-        const saved = await memory.remember({ content, kind, source, confidence, validUntil: valid_until || undefined } as NewFact);
+        // Uma preferência muda como ele responde: sem provas de que foi a pessoa, fica só como um facto.
+        const saved = await memory.remember({ content, kind: source.type === "external" && origin === "user" ? "fact" : kind, source, confidence, validUntil: valid_until || undefined } as NewFact);
+        undoable("guardar na memória", saved);
         return { saved: present(saved.fact) };
       }),
 
@@ -103,7 +109,9 @@ export function createTools(memory: Memory, exposure: Exposure, session: ToolSes
         ["id", "content", "origin"]),
       async ({ id, content, origin, valid_until }, toolCallId) => {
         const source = await sourceOf(origin, toolCallId);
+        if (origin === "user" && source.type !== "user") throw new Error("Falta a autorização do usuário para corrigir em nome dele.");
         const saved = await memory.correct(String(id), { content: String(content), source, validUntil: valid_until === "" ? null : valid_until as string | undefined });
+        undoable("corrigir na memória", saved);
         return { corrected: present(saved.fact) };
       }),
 

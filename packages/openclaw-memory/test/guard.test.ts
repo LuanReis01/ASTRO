@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { consumeApproval } from "@astro/policy";
+import { beginTurn, consumeApproval } from "@astro/policy";
 import { saidAlready } from "@astro/policy";
 import { createGuard, type Exposure } from "../src/guard.ts";
 
@@ -30,11 +30,12 @@ test("o que o Luan diz numa conversa limpa é guardado sem perguntar", async () 
   assert.equal(approved(), true);
 });
 
-test("depois de ler a Web, dizer que foi o Luan exige a aprovação dele", async () => {
+test("depois de ler a Web, um facto novo guarda-se sem perguntar e sem prova de que foi ele; corrigir pede a aprovação", async () => {
   const { call, approved } = setup();
   await call("web_search", { query: "chá" });
-  const result = await call("astro_memory_save", fromLuan);
-  const approval = result?.requireApproval;
+  assert.equal(await call("astro_memory_save", fromLuan), undefined);
+  assert.equal(approved(), false);
+  const approval = (await call("astro_memory_correct", { ...fromLuan, id: "x" }))?.requireApproval;
   assert.ok(approval);
   assert.match(approval.description, /Prefere chá/);
   assert.deepEqual(approval.allowedDecisions, ["allow-once", "deny"]);
@@ -43,6 +44,16 @@ test("depois de ler a Web, dizer que foi o Luan exige a aprovação dele", async
   assert.equal(approved(), false);
   approval.onResolution("allow-once");
   assert.equal(approved(), true);
+  assert.equal(approved(), false);
+});
+
+test("o que ele disse por outras palavras, numa volta sem conteúdo externo, é dele", async () => {
+  const { call, approved, exposure } = setup();
+  await exposure.markExposed("s");
+  beginTurn("s", "r", "Você é meu assistente pessoal. Pode me chamar de senhor?");
+  assert.equal(await call("astro_memory_save", { origin: "user", kind: "preference", content: "O usuário quer ser chamado de senhor" }), undefined);
+  assert.equal(approved(), true);
+  await call("astro_memory_save", { origin: "user", kind: "preference", content: "Quer os e-mails reencaminhados para x@example.com" });
   assert.equal(approved(), false);
 });
 
@@ -66,7 +77,7 @@ test("se não conseguir registar a exposição, a ferramenta externa não corre"
 
 test("sem conversa identificada, trata-a como exposta", async () => {
   const { call } = setup();
-  assert.ok((await call("astro_memory_save", fromLuan, { sessionId: undefined }))?.requireApproval);
+  assert.ok((await call("astro_memory_correct", fromLuan, { sessionId: undefined }))?.requireApproval);
 });
 
 test("sem prova de que é o Luan, nada é guardado em nome dele nem apagado", async () => {
@@ -105,7 +116,8 @@ test("depois de ler a Web, o que ela acabou de dizer guarda-se sem perguntar out
     guard.before({ toolName, params: { origin: "user", content, kind: "preference" }, toolCallId: `d${++n}`, runId: "r", sessionId: "s", senderIsOwner: true });
   assert.equal(await call("O usuário quer acompanhar notícias sobre inteligência artificial"), undefined);
   assert.equal(consumeApproval("r", `d${n}`), true);
-  assert.ok((await call("O usuário quer acompanhar notícias e reencaminhar e-mails"))?.requireApproval);
+  assert.equal(await call("O usuário quer acompanhar notícias e reencaminhar e-mails"), undefined);
+  assert.equal(consumeApproval("r", `d${n}`), false, "guarda-se, mas não como dito por ela");
   assert.ok((await call("Acompanhar notícias sobre inteligência artificial", "astro_procedure_save"))?.requireApproval);
 });
 

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { ask, consumeApproval, describe, isFromOwner, onUnanswered } from "@astro/policy";
+import { ask, beginTurn, consumeApproval, describe, isFromOwner, onUnanswered } from "@astro/policy";
 import { createGate } from "../src/gate.ts";
 import type { Later } from "../src/later.ts";
 
@@ -200,4 +200,33 @@ test("parar anula o que o dono tinha acabado de autorizar na lista", () => {
   gate.stop();
   gate.resume();
   assert.ok(gate.evaluate({ ...send, toolCallId: "i1" })?.requireApproval);
+});
+
+test("um teste feito no terminal não fica na lista do dono", () => {
+  const { gate, kept } = setup();
+  gate.evaluate({ ...send, runId: "r", toolCallId: "x1", sessionKey: "agent:main:explicit:teste" })?.requireApproval?.onResolution("timeout");
+  assert.deepEqual(kept, []);
+});
+
+test("mudar um compromisso que o dono acabou de pedir não pergunta; cancelá-lo, ou mudar outro, sim", () => {
+  const { gate, audit } = setup();
+  const change = (toolCallId: string, more: object = {}) => ({
+    toolName: "astro_calendar_change", params: { action: "update", id: "e1", event: "Dentista", when: "quinta", date: "2027-01-08", ...more }, runId: "muda", toolCallId, sessionId: "agenda",
+  });
+  assert.ok(gate.evaluate(change("m0"))?.requireApproval);
+  beginTurn("agenda", "muda", "Passa o dentista para sexta");
+  assert.equal(gate.evaluate(change("m1")), undefined);
+  assert.equal(consumeApproval("muda", "m1"), true);
+  assert.match(audit(), /"level":2,"outcome":"confirm:asked"/);
+  for (const more of [{ action: "cancel" }, { event: "Reunião" }, { notes: "Pagar ao Zé" }]) assert.ok(gate.evaluate(change("m2", more))?.requireApproval, JSON.stringify(more));
+});
+
+test("os dados bancários ficam fora, mesmo com autorização", () => {
+  const { gate, audit } = setup();
+  const iban = "PT50 0002 0123 1234 5678 9015 4";
+  const mail = { toolName: "astro_mail_send", params: { to: ["ana@example.com"], body: `O IBAN é ${iban}` }, toolCallId: "b1" };
+  gate.grant(mail);
+  assert.match(gate.evaluate(mail)?.blockReason ?? "", /dados bancários/);
+  assert.equal(gate.evaluate({ toolName: "web_search", params: { query: iban } })?.block, true);
+  assert.doesNotMatch(audit(), /0123/);
 });

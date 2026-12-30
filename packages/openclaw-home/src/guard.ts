@@ -1,4 +1,4 @@
-import { ask, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { ask, ownerAsked, recordApproval, type ApprovalRequest } from "@astro/policy";
 import type { Appliance } from "./home.ts";
 
 export interface GuardCall {
@@ -20,7 +20,7 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
     // Guardar e apagar uma rotina pede sempre autorização, na política. Correr já foi autorizado, mas não por uma página lida.
     const running = toolName === "astro_home_routine" && params["action"] === "run";
     if ((toolName !== "astro_home_set" && !running) || toolCallId === undefined) return undefined;
-    if (sessionId !== undefined && !(await isExposed(sessionId))) {
+    if (ownerAsked({ sessionId, runId, texts: [], about: params[running ? "name" : "device"] }) || sessionId !== undefined && !(await isExposed(sessionId))) {
       recordApproval(runId, toolCallId);
       return undefined;
     }

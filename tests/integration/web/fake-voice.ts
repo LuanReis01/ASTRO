@@ -1,7 +1,10 @@
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Gateway } from "../gateway.ts";
+import { pair } from "../paired.ts";
 
 export const RATE = 16_000;
 
@@ -28,6 +31,21 @@ export function readWav(file: Buffer): Float32Array {
   return Float32Array.from({ length: pcm.length / 2 }, (_, i) => pcm.readInt16LE(i * 2) / 32_768);
 }
 
+/** Vozes que não se parecem nada. */
+export const OWNER: readonly number[] = [1, 0, 0.2];
+export const STRANGER: readonly number[] = [-0.2, 1, 0];
+
+/** Grava a voz do dono, para poder autorizar, como o ecrã "Gravar a minha voz". */
+export async function enrol(gw: Gateway): Promise<void> {
+  const app = await pair(gw);
+  const audios = Array.from({ length: 6 }, () => wav(new Float32Array(RATE)).toString("base64"));
+  try {
+    assert.deepEqual(await app.request("astro.voice.owner.learn", { audios }), { again: [] });
+  } finally {
+    app.close();
+  }
+}
+
 /**
  * O serviço de voz, sem os modelos: devolve transcrições combinadas e fala um tom com a duração
  * combinada. Tudo o resto, do microfone do navegador ao Gateway, é real.
@@ -40,6 +58,7 @@ export async function startFakeVoice() {
   const spoken: string[] = [];
   let seconds = 1;
   let always: string | undefined;
+  let speaker = OWNER;
   const server = createServer((req, res) => {
     const chunks: Buffer[] = [];
     req.on("data", (d: Buffer) => chunks.push(d)).on("end", () => {
@@ -49,7 +68,8 @@ export async function startFakeVoice() {
         const next = always ?? transcripts.shift() ?? "";
         const { text, voice } = typeof next === "string" ? { text: next } : next;
         res.end(req.url.endsWith("&voz") ? JSON.stringify({ text, voice: voice && Buffer.from(Float32Array.from(voice).buffer).toString("base64") }) : text);
-      } else {
+      } else if (req.url === "/voz") res.end(Buffer.from(Float32Array.from(speaker).buffer));
+      else {
         spoken.push(body.toString("utf8"));
         res.end(wav(Float32Array.from({ length: seconds * RATE }, (_, i) => 0.2 * Math.sin(i / 8))));
       }
@@ -62,6 +82,8 @@ export async function startFakeVoice() {
     expect: (...texts: typeof transcripts) => { transcripts.push(...texts); },
     /** O que se ouve em todas as transcrições, sem gastar as combinadas, até se voltar a chamar sem nada. */
     onlyHears: (text?: string) => { always = text; },
+    /** De quem é a voz das frases curtas a partir de agora. No princípio é a do dono. */
+    isFrom: (voice: readonly number[]) => { speaker = voice; },
     /** Quanto dura cada fala a partir de agora. */
     speakFor: (value: number) => { seconds = value; },
     heard, spoken,

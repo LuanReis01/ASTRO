@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
+import { registerAuthorizer } from "./authorizer.ts";
 import { registerEntry } from "./entry.ts";
 import { createPages } from "./pages.ts";
 import { registerPersonal } from "./personal.ts";
@@ -21,7 +22,9 @@ export default definePluginEntry({
     registerEntry(api, "/astro/entrar", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
     registerPersonal(api);
     const socket = process.env["ASTRO_VOICE_SOCKET"];
-    if (socket) registerVoice(api, "/astro/voz", socket);
-    else api.logger.warn("astro-web: falta ASTRO_VOICE_SOCKET, a página fica sem voz");
+    if (socket) {
+      registerVoice(api, "/astro/voz", socket);
+      registerAuthorizer(api, socket);
+    } else api.logger.warn("astro-web: falta ASTRO_VOICE_SOCKET, a página fica sem voz");
   },
 });

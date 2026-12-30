@@ -8,7 +8,7 @@ import { startFakeGoogle } from "../fake-google.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { hearing, openTalk } from "./browser.ts";
-import { RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
+import { enrol, RATE, readWav, startFakeVoice, wav } from "./fake-voice.ts";
 import { startServe } from "./serve.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
@@ -35,6 +35,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
       memory: { databaseUrl: "postgres://ninguem@127.0.0.1:1/nada", modelBaseUrl: model.baseUrl },
     });
     serve.to(gw.port);
+    await enrol(gw);
   });
   after(async () => {
     await browser?.close();
@@ -50,7 +51,7 @@ describe("autorizar um e-mail por voz", { timeout: 240_000 }, () => {
     assert.fail(`${what}: não aconteceu em ${seconds} s. Falas: ${voice.spoken.join(" | ")}. Gravações: ${voice.heard.length}. No ecrã: ${await page.locator("main").innerText()}`);
   };
   const card = () => page.getByRole("alertdialog");
-  const asks = () => page.getByText("Diga “pode enviar” ou “cancela”");
+  const asks = () => page.getByText("Diga “eu autorizo” ou “eu recuso”");
 
   test("lê o e-mail, e a própria voz a dizer “Astro, pode enviar” não o envia", async () => {
     const sound = Float32Array.from({ length: 150 * RATE }, () => (Math.random() - 0.5) * 0.002);

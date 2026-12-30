@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { agentOf, markMine, offerStopped, offerVerdict, onUnanswered, takeAnswered } from "@astro/policy";
+import { agentOf, beginTurn, markMine, offerStopped, offerVerdict, onUnanswered, personSaid, takeAnswered } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
 import { LaterList } from "./later.ts";
@@ -40,7 +40,7 @@ export default definePluginEntry({
     api.registerTrustedToolPolicy({
       id: "astro-levels",
       description: "Classifica cada chamada por nível e recusa o que não conhece",
-      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey), sessionKey: context.sessionKey, signal: context.abortSignal }),
+      evaluate: (event, context) => gate.evaluate({ ...event, agent: agentOf(context.sessionKey), sessionKey: context.sessionKey, sessionId: context.sessionId, signal: context.abortSignal }),
     });
     api.on("before_tool_call", (event, context) =>
       gate.recheck({ toolName: event.toolName, params: event.params, runId: event.runId ?? context.runId, toolCallId: event.toolCallId, agent: agentOf(context.sessionKey) }));
@@ -52,6 +52,11 @@ export default definePluginEntry({
       return { handled: true, reply: { text: RESTING } };
     }, { priority: 100 });
     api.on("before_agent_run", () => gate.stopped() ? { outcome: "block", reason: "travão de emergência", message: RESTING } : undefined);
+    // Antes dos outros: o que eles lerem de fora já conta nesta volta.
+    api.on("before_prompt_build", (event, context) => {
+      if (context.sessionId) beginTurn(context.sessionId, context.runId, personSaid(event, context));
+      return undefined;
+    }, { priority: 100 });
     api.on("before_prompt_build", (_event, { sessionKey }) => {
       if (!sessionKey) return undefined;
       const news = later.news(sessionKey);

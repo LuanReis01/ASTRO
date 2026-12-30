@@ -694,8 +694,8 @@ export class Store {
     return { text, voice: voice === undefined ? undefined : new Float32Array(Uint8Array.from(atob(voice), (c) => c.charCodeAt(0)).buffer) };
   }
 
-  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um envio. */
-  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
+  /** Fica no registo da VM, sem o que foi dito, para se saber porque é que uma resposta parou, ou como se decidiu um pedido. */
+  note(over: "engano" | "interrompeu" | "ignorou" | "outra-voz" | "sem-nome" | "autorizou" | "recusou" | "voz-estranha"): void { this.#connection.request("astro.voice.note", { over }).catch(() => {}); }
 
   /** Fica no registo da VM, só em números: milissegundos desde que a pessoa se calou. */
   times(times: { sent: number; text: number; sound: number }): void { this.#connection.request("astro.voice.times", times).catch(() => {}); }
@@ -733,6 +733,25 @@ export class Store {
 
   async forgetPersonal(): Promise<void> {
     this.#usePersonal(await this.#connection.request<SavedPersonal>("astro.voice.personal.forget", {}));
+  }
+
+  // --- A voz que autoriza ---
+
+  /** Já se gravou a voz que pode autorizar. Pergunta-se sempre: pode ter-se gravado ou apagado noutro aparelho. */
+  knowsVoice(): Promise<boolean> {
+    return this.#connection.request<{ known: boolean }>("astro.voice.owner.get", {}).then(({ known }) => known, () => false);
+  }
+
+  /** Aprende a voz destas gravações. Devolve as que não se parecem com as outras, para as repetir. */
+  async learnVoice(audios: readonly string[]): Promise<readonly number[]> {
+    return (await this.#connection.request<{ again: number[] }>("astro.voice.owner.learn", { audios }, 60_000)).again;
+  }
+
+  async forgetVoice(): Promise<void> { await this.#connection.request("astro.voice.owner.forget", {}); }
+
+  /** Quem disse isto é o dono? Na dúvida, não. */
+  isHisVoice(audio: string): Promise<boolean> {
+    return this.#connection.request<{ his: boolean }>("astro.voice.owner.check", { audio }).then(({ his }) => his, () => false);
   }
 
   // --- Autorizações ---

@@ -36,6 +36,9 @@ importers:
 
   packages/memory:
     dependencies:
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@huggingface/tokenizers':
         specifier: 0.3.0
         version: 0.3.0
