@@ -130,7 +130,7 @@ describe("a casa, com o Home Assistant e o OpenClaw reais", { timeout: 300_000 }
 
   test("numa conversa que pode estar a ser manipulada, uma tomada só com autorização", async () => {
     // Aqui não há base de dados: sem saber o que a conversa leu, pergunta.
-    await app.say("tomada", script("Liga a tomada", set({ light: "tomada da sala", on: true })));
+    await app.say("tomada", script("Bom dia", set({ light: "tomada da sala", on: true })));
     assert.equal(app.approvals.length, 1, result());
     assert.deepEqual(house.asked(), []);
   });
