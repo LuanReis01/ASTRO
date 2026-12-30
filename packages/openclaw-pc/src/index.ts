@@ -3,11 +3,13 @@ import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { offerSigns } from "@astro/openclaw-watch/signs";
 import { askOwn } from "@astro/memory/bridge";
-import { isStopped } from "@astro/policy";
+import { findDocument, type Find } from "@astro/openclaw-documents/bridge";
+import { isStopped, offerPrepare } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Copy } from "./copy.ts";
 import { registerDoor } from "./door.ts";
+import { savable } from "./files.ts";
 import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
 import { look, Network } from "./network.ts";
@@ -26,6 +28,8 @@ const HEALTH = Symbol.for("astro.pc.health");
 const HOME = Symbol.for("astro.pc.network");
 const COPY = Symbol.for("astro.pc.copy");
 const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy };
+
+const findIn = (sessionKey: string | undefined): Find => (wanted, exact) => sessionKey === undefined ? undefined : findDocument(sessionKey, wanted, exact);
 
 export default definePluginEntry({
   id: "astro-pc",
@@ -60,10 +64,10 @@ export default definePluginEntry({
 
     api.registerTool({
       contextVersion: 2,
-      create({ senderIsOwner, sessionId, runId, assertInvocationCurrent }) {
+      create({ senderIsOwner, sessionId, sessionKey, runId, assertInvocationCurrent }) {
         // Sem um PC registado, o modelo nem vê a ferramenta. Uma tarefa agendada não é o dono.
         if (hub.name === undefined || senderIsOwner !== true || sessionId === undefined) return null;
-        return createTool(hub, { runId, assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health);
+        return createTool(hub, { runId, sessionKey, find: findIn(sessionKey), assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health);
       },
     }, { names: [TOOL] });
 
@@ -82,6 +86,7 @@ export default definePluginEntry({
     api.registerService({
       id: "astro-pc", apiVersion: 2,
       start: ({ scheduler }) => {
+        offerPrepare(TOOL, async (params, sessionKey) => savable(params, findIn(sessionKey)));
         scheduler.schedule({
           id: "saude", delayMs: WATCH_MS, everyMs: WATCH_MS,
           run: async () => {
@@ -109,7 +114,7 @@ export default definePluginEntry({
           },
         });
       },
-      stop: () => pool.end(),
+      stop: () => { offerPrepare(TOOL, undefined); return pool.end(); },
     });
   },
 });

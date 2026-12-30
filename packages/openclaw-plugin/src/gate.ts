@@ -193,7 +193,7 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
     async prepared(call: GateCall): Promise<GateResult | undefined> {
       // O que já se recusa por outra razão não precisa de mais nada.
       if (decide(call, rules, stopped()).outcome === "deny") return this.evaluate(call);
-      const ready = await prepareCall(call.toolName, call.params);
+      const ready = await prepareCall(call.toolName, call.params, call.sessionKey);
       if (ready?.wrong !== undefined) {
         record(call, null, "deny", "Dados que não servem.");
         return { block: true, blockReason: ready.wrong };

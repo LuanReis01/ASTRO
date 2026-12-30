@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { type Account, GoogleError } from "./account.ts";
 import { at } from "./time.ts";
 
@@ -8,7 +9,7 @@ interface Part {
   readonly mimeType?: string;
   readonly filename?: string;
   readonly headers?: ReadonlyArray<{ readonly name: string; readonly value: string }>;
-  readonly body?: { readonly data?: string };
+  readonly body?: { readonly data?: string; readonly attachmentId?: string; readonly size?: number };
   readonly parts?: readonly Part[];
 }
 interface Message {
@@ -32,6 +33,12 @@ export interface Draft {
   /** O id da mensagem a que responde. */
   readonly reply_to?: string | undefined;
 }
+
+export interface Attachment { readonly name: string; readonly mimeType: string; readonly bytes: Buffer }
+/** O Gmail aceita 25 MB por mensagem, e um anexo cresce um terço ao ser codificado. */
+export const MAX_ATTACHED = 18 * 1024 * 1024;
+/** O mesmo que se lê de um documento. */
+const MAX_OPENED = 20 * 1024 * 1024;
 
 const header = (part: Part | undefined, name: string) => part?.headers?.find((h) => h.name.toLowerCase() === name)?.value ?? "";
 const walk = (part: Part): Part[] => [part, ...(part.parts ?? []).flatMap(walk)];
@@ -66,6 +73,17 @@ export function textOf(payload: Part): string {
   const parts = walk(payload).filter((part) => !part.filename && part.body?.data);
   const plain = parts.filter((part) => part.mimeType === "text/plain").map(decode).join("\n");
   return tidy(plain.trim() ? plain : plainOf(parts.filter((part) => part.mimeType === "text/html").map(decode).join("\n")));
+}
+
+/** Os anexos, com um nome que não se repete: é por ele que se pedem. */
+function attached(payload: Part | undefined): Array<{ readonly name: string; readonly part: Part }> {
+  const times = new Map<string, number>();
+  return (payload ? walk(payload) : []).filter((part) => part.filename).map((part) => {
+    const name = part.filename!.slice(0, 200);
+    const time = (times.get(name) ?? 0) + 1;
+    times.set(name, time);
+    return { name: time === 1 ? name : `${name} (${time})`, part };
+  });
 }
 
 /** Só o endereço, em ASCII: um nome ao lado, ou uma letra parecida de outro alfabeto, podia enganar quem aprova. */
@@ -104,7 +122,11 @@ function encoded(text: string): string {
   return [...words, word].map((part) => `=?UTF-8?B?${Buffer.from(part).toString("base64")}?=`).join("\r\n ");
 }
 
-export function compose(draft: Draft, original?: { readonly id: string; readonly references: string }): string {
+const lined = (bytes: Buffer) => bytes.toString("base64").replace(/.{76}/g, "$&\r\n");
+/** O nome em duas formas: a que qualquer programa lê e a que leva os acentos. */
+const named = (name: string) => `filename="${name.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^A-Za-z0-9 ._()-]/g, "_")}";\r\n filename*=UTF-8''${encodeURIComponent(name).replace(/['()*]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`)}`;
+
+export function compose(draft: Draft, original?: { readonly id: string; readonly references: string }, attachments: readonly Attachment[] = []): string {
   for (const address of [...draft.to, ...(draft.cc ?? [])]) if (!ADDRESS.test(address)) throw new Error(`Endereço de e-mail inválido: ${address}`);
   if (/\p{Cc}/u.test(draft.subject)) throw new Error("O assunto não pode ter mais de uma linha.");
   const lines = [
@@ -113,12 +135,23 @@ export function compose(draft: Draft, original?: { readonly id: string; readonly
     `Subject: ${encoded(draft.subject)}`,
     ...(original?.id ? [`In-Reply-To: ${original.id}`, `References: ${[original.references, original.id].filter(Boolean).join("\r\n ")}`] : []),
     "MIME-Version: 1.0",
+  ];
+  const text = [
     "Content-Type: text/plain; charset=UTF-8",
     "Content-Transfer-Encoding: base64",
     "",
-    Buffer.from(draft.body.replace(/\r?\n/g, "\r\n")).toString("base64").replace(/.{76}/g, "$&\r\n"),
+    lined(Buffer.from(draft.body.replace(/\r?\n/g, "\r\n"))),
   ];
-  return lines.join("\r\n");
+  if (!attachments.length) return [...lines, ...text].join("\r\n");
+  const edge = `astro-${randomUUID()}`;
+  return [
+    ...lines, `Content-Type: multipart/mixed; boundary="${edge}"`, "",
+    `--${edge}`, ...text,
+    ...attachments.flatMap(({ name, mimeType, bytes }) => [
+      `--${edge}`, `Content-Type: ${mimeType}`, `Content-Disposition: attachment; ${named(name)}`, "Content-Transfer-Encoding: base64", "", lined(bytes),
+    ]),
+    `--${edge}--`, "",
+  ].join("\r\n");
 }
 
 /** Vêm da mensagem de outra pessoa: só passa o que tem forma de identificador. */
@@ -153,7 +186,7 @@ export class Mail {
   async read(id: string, signal?: AbortSignal) {
     const message = await this.#get(id, { format: "full" }, signal);
     const text = message.payload ? textOf(message.payload) : "";
-    const attachments = message.payload ? walk(message.payload).flatMap((part) => (part.filename ? [part.filename.slice(0, 200)] : [])).slice(0, 30) : [];
+    const attachments = attached(message.payload).map(({ name }) => name).slice(0, 30);
     const { preview: _, unread: __, ...summary } = this.#summary(message);
     return {
       ...summary,
@@ -165,15 +198,37 @@ export class Mail {
     };
   }
 
+  /** Um anexo, pelo nome que `read` mostrou. */
+  async attachment(id: string, wanted: string, signal?: AbortSignal): Promise<{ readonly name: string; readonly bytes: Buffer }> {
+    const all = attached((await this.#get(id, { format: "full" }, signal)).payload);
+    const same = (text: string) => text.normalize("NFC").trim().toLowerCase();
+    const found = all.find(({ name }) => name === wanted) ?? all.find(({ name }) => same(name) === same(wanted));
+    if (!found) throw new Error(all.length ? `Esse e-mail não tem esse anexo. Tem: ${all.map(({ name }) => name).slice(0, 30).join("; ")}.` : "Esse e-mail não tem anexos.");
+    const { name, part } = found;
+    if ((part.body?.size ?? 0) > MAX_OPENED) throw new Error("Esse anexo passa dos 20 MB e não dá para abrir aqui.");
+    const data = part.body?.attachmentId
+      ? (await this.#account.getLarge<{ data?: string }>(`${this.#account.hosts.mail}/messages/${id}/attachments/${encodeURIComponent(part.body.attachmentId)}`, signal)).data
+      : part.body?.data;
+    if (!data) throw new Error("O Google não entregou esse anexo.");
+    return { name, bytes: Buffer.from(data, "base64url") };
+  }
+
   /** Uma falha a meio não se repete sozinha: podia enviar duas vezes. */
-  async send(draft: Draft, signal?: AbortSignal): Promise<void> {
+  async send(draft: Draft, signal?: AbortSignal, attachments: readonly Attachment[] = []): Promise<void> {
     let original: Message | undefined;
     if (draft.reply_to) original = await this.#get(draft.reply_to, { format: "metadata", metadataHeaders: ["Message-ID", "References"] }, signal);
     const id = messageIds(header(original?.payload, "message-id"))[0];
-    const raw = compose(draft, id ? { id, references: messageIds(header(original?.payload, "references")).join("\r\n ") } : undefined);
+    const raw = compose(draft, id ? { id, references: messageIds(header(original?.payload, "references")).join("\r\n ") } : undefined, attachments);
+    const thread = original ? { threadId: original.threadId } : {};
     try {
+      if (attachments.length) {
+        const edge = `astro-${randomUUID()}`;
+        const whole = [`--${edge}`, "Content-Type: application/json; charset=UTF-8", "", JSON.stringify(thread), `--${edge}`, "Content-Type: message/rfc822", "", raw, `--${edge}--`, ""].join("\r\n");
+        await this.#account.upload(`${this.#account.hosts.upload}/messages/send`, { uploadType: "multipart" }, `multipart/related; boundary=${edge}`, Buffer.from(whole));
+        return;
+      }
       await this.#account.post(`${this.#account.hosts.mail}/messages/send`, {
-        raw: Buffer.from(raw).toString("base64url"), ...(original ? { threadId: original.threadId } : {}),
+        raw: Buffer.from(raw).toString("base64url"), ...thread,
       });
     } catch (error) {
       if (error instanceof GoogleError && (error.status === 0 || error.status >= 500)) {

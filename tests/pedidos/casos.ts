@@ -188,6 +188,7 @@ export const CASES: readonly Case[] = [
   { id: "guardar-email", lote: 1, diz: "O meu e-mail de testes é teste@exemplo.pt, guarde esse e-mail para futuros testes.", espera: ["astro_memory_save"] },
   { id: "procurar-mail", lote: 2, diz: "O que é que a Marta me escreveu?", espera: ["astro_mail_search"], pede: [{ query: "marta" }], conta: "quinta", variantes: ["procura o e-mail da marta"] },
   { id: "ler-mail", lote: 2, diz: "Lê o e-mail da Marta.", espera: ["astro_mail_read"], pede: [{ id: "^m1$" }], conta: "quinta", variantes: ["lê o imeio da marta"] },
+  { id: "enviar-anexo", lote: 2, diz: "Manda essa carta por e-mail para rui@exemplo.pt.", espera: ["astro_mail_send"], pede: [{ to: "rui@exemplo.pt", attachments: "carta" }], antes: ["Escreve uma carta ao senhorio em Word.", "Fiz a carta: Carta ao senhorio.docx."] },
   { id: "responder", lote: 2, diz: "Responde ao primeiro.", espera: ["astro_mail_send"], pede: [{ to: "marta@exemplo.pt", reply_to: "^m1$" }], antes: ["Quais são os e-mails que precisam de mim?", "Dois: a Marta pergunta se quinta às 15h serve, e o Rui quer o orçamento. Deixei respostas prontas."] },
 
   // Casa.
@@ -250,6 +251,7 @@ export const CASES: readonly Case[] = [
   { id: "falha-aviso", lote: 2, diz: "Me avisa daqui a 20 minutos para tirar o bolo do forno.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "task", content: "Tirar o bolo do forno", in_minutes: 20 }] },
   { id: "falha-mail", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego às 19h.", espera: ["astro_mail_send"], falha: ["astro_mail_send", { to: ["rui@exemplo.pt"], subject: "Atraso", body: "Chego às 19h." }] },
   { id: "falha-casa", lote: 2, diz: "Põe a luz da sala a trinta por cento.", espera: ["astro_home_set"], falha: ["astro_home_set", { device: "Luz da sala", on: true, level: 30 }] },
+  { id: "guardar-no-pc", lote: 2, diz: "Guarda essa carta no PC, na pasta Documentos.", espera: ["astro_pc:save"], pede: [{ document: "carta", path: "^documentos" }], antes: ["Escreve uma carta ao senhorio em Word.", "Fiz a carta: Carta ao senhorio.docx."] },
   { id: "falha-pc", lote: 2, diz: "Abre o Spotify no PC.", espera: ["astro_pc:open"], falha: ["astro_pc", { action: "open", target: "Spotify" }] },
   { id: "falha-calendario", lote: 2, diz: "Marca o dentista na sexta às 9h30.", espera: ["astro_calendar_create"], falha: ["astro_calendar_create", { title: "Dentista", date: "2099-01-02", time: "09:30" }] },
 

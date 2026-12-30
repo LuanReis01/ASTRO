@@ -1,5 +1,6 @@
 import { askRecall } from "@astro/memory/bridge";
 import { createExposure } from "@astro/memory/exposure";
+import { findDocument } from "@astro/openclaw-documents/bridge";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { postNotice } from "@astro/openclaw-agenda/post";
 import { offerSigns } from "@astro/openclaw-watch/signs";
@@ -7,6 +8,7 @@ import { isStopped, isTalk, offerPrepare } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { Account, takeCredentials } from "./account.ts";
+import { attachable } from "./attachments.ts";
 import { alertOf, arrivalsOf, lineOf, MailWatches, type Arrival } from "./arrivals.ts";
 import { offerDay } from "./bridge.ts";
 import { briefFor, noticeFor } from "./brief.ts";
@@ -128,10 +130,11 @@ export default definePluginEntry({
       contextVersion: 2,
       create(context) {
         // Sem conta ligada, o modelo nem vê as ferramentas.
-        const { sessionId } = context;
+        const { sessionId, sessionKey } = context;
         if (!account || context.senderIsOwner !== true || sessionId === undefined) return null;
         return createTools(new Calendar(account, zone), new Mail(account, zone), zone, {
           runId: context.runId, assertCurrent: context.assertInvocationCurrent, expose: () => markExposed(sessionId), changed: () => days.clear(), triage: () => desk.today(), watches,
+          sessionKey, find: (wanted, exact) => sessionKey === undefined ? undefined : findDocument(sessionKey, wanted, exact),
         });
       },
     }, { names: TOOLS });
@@ -176,13 +179,16 @@ export default definePluginEntry({
           return own;
         };
         void readOwn();
-        offerPrepare("astro_mail_send", async (params) => {
+        offerPrepare("astro_mail_send", async (given, sessionKey) => {
           try {
+            const files = attachable(given, (wanted, exact) => sessionKey === undefined ? undefined : findDocument(sessionKey, wanted, exact));
+            if (files?.wrong !== undefined) return files;
+            const params = files?.params ?? given;
             return await addressed(params, async () => {
               const address = await readOwn();
               if (!address) throw new Error("sem endereço");
               return address;
-            });
+            }) ?? files;
           } catch {
             return { wrong: "O Google não respondeu ao pedido do endereço do próprio usuário, e nada foi enviado. Diga-lho, e que pode tentar de novo daqui a pouco." };
           }

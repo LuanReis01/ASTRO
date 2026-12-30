@@ -1,6 +1,6 @@
 # Deixar o ASTRO agir no PC
 
-Depois disto podes dizer "abre o Discord", "procura a fatura da luz", "põe o volume a 30", "minimiza o Spotify", "põe o Chrome no segundo monitor", "baixa só o som do Discord", "bloqueia o PC" ou "porque é que o PC está lento?". Se não era isso, diz "desfaz isso". O ASTRO avisa sozinho quando o disco ou a memória estão quase cheios; para parar, diz "não me avises do PC". Criar e mover ficheiros, correr tarefas, suspender e desligar pedem sempre a tua autorização. O ASTRO não clica, não escreve nas aplicações e não corre comandos.
+Depois disto podes dizer "abre o Discord", "procura a fatura da luz", "põe o volume a 30", "minimiza o Spotify", "põe o Chrome no segundo monitor", "baixa só o som do Discord", "bloqueia o PC", "lê o PDF da luz que está nas Transferências", "guarda essa carta em Documentos" ou "porque é que o PC está lento?". Se não era isso, diz "desfaz isso". O ASTRO avisa sozinho quando o disco ou a memória estão quase cheios; para parar, diz "não me avises do PC". Criar, guardar e mover ficheiros, correr tarefas, suspender e desligar pedem sempre a tua autorização. O ASTRO não clica, não escreve nas aplicações e não corre comandos.
 
 ## Instalar
 
