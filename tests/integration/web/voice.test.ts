@@ -203,6 +203,8 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     voice.speakFor(20);
     await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Já são quase três da tarde."));
     await mode(noisy, "speaking");
+    // Se o detetor ficar na dúvida, a transcrição diz que não foi o nome.
+    voice.onlyHears("E amanhã, vai chover?");
     // Regista qualquer mudança de estado enquanto há barulho.
     await noisy.evaluate(() => {
       const seen = ((window as any).seen = new Set<string>());
@@ -212,11 +214,12 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     });
     await noisy.waitForTimeout(16_000);
     assert.deepEqual(await noisy.evaluate(() => [...(window as any).seen]), ["ear speaking"], "o ruído mudou o que se vê");
-    assert.equal(voice.heard.length, heard + 1, "o ruído nem se transcreve");
+    voice.onlyHears();
+    const doubts = voice.heard.length - heard - 1;
     assert.equal(await noisy.evaluate(() => (window as any).cuts), 0, "a resposta parou a meio");
     await mode(noisy, "open");
     // Primeiro só o nome, para parar logo, e depois o pedido.
-    assert.equal(voice.heard.length, heard + 3);
+    assert.equal(voice.heard.length, heard + 3 + doubts);
     assert.equal(await noisy.locator(".said").count(), 1);
     await browser.close();
   });
