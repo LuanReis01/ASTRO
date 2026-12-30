@@ -1,18 +1,23 @@
+import { createExposure } from "@astro/memory/exposure";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { postNotice } from "@astro/openclaw-agenda/post";
-import { isStopped, isTalk } from "@astro/policy";
+import { answered, isMine, isStopped, isTalk, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { fire, orderFor, takeTask } from "./handoff.ts";
 import { research, type Page, type Web } from "./research.ts";
 import { Improvements } from "./store.ts";
-import { alertOf, bodyOf, deliveryOf } from "./tell.ts";
-import { hintFor, Talk } from "./talk.ts";
+import { SETTLED } from "./settled.ts";
+import { alertOf, bodyOf, deliveryOf, endedOf, listOf } from "./tell.ts";
+import { asksList, hintFor, Talk } from "./talk.ts";
 import { createTool, TOOL } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const ASK_MS = 5 * 60_000;
 const FETCH_MS = 15_000;
+/** Um pedido raramente leva mais mensagens do que estas: o que quer, e "sim, registra". */
+const MOST_SAID = 3;
+const MOST_TALKS = 50;
 const NOTHING = "Procurei novidades e, desta vez, não encontrei nada que valha a pena mudar.";
 
 /** O texto que a pesquisa trouxe, seja qual for o nome que o fornecedor lhe dá. */
@@ -39,7 +44,10 @@ export default definePluginEntry({
     const pool = new pg.Pool({ connectionString, max: 2, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.
     pool.on("error", (error) => api.logger.warn(`astro-improvements: ${error.message}`));
-    const improvements = new Improvements(pool, zone);
+    const improvements = new Improvements(pool, zone, SETTLED);
+    const { markExposed } = createExposure(pool);
+    /** O que a pessoa disse há pouco em cada conversa. */
+    const said = new Map<string, string[]>();
     const talk = new Talk();
     const warn = (message: string) => api.logger.warn(`astro-improvements: ${message}`);
 
@@ -68,15 +76,42 @@ export default definePluginEntry({
 
     api.registerTool({
       contextVersion: 2,
-      create: (context) => context.senderIsOwner === true && context.sessionKey !== undefined
-        ? [createTool(improvements, { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent }, task !== undefined)]
-        : null,
+      create({ senderIsOwner, sessionKey, sessionId, runId, assertInvocationCurrent }) {
+        if (senderIsOwner !== true || sessionKey === undefined) return null;
+        return [createTool(improvements, {
+          sessionKey, runId, assertCurrent: assertInvocationCurrent,
+          said: () => said.get(sessionKey) ?? [],
+          expose: async () => { if (sessionId) await markExposed(sessionId); },
+        }, task !== undefined)];
+      },
     }, { names: [TOOL] });
+
+    // "Quais são as melhorias que estão à espera?": o modelo gratuito inventou três. Só ao dono, e só pela página.
+    api.on("before_agent_reply", async ({ cleanedBody }, { sessionKey, sessionId, runId }) => {
+      if (!sessionKey || !isMine(runId) || !asksList(cleanedBody)) return undefined;
+      try {
+        await improvements.follow(sessionKey);
+        const open = await improvements.open();
+        // Fica no histórico, e o texto das propostas vem de páginas.
+        if (sessionId && open.some(({ asked }) => !asked)) await markExposed(sessionId);
+        talk.about(sessionKey, cleanedBody);
+        answered(sessionKey, "improvements", "a pessoa perguntou pelas melhorias e já viu a lista verdadeira. Para saber do que tratam, use list");
+        return { handled: true, reply: { text: listOf(open) } };
+      } catch (error) {
+        // Fica para o modelo, que diz o que não conseguiu ler.
+        warn(`a lista não se leu: ${String(error)}`);
+        return undefined;
+      }
+    }, { eligibleTriggers: ["user"] });
 
     api.on("before_prompt_build", async (event, context) => {
       const { sessionKey, toolAuthority } = context;
       // Só as conversas do dono têm esta ferramenta.
       if (!sessionKey || !toolAuthority?.allows(TOOL)) return undefined;
+      const heard = [...said.get(sessionKey) ?? [], personSaid(event, context)].filter(Boolean).slice(-MOST_SAID);
+      said.delete(sessionKey);
+      said.set(sessionKey, heard);
+      if (said.size > MOST_TALKS) said.delete(said.keys().next().value!);
       try {
         if (isTalk(sessionKey)) await improvements.follow(sessionKey);
         const waiting = await improvements.waiting();
@@ -121,6 +156,10 @@ export default definePluginEntry({
       if (delivery && await post(delivery.sessionKey, deliveryOf(delivery), `entrega:${delivery.number}:${delivery.at.getTime()}`)) {
         await improvements.toldDelivery(delivery.number);
       }
+      const over = await improvements.untoldEnded();
+      if (over && await post(over.sessionKey, endedOf(over.ended), `fim:${over.ended.map(({ number }) => number).join(",")}`)) {
+        await improvements.toldEnded(over.ended.map(({ number }) => number));
+      }
       const news = await improvements.untold();
       const sessionKey = news && await post(news.sessionKey, bodyOf(news), news.id);
       if (!news || !sessionKey) return;
@@ -136,10 +175,10 @@ export default definePluginEntry({
         const guarded = (what: string, run: () => Promise<void>) => async () => {
           try { await run(); } catch (error) { warn(`${what}: ${String(error)}`); }
         };
-        scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { if (isStopped()) return; await improvements.prepare(); await search(scheduler.signal); }) });
+        scheduler.schedule({ id: "novidades", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("novidades", async () => { await improvements.prepare(); if (isStopped()) return; await search(scheduler.signal); }) });
         // À parte, para uma pesquisa demorada não atrasar o que já está pronto.
         scheduler.schedule({ id: "contar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("contar", tell) });
-        scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", async () => { if (!isStopped()) await deliver(); }) });
+        scheduler.schedule({ id: "entregar", delayMs: TICK_MS, everyMs: TICK_MS, run: guarded("entregar", async () => { await improvements.prepare(); if (!isStopped()) await deliver(); }) });
       },
       stop: () => pool.end(),
     });

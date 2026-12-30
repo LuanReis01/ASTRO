@@ -1,5 +1,5 @@
 import type { Alert } from "@astro/openclaw-agenda/bridge";
-import type { DeliveryNews, Improvement, News } from "./store.ts";
+import type { DeliveryNews, Ended, Improvement, News } from "./store.ts";
 
 const one = (p: Improvement) => [
   `**${p.number}. ${p.title}**`,
@@ -24,8 +24,27 @@ export function bodyOf({ note, proposals }: News): string {
 
 export function deliveryOf({ number, title, state, url, note }: DeliveryNews): string {
   return state === "sent"
-    ? `🛠️ **Melhoria ${number}, ${title}:** entreguei ao Claude, que vai escrever e testar o código. Pode acompanhar em ${url}. No fim ele deixa uma proposta de alteração no GitHub, e eu só mudo na próxima atualização.`
+    ? `🛠️ **Melhoria ${number}, ${title}:** entreguei ao Claude, que vai escrever e testar o código. Pode acompanhar em ${url}. No fim ele deixa uma proposta de alteração no GitHub, ou explica nesse endereço por que não vale a pena. Eu só mudo numa atualização.`
     : `🛠️ **Melhoria ${number}, ${title}:** não consegui entregar ao Claude: ${note}. Continua na lista. Para eu tentar outra vez, diga “aprova de novo a ${number}”.`;
+}
+
+/** O que acabou com a atualização. */
+export const endedOf = (ended: readonly Ended[]) =>
+  ["🛠️ **Melhorias resolvidas**", ...ended.map(({ number, title, outcome }) => `**${number}. ${title}:** ${outcome}`)].join("\n\n");
+
+const COUNTS = ["", "Há uma melhoria", "Há duas melhorias", "Há três melhorias", "Há quatro melhorias", "Há cinco melhorias"];
+/** A lista, dita sem o modelo: ele já a inventou. */
+export function listOf(open: readonly Improvement[]): string {
+  const waiting = open.filter(({ status }) => status === "proposed");
+  const building = open.filter(({ status }) => status === "approved");
+  const built = building.length ? [`${waiting.length ? "Já aprovadas" : "Aprovadas"}, e por construir: ${building.map(({ number, title }) => `${number}, ${title}`).join("; ")}.`] : [];
+  if (waiting.length === 0) return ["Não há nenhuma melhoria à espera da sua decisão. Se quiser, procuro novidades agora.", ...built].join("\n\n");
+  return [
+    `${COUNTS[waiting.length] ?? `Há ${waiting.length} melhorias`} à espera da sua decisão:`,
+    ...waiting.map(({ number, title, benefit, asked }) => `**${number}. ${title}.** ${asked ? "Foi você que pediu." : benefit}`),
+    `Diga, por exemplo, “aprova a ${waiting[0]!.number}” ou “recusa a ${waiting[0]!.number}”.`,
+    ...built,
+  ].join("\n\n");
 }
 
 export function alertOf({ proposals }: News, sessionKey: string): Alert | undefined {
