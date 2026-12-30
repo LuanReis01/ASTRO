@@ -5,6 +5,7 @@ import { contextFor } from "./context.ts";
 import { registerDoor } from "./door.ts";
 import { TOOL, WRITE } from "./name.ts";
 import { readPages } from "./read.ts";
+import { fetchInto } from "./fetched.ts";
 import { Shelf } from "./shelf.ts";
 import { createTool, onlyShort } from "./tool.ts";
 import { createWriter } from "./write.ts";
@@ -22,6 +23,9 @@ export default definePluginEntry({
       list: (sessionKey) => shelf.of(sessionKey).map(({ id, name, kind, pages }) => ({ id, name, kind, pages })),
       read: (sessionKey, id, range, signal) => readPages(shelf, sessionKey, id, range, signal),
       isNew: (runId) => shelf.sent(runId),
+      take: (sessionKey, file) => fetchInto(shelf, sessionKey, file),
+      find: (sessionKey, wanted, exact) => shelf.find(sessionKey, wanted, exact),
+      bytes: (id) => shelf.bytes(id),
     });
     offerErase("documents", async () => shelf.clear());
     registerDoor(api, shelf, "/astro/arquivo", api.config.agents?.defaults?.userTimezone ?? "UTC");

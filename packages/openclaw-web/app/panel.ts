@@ -17,6 +17,10 @@ export interface Procedure { readonly name: string; readonly useWhen: string; re
 export interface Subject { readonly name: string; readonly ids: readonly string[] }
 export interface MemoryList { readonly facts: readonly Fact[]; readonly more: number; readonly procedures: readonly Procedure[]; readonly ready: readonly Procedure[]; readonly subjects: readonly Subject[] }
 
+/** packages/openclaw-watch/src/diary.ts */
+export interface DiaryLine { readonly at: number; readonly clock: string; readonly kind: "action" | "notice"; readonly what: string }
+export interface Diary { readonly today: readonly DiaryLine[]; readonly yesterday: readonly DiaryLine[] }
+
 /** packages/openclaw-agents/src/index.ts */
 export interface Task {
   readonly id: number;

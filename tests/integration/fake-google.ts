@@ -11,6 +11,7 @@ export interface FakeMail {
   readonly id: string; readonly from: string; readonly subject: string; readonly text: string;
   /** Quando chegou. Só conta nas pesquisas com after:. */
   readonly at?: Date;
+  readonly files?: ReadonlyArray<{ readonly name: string; readonly mimeType: string; readonly bytes: Buffer }>;
 }
 type Json = Record<string, unknown>;
 
@@ -98,6 +99,19 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
         sent.push(JSON.parse(raw) as { raw: string; threadId?: string });
         return reply(200, { id: "enviado" });
       }
+      if (url.pathname === "/upload/gmail/v1/users/me/messages/send") {
+        // Só o que a documentação do Google aceita: primeiro os dados da conversa, depois o e-mail inteiro.
+        const edge = /^multipart\/related; boundary=(\S+)$/.exec(req.headers["content-type"] ?? "")?.[1];
+        const [, about, message] = edge === undefined ? [] : raw.split(`--${edge}\r\n`);
+        if (url.searchParams.get("uploadType") !== "multipart" || !about?.startsWith("Content-Type: application/json") || !message?.startsWith("Content-Type: message/rfc822\r\n\r\n") || !raw.endsWith(`--${edge}--\r\n`)) return refuse(400, "badContent");
+        const { threadId } = JSON.parse(about.split("\r\n\r\n")[1]!) as { threadId?: string };
+        const text = message.slice("Content-Type: message/rfc822\r\n\r\n".length, message.lastIndexOf(`\r\n--${edge}--`));
+        sent.push({ raw: Buffer.from(text).toString("base64url"), ...(threadId !== undefined && { threadId }) });
+        return reply(200, { id: "enviado" });
+      }
+      const [, owner, at] = /^\/gmail\/v1\/users\/me\/messages\/(\w+)\/attachments\/anexo(\d+)$/.exec(url.pathname) ?? [];
+      const file = mails.find(({ id }) => id === owner)?.files?.[Number(at)];
+      if (file) return reply(200, { size: file.bytes.length, data: file.bytes.toString("base64url") });
       const mail = mails.find(({ id }) => url.pathname === `/gmail/v1/users/me/messages/${id}`);
       if (!mail) return refuse(404, "notFound");
       const headers = [
@@ -105,7 +119,13 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
       ];
       return reply(200, {
         id: mail.id, threadId: `t${mail.id}`, labelIds: ["INBOX", "UNREAD"], snippet: mail.text.slice(0, 80), internalDate: String(mail.at?.getTime() ?? 1798358400000),
-        payload: { mimeType: "text/plain", headers, body: { data: Buffer.from(mail.text).toString("base64url") } },
+        payload: mail.files ? {
+          mimeType: "multipart/mixed", headers,
+          parts: [
+            { mimeType: "text/plain", body: { data: Buffer.from(mail.text).toString("base64url") } },
+            ...mail.files.map(({ name, mimeType, bytes }, n) => ({ mimeType, filename: name, body: { attachmentId: `anexo${n}`, size: bytes.length } })),
+          ],
+        } : { mimeType: "text/plain", headers, body: { data: Buffer.from(mail.text).toString("base64url") } },
       });
     });
   });

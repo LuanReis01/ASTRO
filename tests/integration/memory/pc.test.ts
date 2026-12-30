@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
+import { makePdf } from "../pdfs.ts";
 import { pair, type Paired } from "../paired.ts";
 import { startServe, startTailscale } from "../web/serve.ts";
 
@@ -167,6 +168,49 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await undo(yes, "pc"), /undone/);
     assert.ok(existsSync(join(docs, "Notas/ideia.txt")) && !existsSync(join(docs, "Arquivo/ideia.txt")));
     assert.match(await undo(yes, "pc"), /não se desfaz.*Reciclagem/, "criar um ficheiro não se desfaz às escondidas: apagar pede o PIN");
+  });
+
+  test("abre um PDF do PC como documento da conversa, aos pedaços, e recusa o que não é o que parece", async () => {
+    const pages = Array.from({ length: 180 }, (_, i) => [`Pagina ${i + 1}: total 42 euros.`, ...Array.from({ length: 60 }, (_, n) => `linha ${n} ${"x".repeat(50)}`)]);
+    const pdf = makePdf(pages);
+    assert.ok(pdf.length > 500 * 1024, "passa de um pedaço");
+    writeFileSync(join(docs, "Contas", "Fatura luz.pdf"), pdf);
+    writeFileSync(join(docs, "falso.pdf"), "isto não é um PDF");
+    writeFileSync(join(docs, "macros.docm"), "x");
+    writeFileSync(join(docs, "enorme.pdf"), Buffer.alloc(20 * 1024 * 1024 + 1));
+    const opened = await ask(yes, { action: "read", path: "documents/Contas/Fatura luz.pdf" });
+    const id = /document\\*":\\*"([0-9a-f]{12})/.exec(opened)?.[1];
+    assert.ok(id, opened);
+    assert.match(opened, /pages\\*":180/);
+    await (await connect(yes)).say(`pc-${turn}`, script("E o total?", { tool: "astro_document_read", args: { document: id, from_page: 180 } }));
+    assert.match(model.lastRequest().split("PASSOS:").at(-1)!, /Pagina 180: total 42 euros/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos/falso.pdf" }), /Só abro PDF/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos/macros.docm" }), /Não posso ler/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos/enorme.pdf" }), /grande demais/);
+    assert.match(await ask(yes, { action: "read", path: "Documentos/saida/segredo.pdf" }), /não a sigo/);
+  });
+
+  test("guarda no PC um documento que fez, só com autorização e sem substituir", async () => {
+    await (await connect(yes)).say("carta", script("Faz a carta", { tool: "astro_document_write", args: { name: "Carta ao senhorio", format: "word", content: "# Carta\n\nPeço o arranjo da janela." } }));
+    const wanted = { action: "save", document: "carta ao senhorio", path: "Documentos/Casa/Senhorio.docx" };
+    const file = join(docs, "Casa", "Senhorio.docx");
+    const refused = await ask(no, wanted);
+    assert.match(app!.approvals.at(-1)?.description ?? refused, /Carta ao senhorio\.docx \[[0-9a-f]{12}\]/);
+    assert.match(app!.approvals.at(-1)!.description, /Documentos\/Casa\/Senhorio\.docx/);
+    assert.ok(!existsSync(join(docs, "Casa")));
+    assert.match(await ask(yes, wanted), /created/);
+    assert.deepEqual([...readFileSync(file).subarray(0, 2)], [0x50, 0x4b]);
+    assert.match(await ask(yes, wanted), /não o substituo/);
+    assert.deepEqual(readdirSync(join(base, "a-chegar")), []);
+    const asked = app!.approvals.length;
+    assert.match(await ask(yes, { ...wanted, path: "Documentos/Casa/Senhorio.exe" }), /\.docx/);
+    assert.match(await ask(yes, { ...wanted, document: "contrato que não há" }), /Não encontro o documento/);
+    assert.equal(app!.approvals.length, asked, "o que não serve não chega a perguntar");
+    assert.match(await undo(yes, "pc"), /não se desfaz.*Reciclagem/);
+    // O registo diz uma linha por documento, e não uma por pedaço.
+    const log = readFileSync(join(base, "registo.txt"), "utf8");
+    assert.equal(log.match(/Feito: save/g)?.length, 1);
+    assert.equal(log.match(/Feito: fetch .*Fatura luz/g)?.length, 1);
   });
 
   test("a cópia da memória só existe se a pessoa a ligar, segue o que muda e apaga-se ao desligar", async () => {

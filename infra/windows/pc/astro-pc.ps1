@@ -41,6 +41,11 @@ $ABRIR = 'pdf', 'txt', 'md', 'csv', 'log', 'rtf', 'doc', 'docx', 'odt', 'xls', '
   'mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus', 'mp4', 'mkv', 'mov', 'avi', 'webm', 'srt', 'epub'
 $LER = 'txt', 'md', 'csv', 'log', 'json', 'xml', 'srt', 'ini', 'yaml', 'yml'
 $ESCREVER = 'txt', 'md', 'csv'
+# Vão e vêm inteiros, aos pedaços. Nenhum destes formatos leva macros.
+$DOCUMENTOS = 'pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png'
+$MAX_DOCUMENTO = 20MB
+$PEDACO = 480KB
+$Chegada = Join-Path $Base 'a-chegar'
 # A cópia da memória fica à parte das pastas pessoais, que o OneDrive costuma levar para a nuvem.
 $PastaCopia = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Memória do ASTRO'
 $SUBPASTAS_COPIA = 'Memórias', 'Assuntos', 'Projetos', 'Procedimentos', 'Pesquisas'
@@ -754,6 +759,27 @@ function Invoke-Ler($P) {
   [ordered]@{ path = $onde.Mostrado; cut = $cortado; text = $texto }
 }
 
+function Invoke-Trazer($P) {
+  $onde = Resolve-Caminho $P.path -TemDeExistir
+  Assert-Extensao $onde.Completo $DOCUMENTOS 'abrir'
+  # Com o documento aberto no Word ou no Excel, lê-se na mesma.
+  $ficheiro = New-Object IO.FileStream $onde.Completo, ([IO.FileMode]::Open), ([IO.FileAccess]::Read), ([IO.FileShare]'ReadWrite, Delete')
+  try {
+    if ($ficheiro.Length -gt $MAX_DOCUMENTO) { throw 'Esse arquivo é grande demais: abro até 20 MB.' }
+    $inicio = [long]$P.offset
+    if ($inicio -lt 0 -or $inicio -gt $ficheiro.Length) { throw 'O arquivo mudou enquanto o lia.' }
+    $null = $ficheiro.Seek($inicio, [IO.SeekOrigin]::Begin)
+    $bytes = New-Object byte[] ([math]::Min($PEDACO, $ficheiro.Length - $inicio))
+    $lidos = 0
+    while ($lidos -lt $bytes.Length) {
+      $mais = $ficheiro.Read($bytes, $lidos, $bytes.Length - $lidos)
+      if (-not $mais) { throw 'O arquivo mudou enquanto o lia.' }
+      $lidos += $mais
+    }
+    [ordered]@{ path = $onde.Mostrado; size = $ficheiro.Length; modified = "$([IO.File]::GetLastWriteTimeUtc($onde.Completo).Ticks)"; data = [Convert]::ToBase64String($bytes) }
+  } finally { $ficheiro.Dispose() }
+}
+
 function Open-Endereco([string]$Alvo) {
   if (-not $NoWindows) { throw 'Só no Windows.' }
   Start-Process -FilePath $Alvo | Out-Null
@@ -903,6 +929,37 @@ function Invoke-Escrever($P) {
   [ordered]@{ created = $onde.Mostrado }
 }
 
+# Junta os pedaços à parte e só no fim, com tudo conferido, o ficheiro aparece na pasta da pessoa.
+function Invoke-Guardar($P) {
+  $onde = Resolve-Caminho $P.path
+  Assert-Extensao $onde.Completo $DOCUMENTOS 'guardar'
+  if (Test-Path -LiteralPath $onde.Completo) { throw 'Já existe um arquivo com esse nome, e não o substituo.' }
+  if ("$($P.id)" -cnotmatch '^[0-9a-f]{12}$' -or $P.total -gt $MAX_DOCUMENTO) { throw 'Esse pedido não é válido.' }
+  $parte = Join-Path $Chegada "$($P.id).parte"
+  $bytes = [Convert]::FromBase64String($P.data)
+  if ($P.offset -eq 0) {
+    [IO.Directory]::CreateDirectory($Chegada) | Out-Null
+    # Restos de um pedido que ficou a meio.
+    Get-ChildItem -LiteralPath $Chegada -Filter '*.parte' -File | Where-Object { $_.LastWriteTimeUtc -lt [DateTime]::UtcNow.AddHours(-1) } | ForEach-Object { [IO.File]::Delete($_.FullName) }
+  }
+  $ficheiro = [IO.File]::Open($parte, $(if ($P.offset -eq 0) { [IO.FileMode]::Create } else { [IO.FileMode]::Open }))
+  try {
+    if ($ficheiro.Length -ne $P.offset) { throw 'O documento chegou incompleto. Tente de novo.' }
+    $null = $ficheiro.Seek(0, [IO.SeekOrigin]::End)
+    $ficheiro.Write($bytes, 0, $bytes.Length)
+    $chegou = $ficheiro.Length
+  } finally { $ficheiro.Dispose() }
+  if ($chegou -lt $P.total) { return [ordered]@{ received = $chegou } }
+  try {
+    if ((Get-FileHash -LiteralPath $parte -Algorithm SHA256).Hash -ne $P.sha256) { throw 'O documento chegou estragado. Tente de novo.' }
+    # O que veio de outra pessoa abre no Word em modo protegido, como se tivesse sido transferido da Internet.
+    if ($P.outside -and $NoWindows) { Set-Content -LiteralPath $parte -Stream 'Zone.Identifier' -Value '[ZoneTransfer]', 'ZoneId=3' }
+    New-PastaDe $onde.Completo
+    [IO.File]::Move($parte, $onde.Completo)
+  } finally { [IO.File]::Delete($parte) }
+  [ordered]@{ created = $onde.Mostrado }
+}
+
 function Test-Copia([string]$Caminho) {
   $le = New-Object IO.StreamReader $Caminho, $Utf8
   try { "$($le.ReadLine())".StartsWith($MARCA_COPIA, [StringComparison]::Ordinal) } finally { $le.Dispose() }
@@ -1014,6 +1071,7 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'network' { Invoke-Rede $P; break }
     'list' { Invoke-Listar $P; break }
     'read' { Invoke-Ler $P; break }
+    'fetch' { Invoke-Trazer $P; break }
     'open' { Invoke-Abrir $P; break }
     'close' { Invoke-Fechar $P; break }
     'sound' { Invoke-Som $P; break }
@@ -1021,6 +1079,7 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'app_volume' { Invoke-SomDe $P; break }
     'lock' { Initialize-Janelas; if (-not [Astro.Janelas]::LockWorkStation()) { throw 'O Windows não bloqueou a tela.' }; [ordered]@{ locked = $true }; break }
     'write' { Invoke-Escrever $P; break }
+    'save' { Invoke-Guardar $P; break }
     'mirror' { Invoke-Copia $P; break }
     'move' { Invoke-Mover $P; break }
     'recycle' { Invoke-Reciclar $P; break }
@@ -1094,8 +1153,9 @@ function Start-Agente {
       try {
         $feito = @(Invoke-Acao $ordem.action $ordem.params $continua)[-1]
         $resposta = @{ id = $ordem.id; ok = $true; result = $feito }
-        # De poucos em poucos minutos, encheria o registo.
-        if ($ordem.action -cnotin 'vitals', 'network') { Write-Registo "Feito: $($ordem.action) $alvo" }
+        # De poucos em poucos minutos, ou a cada pedaço de um documento, encheria o registo.
+        $calado = $ordem.action -cin 'vitals', 'network' -or ($ordem.action -ceq 'fetch' -and $ordem.params.offset) -or ($ordem.action -ceq 'save' -and -not $feito.Contains('created'))
+        if (-not $calado) { Write-Registo "Feito: $($ordem.action) $alvo" }
       } catch {
         $script:Depois = $null
         $resposta = @{ id = $ordem.id; ok = $false; error = $_.Exception.GetBaseException().Message }

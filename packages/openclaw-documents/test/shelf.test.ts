@@ -26,6 +26,27 @@ describe("guardar documentos", () => {
     assert.equal(readdirSync(join(root, "tipos")).length, 2, "do que foi recusado não fica nada");
   });
 
+  test("um ficheiro que o ASTRO foi buscar fica na conversa que o pediu, e só nela", async () => {
+    let now = Date.now();
+    const shelf = new Shelf(join(root, "buscados"), () => now);
+    const { id } = await shelf.add("fatura.pdf", makePdf([[line]]), { sessionKey: "a", from: "mail:1:fatura.pdf" });
+    assert.deepEqual(shelf.of("a").map((doc) => doc.id), [id]);
+    assert.ok(!shelf.attach([id], "b", "envio"));
+    shelf.discard(id);
+    now += 2 * DAY;
+    shelf.tidy();
+    assert.equal(shelf.find("a", id)?.id, id, "não se apaga ao fim de um dia, como o que se escolheu e não se enviou");
+    assert.equal(shelf.find("a", "Fatura")?.id, id);
+    assert.equal(shelf.find("b", id), undefined);
+    assert.equal(shelf.find("b", "fatura"), undefined);
+    const made = (previous?: ReturnType<Shelf["addMade"]>) => shelf.addMade({ title: "Carta", format: "pdf", bytes: Buffer.from("x"), source: "x", shown: "x", sessionKey: "a", previous });
+    const first = made();
+    const second = made(first);
+    assert.equal(shelf.find("b", first.id)?.id, second.id);
+    assert.equal(shelf.find("b", first.id, true)?.id, first.id);
+    assert.equal(shelf.find("b", "carta", true), undefined);
+  });
+
   test("um documento fica preso à conversa e à mensagem que o levou, também depois de reiniciar", async () => {
     const dir = join(root, "conversas");
     const shelf = new Shelf(dir);

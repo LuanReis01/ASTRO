@@ -94,7 +94,7 @@ test("recusa ações inventadas, parâmetros a mais e a menos", () => {
 test("sem prova da autorização não manda nada; com ela, só uma vez", async () => {
   const hub = newHub();
   let exposed = 0;
-  const tool = createTool(hub, { runId: "r", assertCurrent: () => {}, expose: async () => { exposed += 1; } });
+  const tool = createTool(hub, { runId: "r", assertCurrent: () => {}, find: () => undefined, expose: async () => { exposed += 1; } });
   await assert.rejects(tool.execute("c", { action: "shutdown" }), /autorização/);
   recordApproval("r", "c");
   const waiting = hub.next(undefined, here);
@@ -110,7 +110,7 @@ test("sem prova da autorização não manda nada; com ela, só uma vez", async (
 
 test("o que se muda no PC desfaz-se com o que ele disse que estava antes", async () => {
   const hub = newHub();
-  const tool = createTool(hub, { runId: "desfaz", assertCurrent: () => {}, expose: async () => {} });
+  const tool = createTool(hub, { runId: "desfaz", assertCurrent: () => {}, find: () => undefined, expose: async () => {} });
   const act = async (params: object, result: unknown) => {
     const waiting = hub.next(undefined, here);
     const run = tool.execute("c", params);

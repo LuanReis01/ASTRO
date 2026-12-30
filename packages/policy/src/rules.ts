@@ -111,7 +111,7 @@ export const RULES: Rules = {
   astro_pc: {
     actions: {
       status: 1, health: 1, list: 1, read: 1, open: 1, close: 1, sound: 1, app_volume: 1, window: 1, lock: 1,
-      write: 2, move: 2, run: 2, suspend: 2, restart: 2, shutdown: 2,
+      write: 2, save: 2, move: 2, run: 2, suspend: 2, restart: 2, shutdown: 2,
       recycle: 3,
     },
   },
