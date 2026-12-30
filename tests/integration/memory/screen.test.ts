@@ -15,7 +15,12 @@ function leftovers(gw: Gateway): string[] {
   const traces = [Buffer.from(JPEG.slice(0, 60)), Buffer.from(JPEG, "base64").subarray(0, 40)];
   return readdirSync(home, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name))
-    .filter((file) => { const bytes = readFileSync(file); return traces.some((trace) => bytes.includes(trace)); });
+    .filter((file) => {
+      let bytes: Buffer;
+      // O Claude Code apaga os seus ficheiros temporários enquanto isto lê.
+      try { bytes = readFileSync(file); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
+      return traces.some((trace) => bytes.includes(trace));
+    });
 }
 
 const LOOK = { tool: "astro_screen_look", args: {} };
