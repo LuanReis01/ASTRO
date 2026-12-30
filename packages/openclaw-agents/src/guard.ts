@@ -44,8 +44,9 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
     if (!run) return block("este agente só trabalha a pedido do ASTRO.");
     if (run.offline) return block("nesta etapa não use ferramentas. Responda com o que recebeu.");
     const count = (run.calls.get(toolName) ?? 0) + 1;
-    run.calls.set(toolName, count);
     if (count > (MOST_CALLS[toolName] ?? 0) || ++run.turns > (run.most ?? Infinity)) return block("você chegou ao limite de consultas deste trabalho. Responda com o que já tem e diga o que faltou.");
+    // Só conta o que se fez, e não o que se recusou.
+    run.calls.set(toolName, count);
     // A autorização para mexer na lista foi dada quando o trabalho começou.
     if (toolName === TASKS && toolCallId !== undefined) recordApproval(runId, toolCallId);
     return undefined;

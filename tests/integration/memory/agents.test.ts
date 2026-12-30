@@ -269,7 +269,7 @@ describe("agentes no plano Pro, com o Claude Code real", () => {
     assert.deepEqual([...new Set(claude.requests.map((r) => r.model))], ["claude-sonnet-5-6"]);
     assert.match(claude.requests[0]!.body, /# Agente de pesquisa/);
     assert.deepEqual([...new Set(claude.requests.map(({ body }) => JSON.parse(body).output_config.effort))], ["low"], "com alguém à espera, pensa menos");
-    assert.deepEqual(claude.requests[0]!.tools.toSorted(), ["mcp__openclaw__astro_web_read", "mcp__openclaw__web_search"]);
+    assert.deepEqual(claude.requests[0]!.tools.toSorted(), ["mcp__openclaw__astro_web_read"]);
     assert.deepEqual(web.visits, [STORE]);
     assert.match(claude.requests.at(-1)!.body, /Custa 199 euros/);
     assert.match(free.lastRequest(), /O X custa 199 euros/);

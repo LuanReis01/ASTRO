@@ -15,7 +15,11 @@
       // Sem "workspace" aqui, o OpenClaw procurava a identidade em agents/astro/main e o ASTRO ficava sem ela.
       // Sem ferramentas de ficheiros não podia usar nenhuma "skill", e o OpenClaw procurava-as em cada mensagem.
       main: { workspace: "/opt/astro/agents/astro", skills: [], tools: { deny: ["astro_web_read"] } },
-      pesquisa: { workspace: "/opt/astro/agents/pesquisa", skills: [], tools: { allow: ["web_search", "astro_web_read"] } },
+      pesquisa: { workspace: "/opt/astro/agents/pesquisa", skills: [], tools: {
+        allow: ["web_search", "astro_web_read"],
+        // O Claude pesquisa com o astro_web_read, que faz tudo de uma vez. O web_search é para o modelo gratuito, que não abre páginas.
+        byProvider: { anthropic: { deny: ["web_search"] } },
+      } },
       documentos: { workspace: "/opt/astro/agents/documentos", skills: [], tools: { allow: ["astro_document_pages"] } },
       tarefas: { workspace: "/opt/astro/agents/tarefas", skills: [], tools: { allow: ["astro_tasks"] } },
     },

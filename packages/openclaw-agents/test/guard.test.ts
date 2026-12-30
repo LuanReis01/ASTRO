@@ -6,8 +6,8 @@ import { Seen } from "../src/links.ts";
 import type { Run } from "../src/runs.ts";
 
 const KEY = "agent:pesquisa:subagent:astro-1";
-const setup = (exposed = false, most?: number) => {
-  const run: Run = { agent: "pesquisa", seen: new Seen(["https://a.pt/x"]), calls: new Map(), texts: new Map(), offline: false, turns: 0, most };
+const setup = (exposed = false, most?: number, calls = new Map<string, number>()) => {
+  const run: Run = { agent: "pesquisa", seen: new Seen(["https://a.pt/x"]), calls, texts: new Map(), offline: false, turns: 0, most };
   return createGuard(async () => exposed, (key) => (key === KEY ? run : undefined));
 };
 const main = (toolName: string, params: object = {}, extra: object = {}) =>
@@ -45,9 +45,11 @@ test("um agente só trabalha num trabalho entregue, e com limites", async () => 
   assert.equal(await inside("web_search"), undefined);
   assert.match((await inside("astro_memory_search"))!.blockReason!, /limite/);
   // Com alguém à espera, conta tudo junto.
-  const hurried = setup(false, 3);
+  const calls = new Map<string, number>();
+  const hurried = setup(false, 3, calls);
   for (const name of [READ, "web_search", READ]) assert.equal(await inside(name, KEY, hurried), undefined);
   assert.match((await inside(READ, KEY, hurried))!.blockReason!, /limite/);
+  assert.deepEqual([...calls], [[READ, 2], ["web_search", 1]], "o que se recusou não conta como feito");
 });
 
 test("a política dá a cada agente só o que é dele", () => {
