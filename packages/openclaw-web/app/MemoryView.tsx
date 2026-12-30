@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { aboutFact, matches, type Fact, type MemoryList, type Procedure } from "./panel.ts";
+import { OwnData } from "./OwnData.tsx";
 import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
 
@@ -40,6 +41,7 @@ export function MemoryView({ store, online, pin }: ViewProps) {
         </section>
       )}
       {data.more > 0 && <p className="quiet">Há mais {data.more} coisas antigas que não aparecem aqui. Pergunte por elas na conversa.</p>}
+      {!wanted && <OwnData store={store} online={online} pin={pin} />}
     </>
   );
 }

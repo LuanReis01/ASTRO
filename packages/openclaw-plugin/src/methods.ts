@@ -1,6 +1,7 @@
 import { decide, describe, describeAll, RULES } from "@astro/policy";
 import { dispatchGatewayMethod } from "openclaw/plugin-sdk/gateway-method-runtime";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
+import { eraseAll } from "./erase.ts";
 import type { Gate } from "./gate.ts";
 import type { LaterList } from "./later.ts";
 import type { Pin, PinResult } from "./pin.ts";
@@ -9,6 +10,8 @@ interface Parts {
   readonly gate: Gate;
   readonly later: LaterList;
   readonly pin: Pin;
+  /** Onde fica o pedido para apagar as conversas no próximo arranque. */
+  readonly eraseMarker: string;
   /** Avisa as páginas abertas de que algo mudou. */
   readonly changed: () => void;
 }
@@ -31,6 +34,8 @@ const isButton = (toolName: string, args: Readonly<Record<string, unknown>>) => 
   const actions = Object.hasOwn(BUTTONS, toolName) ? BUTTONS[toolName] : undefined;
   return actions === true || actions?.includes(String(args["action"])) === true;
 };
+/** O tempo de a página receber a resposta antes de o serviço reiniciar. */
+const RESTART_MS = 1_500;
 /** O que se faz na página não pertence a nenhuma conversa em especial. */
 const PAGE = "agent:main:main";
 
@@ -42,7 +47,7 @@ async function dispatch<T>(method: string, params: object): Promise<T> {
 }
 
 /** O que a página do dono usa para autorizar, parar e voltar a ligar. O modelo não chega aqui. */
-export function registerMethods(api: OpenClawPluginApi, { gate, later, pin, changed }: Parts): void {
+export function registerMethods(api: OpenClawPluginApi, { gate, later, pin, eraseMarker, changed }: Parts): void {
   const method = (name: string, run: (params: Record<string, unknown>) => Promise<object>) =>
     api.registerGatewayMethod(name, async ({ params, respond }) => {
       try {
@@ -118,6 +123,22 @@ export function registerMethods(api: OpenClawPluginApi, { gate, later, pin, chan
     gate.grant(call, "page");
     const { ok, output, error } = await invoke(toolName, args, PAGE);
     return ok ? { ok, details: output?.details } : { ok, reason: "failed", message: error?.message ?? "sem explicação" };
+  });
+
+  // Só a página, com o PIN: o modelo não tem como pedir isto.
+  method("astro.data.erase", async (params): Promise<Outcome | { ok: true; left: string[] }> => {
+    const known = await pin.check(params["pin"]);
+    if (!known.ok) return known;
+    api.logger.info("astro-policy: a pessoa mandou apagar tudo");
+    const left = await eraseAll({
+      abort: () => abortRuns().catch((error: unknown) => api.logger.warn(`astro-policy: ${String(error)}`)),
+      dispatch: (name) => dispatch(name, {}), marker: eraseMarker,
+    });
+    later.clear();
+    if (left.length) api.logger.error(`astro-policy: por apagar: ${left.join(", ")}`);
+    // O systemd volta a abrir o serviço, e antes disso as conversas desaparecem do disco.
+    setTimeout(() => process.kill(process.pid, "SIGTERM"), RESTART_MS);
+    return { ok: true, left };
   });
 
   method("astro.later.decide", async (params): Promise<Outcome> => {

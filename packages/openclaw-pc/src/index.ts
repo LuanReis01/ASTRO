@@ -2,9 +2,11 @@ import { join } from "node:path";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
 import { createExposure } from "@astro/memory/exposure";
 import { offerSigns } from "@astro/openclaw-watch/signs";
+import { askOwn } from "@astro/memory/bridge";
 import { isStopped } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
+import { Copy } from "./copy.ts";
 import { registerDoor } from "./door.ts";
 import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
@@ -16,11 +18,14 @@ import { createTool, TOOL } from "./tools.ts";
 const WATCH_MS = 5 * 60_000;
 /** De quanto em quanto tempo se vê se há um aparelho novo na rede de casa. */
 const NETWORK_MS = 10 * 60_000;
+/** De quanto em quanto tempo se vê se a cópia da memória no PC está atrasada. */
+const COPY_MS = 5 * 60_000;
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo: o PC, e o que se sabe dele e da rede, têm de ser os mesmos. */
 const KEY = Symbol.for("astro.pc.hub");
 const HEALTH = Symbol.for("astro.pc.health");
 const HOME = Symbol.for("astro.pc.network");
-const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network };
+const COPY = Symbol.for("astro.pc.copy");
+const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy };
 
 export default definePluginEntry({
   id: "astro-pc",
@@ -40,9 +45,18 @@ export default definePluginEntry({
     if (!zone) throw new Error("astro-pc: falta agents.defaults.userTimezone");
     const health = (shared[HEALTH] ??= new Health(join(dataDir, "saude.json"), zone));
     const network = (shared[HOME] ??= new Network(join(dataDir, "rede.json"), zone));
+    const copy = (shared[COPY] ??= new Copy(join(dataDir, "copia.json"), hub, () => askOwn().files()));
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
     registerDoor(api, hub, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
+
+    // Só a página do dono. Ligá-la põe a memória em texto simples no PC, e por isso não vem ligada.
+    api.registerGatewayMethod("astro.pc.copy.get", ({ respond }) => respond(true, copy.view), { scope: "operator.admin" });
+    api.registerGatewayMethod("astro.pc.copy.set", async ({ params: { on }, respond }) => {
+      if (typeof on !== "boolean") return respond(false, undefined, { code: "INVALID_REQUEST", message: "Pedido inválido." });
+      await copy.set(on);
+      respond(true, copy.view);
+    }, { scope: "operator.admin" });
 
     api.registerTool({
       contextVersion: 2,
@@ -78,6 +92,10 @@ export default definePluginEntry({
               await askAlert({ title: "PC", text, spoken: text }).catch((error: unknown) => api.logger.warn(`astro-pc: aviso não enviado: ${String(error)}`));
             }
           },
+        });
+        scheduler.schedule({
+          id: "copia", delayMs: 30_000, everyMs: COPY_MS,
+          run: async () => { if (!isStopped()) await copy.send(scheduler.signal); },
         });
         scheduler.schedule({
           id: "rede", delayMs: 2 * 60_000, everyMs: NETWORK_MS,

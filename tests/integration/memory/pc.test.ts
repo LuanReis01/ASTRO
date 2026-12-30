@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -167,6 +167,32 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await undo(yes, "pc"), /undone/);
     assert.ok(existsSync(join(docs, "Notas/ideia.txt")) && !existsSync(join(docs, "Arquivo/ideia.txt")));
     assert.match(await undo(yes, "pc"), /não se desfaz.*Reciclagem/, "criar um ficheiro não se desfaz às escondidas: apagar pede o PIN");
+  });
+
+  test("a cópia da memória só existe se a pessoa a ligar, segue o que muda e apaga-se ao desligar", async () => {
+    const page = await connect(yes);
+    const root = join(home, "Memória do ASTRO");
+    const about = join(root, "Sobre você.md");
+    const set = (on: boolean) => page.request("astro.pc.copy.set", { on }) as Promise<{ on: boolean; at: string | null; problem: string | null }>;
+    await page.say("copia", script("Moro em Braga", { tool: "astro_memory_save", args: { content: "Mora em Braga", kind: "fact", origin: "user" } }));
+    assert.ok(!existsSync(root));
+    assert.deepEqual({ ...await set(true), at: null }, { computer: true, online: true, on: true, at: null, problem: null });
+    assert.match(readFileSync(about, "utf8"), /^<!-- ASTRO: [^]*Mora em Braga/);
+    // O que é da pessoa fica como ela o deixou.
+    mkdirSync(join(root, ".obsidian"));
+    writeFileSync(join(root, "Meu.md"), "as minhas notas");
+    writeFileSync(join(root, "Como você gosta.md"), "também meu");
+    await db.pool.query("delete from memory.facts where content = 'Mora em Braga'");
+    await db.pool.query("insert into memory.procedures (name, key, use_when, steps) values ('Fecho', 'fecho', 'Sextas', 'Ver')");
+    await page.say("copia", script("Gosto de café", { tool: "astro_memory_save", args: { content: "Gosta de café", kind: "preference", origin: "user" } }));
+    assert.match(String((await set(true)).problem), /1 arquivo por atualizar/);
+    assert.ok(!existsSync(about) || !/Braga/.test(readFileSync(about, "utf8")), "o que se esqueceu sai também do PC");
+    assert.ok(existsSync(join(root, "Procedimentos/Fecho.md")));
+    assert.match(await ask(yes, { action: "mirror" }), /allowed values/, "o modelo não chega a esta ação");
+    assert.deepEqual({ ...await set(false) }, { computer: true, online: true, on: false, at: null, problem: null });
+    assert.deepEqual(readdirSync(root).sort(), [".obsidian", "Como você gosta.md", "Meu.md"]);
+    assert.equal(readFileSync(join(root, "Meu.md"), "utf8"), "as minhas notas");
+    await db.pool.query("delete from memory.procedures");
   });
 
   test("só corre tarefas que já estão no PC, com autorização", async () => {

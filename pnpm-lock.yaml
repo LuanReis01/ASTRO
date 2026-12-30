@@ -124,6 +124,12 @@ importers:
         specifier: 2026.11.35
         version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
     devDependencies:
+      '@astro/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@astro/openclaw-web':
+        specifier: workspace:*
+        version: link:../openclaw-web
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy

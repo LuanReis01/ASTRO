@@ -865,6 +865,31 @@ export class Store {
     }
   }
 
+  // --- Os dados da pessoa ---
+
+  copyToPc(on: boolean): Promise<boolean> {
+    return this.#connection.request("astro.pc.copy.set", { on }, ACT_MS).then(() => true, (error: unknown) => { console.error(error); return false; });
+  }
+
+  async exportAll(): Promise<File> {
+    const { ticket } = await this.#connection.request<{ ticket: string }>("astro.data.export", {}, 180_000);
+    const response = await fetch(`arquivo/${ticket}`);
+    if (!response.ok) throw new Error(`a exportação respondeu ${response.status}`);
+    const { year, month, day } = Object.fromEntries(new Intl.DateTimeFormat("en", { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts().map(({ type, value }) => [type, value]));
+    return new File([await response.blob()], `ASTRO ${year}-${month}-${day}.zip`, { type: "application/zip" });
+  }
+
+  /** Diz o que ficou por apagar. */
+  async eraseAll(pin: string): Promise<{ readonly left: readonly string[]; readonly problem?: undefined } | { readonly problem: string }> {
+    try {
+      const answer = await this.#connection.request<{ ok: true; left: string[] } | { ok: false } & Refusal>("astro.data.erase", { pin }, ACT_MS);
+      return answer.ok ? { left: answer.left } : { problem: refusal(answer) };
+    } catch (error) {
+      console.error(error);
+      return { problem: "Não consegui apagar. Nada mudou, ou só uma parte: veja a memória e tente de novo." };
+    }
+  }
+
   #dropApproval(id: string): void {
     this.#set({ approvals: this.#state.approvals.filter((a) => a.id !== id) });
   }

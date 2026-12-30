@@ -5,12 +5,12 @@ import { Rich } from "./Rich.tsx";
 import type { State, Store } from "./store.ts";
 
 /** No telemóvel partilha-se: guarda-se nos Ficheiros, abre-se no Excel ou imprime-se. Um download na app do ecrã principal abria uma vista sem saída. */
-const touch = () => matchMedia("(pointer: coarse)").matches;
+export const touch = () => matchMedia("(pointer: coarse)").matches;
 const TYPES = { word: "Word", excel: "Excel", pdf: "PDF", photo: "" } as const;
 /** Com a conversa fechada, um documento fica à vista este tempo. */
 const FRESH_MS = 15 * 60_000;
 
-function save(file: File): void {
+export function save(file: File): void {
   const address = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = address;

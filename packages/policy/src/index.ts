@@ -13,3 +13,4 @@ export { saidAlready } from "./said.ts";
 export { bringsOutside, isTalk, personSaid } from "./turn.ts";
 export { beginTurn, noteOutside, ownerAsked, type Wanted } from "./asked.ts";
 export { hasBankData } from "./bank.ts";
+export { erase, HOLDERS, offerErase, type Holder } from "./erase.ts";

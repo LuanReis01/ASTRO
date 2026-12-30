@@ -257,7 +257,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
     const guest = await pairClient(gw, { limited: true });
     try {
-      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.status.get"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.status.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
     } finally {
       guest.close();
     }

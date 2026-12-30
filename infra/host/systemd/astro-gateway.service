@@ -17,6 +17,7 @@ EnvironmentFile=-/etc/astro/modelo.env
 EnvironmentFile=-/etc/astro/google.env
 EnvironmentFile=-/etc/astro/melhorias.env
 EnvironmentFile=-/etc/astro/casa.env
+ExecStartPre=/opt/astro/host/apagar-conversas.sh
 ExecStart=/opt/astro/node/bin/node /opt/astro/runtime/node_modules/openclaw/openclaw.mjs gateway --port 18789
 # Só conta como arrancado depois de provar que o plugin de autorização decide.
 ExecStartPost=/opt/astro/host/verificar-arranque.sh

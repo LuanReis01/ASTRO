@@ -27,6 +27,10 @@ O ASTRO diz que aparelhos estão no Wi-Fi e no cabo ("quem está no Wi-Fi?"), d�
 
 Se mudares de router, ou se instalaste fora de casa: já em casa, menu Iniciar, **ASTRO - Esta é a rede de casa**. Para parar os avisos, diz "não me avises de aparelhos novos".
 
+## A cópia da memória
+
+Na página, **Memória**, **Ligar a cópia no PC**. O ASTRO passa a manter a pasta `Memória do ASTRO`, na tua pasta de utilizador, com o que sabe em ficheiros de texto. É só para ler: o que lá mudares não chega ao ASTRO e perde-se na cópia seguinte. Os teus próprios ficheiros, na mesma pasta, ficam como estão. Desligar apaga a cópia.
+
 ## Retirar
 
 ```powershell

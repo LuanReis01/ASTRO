@@ -241,6 +241,19 @@ travao_da_pagina() {
 }
 teste "soltar na VM desfaz também a paragem da página, e o PIN apaga-se" travao_da_pagina
 
+# --- Apagar tudo ---
+# Como a página faz: deixa o pedido e termina o processo. O systemd volta a abrir o serviço, e o que lá estava já não existe.
+apagar_conversas() {
+  local estado=/var/lib/astro/openclaw casa=/var/lib/astro/casa pedido=/var/lib/astro/policy/apagar-conversas
+  setpriv --reuid=astro --regid=astro --init-groups bash -c "mkdir -p $casa/.claude/projects && touch $estado/agents/conversa-de-teste $casa/.claude/projects/conversa-de-teste $casa/.claude/fica && touch $pedido" || return 1
+  kill -TERM "$(systemctl show -p MainPID --value astro-gateway)"
+  sleep 2
+  esperar 120 systemctl is-active --quiet astro-gateway && pronto || return 1
+  [[ ! -e $pedido && ! -e $estado/agents/conversa-de-teste && ! -e $casa/.claude/projects && -e $casa/.claude/fica ]] || { ls -la $estado/agents $casa/.claude; return 1; }
+  rm "$casa/.claude/fica"
+}
+teste "apagar tudo: as conversas saem do disco antes de o serviço reabrir" apagar_conversas
+
 # --- Modelo ---
 modelo_mau() { falha_com "não parece uma chave" bash -c 'echo curta | astro modelo anthropic anthropic/claude-sonnet-5-6' && falha_com "tem de começar por" bash -c 'echo x | astro modelo openai anthropic/x'; }
 teste "modelo: recusa dados errados" modelo_mau
