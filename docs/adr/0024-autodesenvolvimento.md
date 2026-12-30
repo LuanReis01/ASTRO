@@ -16,6 +16,9 @@ O dono quer que o ASTRO se informe de novidades para ficar cada vez mais parecid
 - **O ASTRO conta na última conversa** e envia um aviso. As propostas dizem o que há de novo, o que muda para o dono, o que se faria, os riscos e as fontes.
 - **Aprovar é de nível 2:** a página mostra a proposta e os ajustes pedidos, e só o toque do dono a aprova. Recusar é de nível 1. Uma proposta recusada não volta com o mesmo título.
 - **Nas outras conversas, o modelo só recebe os números das propostas à espera.** Ver o texto marca a conversa como tendo lido conteúdo externo.
+- **"Quais são as melhorias à espera?" responde-se sem o modelo**, com a lista da base de dados. A 30 de dezembro, o modelo gratuito inventou três.
+- **O dono também pode pedir uma melhoria.** Fica registada com as palavras dele, tiradas da conversa pelo código, e não com um resumo do modelo. Só se constrói depois de aprovada, com o mesmo cartão.
+- **`src/settled.ts` diz como acabaram as propostas tratadas fora do ASTRO**, já feitas ou postas de parte. Ao atualizar, o ASTRO fecha-as, avisa o dono uma vez e deixa de pedir aprovação. Quem junta uma melhoria, ou decide não a fazer, acrescenta-a lá.
 - **`src/about.ts` diz o que o ASTRO já faz e o que não se propõe.** Atualiza-se quando ganha uma capacidade.
 
 ## Limitações
@@ -33,6 +36,8 @@ O ASTRO entrega-a a uma tarefa do Claude Code na nuvem, que o dono cria uma vez 
 - **A tarefa nunca junta o pull request**, não tem conectores e não pode enfraquecer autorizações. Estas regras são texto, não uma barreira técnica: por isso o dono revê antes de juntar.
 - **Um pedido, um trabalho.** O serviço não reconhece pedidos repetidos. O ASTRO marca a melhoria antes de a enviar e só repete quando é certo que não começou: limite atingido, serviço cheio ou sem ligação. Na dúvida, avisa e espera que o dono aprove outra vez.
 - **`astro melhorias testar` não gasta o plano:** envia um texto maior do que o serviço aceita. Um código certo recebe o erro 400 e um errado o 401. É uma dedução da documentação. Se um dia o texto for aceite, começa por uma frase que manda a tarefa terminar logo.
+
+**Primeira vez, a 30 de dezembro de 2026:** as três propostas antigas foram entregues em segundos. A do sherpa-onnx 2.0.4 acabou em 42 segundos, sem código nem pull request: a tarefa viu que a voz em uso não passa por essa peça. O ASTRO só sabe que a entregou. O fim vê-se no endereço da conversa, no GitHub ou em `src/settled.ts`.
 
 As opções consideradas:
 

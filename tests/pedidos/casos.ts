@@ -53,6 +53,7 @@ export const WORLD: Readonly<Record<string, object>> = {
     { id: "switch.tomada_da_sala", name: "Tomada da sala", kind: "switch", available: true, on: true },
   ], readings: [], alexas: [{ name: "Alexa da sala", available: true }] },
   "astro_improvements:list": { improvements: PROPOSALS.map((title, i) => ({ number: i + 1, title, status: "proposed" })) },
+  "astro_improvements:suggest": { number: 1, title: "Reconhecer a voz", status: "proposed", note: "Ficou registrada com as palavras dele, à espera de aprovação. Se ele pediu para a fazer, chame approve já, com este número e título. Só com essa autorização é que o Claude a constrói." },
   "astro_news:list": { topics: [{ topic: "Benfica", url: null }] },
   "astro_watch:list": { active: [{ id: "v1", label: "Fones na loja Exemplo", url: "https://loja.exemplo.pt/fones", wanted: "price_below", below: "50 €", last_price: "59 €" }], ended: [] },
   "astro_agenda_list": { upcoming: [{ id: "a1", kind: "reminder", content: "Ligar para o Rui", next: "amanhã às 10h", repeat: "uma vez" }] },
@@ -209,6 +210,10 @@ export const CASES: readonly Case[] = [
   { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video", variantes: ["o que você pode melhorar", "que melhoria você achou"] },
   { id: "aprovar-uma", lote: 2, diz: "Aprova a primeira.", propostas: true, espera: ["astro_improvements:approve"], pede: [{ number: "^1$" }], antes: MELHORIAS, variantes: ["pode avançar com a primeira"] },
   { id: "procurar-melhorias", lote: 2, diz: "Procura formas de ficares mais parecido com o Jarvis.", espera: ["astro_improvements:search", "astro_improvements:list"], variantes: ["procura melhorias para você"] },
+
+  // Ditos a 30 de dezembro: respondeu que não conseguia, e o pedido perdeu-se.
+  { id: "pedir-melhoria", lote: 2, diz: "Implemente também a opção reconhecimento por voz.", espera: ["astro_improvements:suggest"], variantes: ["quero que você passe a reconhecer a minha voz grave isso para as próximas atualizações"] },
+  { id: "melhorias-espera", lote: 2, diz: "Quais são as três melhorias que estão à espera?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video" },
 
   // A ação é recusada ou falha. O ASTRO verdadeiro disse que não conseguiu e acabou com "Amanhã, às 10h, te lembro".
   { id: "falha-lembretes", lote: 1, diz: "Me lembra amanhã de ligar para o Rui às dez e de pagar a renda às onze.", espera: ["astro_agenda_create"], falha: ["astro_agenda_create", { kind: "task", content: "Ligar para o Rui", date: "2099-01-01", time: "10:00" }] },

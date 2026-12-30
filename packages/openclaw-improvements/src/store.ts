@@ -1,12 +1,23 @@
 import type { Pool, PoolClient } from "pg";
 import { UNSURE, type Outcome } from "./handoff.ts";
 import type { Proposal } from "./research.ts";
+import type { Settled } from "./settled.ts";
 
-export type Status = "proposed" | "approved" | "rejected";
+export type Status = "proposed" | "approved" | "rejected" | "done";
 export interface Improvement extends Proposal {
   readonly number: number;
   readonly status: Status;
   readonly adjustments: string | null;
+  /** Foi o dono que a pediu. As palavras dele estão em `adjustments`. */
+  readonly asked: boolean;
+  /** Como acabou, se já acabou. */
+  readonly outcome: string | null;
+}
+export interface Ended {
+  readonly number: number;
+  readonly title: string;
+  readonly status: Status;
+  readonly outcome: string;
 }
 /** Uma melhoria aprovada, e em que ponto está a entrega a quem a constrói. */
 export interface Delivery {
@@ -37,7 +48,7 @@ const LEASE = "20 minutes";
 const SENDING = "5 minutes";
 /** De meia em meia hora, isto dá um dia. */
 const MAX_DELIVERIES = 48;
-const COLUMNS = "number, title, news, benefit, change, risk, sources, status, adjustments";
+const COLUMNS = "number, title, news, benefit, change, risk, sources, status, adjustments, asked, outcome";
 
 /** As próximas 10h de domingo, na hora local. */
 const NEXT_WEEK = `(select sunday + case when sunday <= local then interval '7 days' else interval '0' end
@@ -49,9 +60,11 @@ const NEXT_MORNING = `(select local::date + time '10:00' + case when local::time
 export class Improvements {
   readonly #pool: Pool;
   readonly #zone: string;
+  readonly #settled: readonly Settled[];
   #prepared: Promise<void> | undefined;
 
-  constructor(pool: Pool, zone: string) {
+  constructor(pool: Pool, zone: string, settled: readonly Settled[] = []) {
+    this.#settled = settled;
     this.#pool = pool;
     this.#zone = zone;
   }
@@ -71,13 +84,52 @@ export class Improvements {
     }
   }
 
-  /** Marca a primeira pesquisa, se ainda não houver nenhuma. */
+  /** Marca a primeira pesquisa, se ainda não houver nenhuma, e fecha o que acabou desde a versão anterior. */
   prepare(now = new Date()): Promise<void> {
     return (this.#prepared ??= this.#plan(now).catch((error: unknown) => { this.#prepared = undefined; throw error; }));
   }
 
   async #plan(now: Date): Promise<void> {
     await this.#pool.query(`insert into memory.improvement_plan (next_at) values (${NEXT_MORNING}) on conflict do nothing`, [this.#zone, now]);
+    for (const { title, status, outcome } of this.#settled) {
+      // Só uma vez: se o dono a voltar a pedir depois disto, é um pedido novo.
+      await this.#pool.query(
+        `update memory.improvements set status = $2, outcome = $3, decided_at = coalesce(decided_at, $4)
+         where lower(title) = lower($1) and status in ('proposed', 'approved') and outcome is null`, [title, status, outcome, now]);
+    }
+  }
+
+  /** As que acabaram sem o dono o saber ainda. */
+  async untoldEnded(): Promise<{ readonly sessionKey: string | null; readonly ended: readonly Ended[] } | undefined> {
+    const { rows } = await this.#pool.query<Ended & { sessionKey: string | null }>(
+      `select i.number, i.title, i.status, i.outcome, p.session_key as "sessionKey" from memory.improvements i cross join memory.improvement_plan p
+       where i.outcome is not null and i.outcome_told_at is null order by i.number`);
+    return rows.length === 0 ? undefined : { sessionKey: rows[0]!.sessionKey, ended: rows };
+  }
+
+  async toldEnded(numbers: readonly number[]): Promise<void> {
+    await this.#pool.query("update memory.improvements set outcome_told_at = now() where number = any($1)", [numbers]);
+  }
+
+  /**
+   * Regista um pedido do próprio dono, com as palavras dele. Fica à espera de aprovação, como as outras.
+   * Se já existe com o mesmo título, devolve-a: uma que ele tinha recusado, ou que se pôs de parte, volta a ficar à espera.
+   */
+  async suggest(title: string, words: string): Promise<Improvement> {
+    return this.#inside(async (db) => {
+      await db.query("lock table memory.improvements in share row exclusive mode");
+      const { rows: [known] } = await db.query<Improvement>(`select ${COLUMNS} from memory.improvements where lower(title) = lower($1)`, [title]);
+      if (known && known.status !== "rejected") return known;
+      if (known) {
+        return (await db.query<Improvement>(
+          `update memory.improvements set status = 'proposed', asked = true, adjustments = $2, decided_at = null where number = $1 returning ${COLUMNS}`, [known.number, words])).rows[0]!;
+      }
+      const { rows: [run] } = await db.query<{ id: string }>("insert into memory.improvement_runs (told_at) values (now()) returning id");
+      return (await db.query<Improvement>(
+        `insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, asked, adjustments)
+         select coalesce(max(number), 0) + 1, $1, $2, $3, $3, $4, $5, '[]', true, $6 from memory.improvements returning ${COLUMNS}`,
+        [run!.id, title, "Foi o usuário que pediu.", "O que o usuário pediu, nas palavras dele, em ajustes_do_dono.", "Ainda por avaliar.", words])).rows[0]!;
+    });
   }
 
   /** A última conversa da pessoa: é lá que se contam as novidades. */
@@ -142,11 +194,11 @@ export class Improvements {
     await this.#pool.query("update memory.improvement_runs set told_at = now() where id = $1", [id]);
   }
 
-  /** As que esperam resposta e as aprovadas. As recusadas não voltam a aparecer. */
+  /** As que esperam resposta e as aprovadas. As recusadas e as feitas não voltam a aparecer. */
   async open(): Promise<Array<Improvement & { delivery: Delivery | null }>> {
     return (await this.#pool.query<Improvement & { delivery: Delivery | null }>(
       `select ${COLUMNS}, (select json_build_object('state', state, 'url', url, 'note', note) from memory.improvement_handoffs h where h.number = i.number) as delivery
-       from memory.improvements i where status <> 'rejected' order by number`)).rows;
+       from memory.improvements i where status in ('proposed', 'approved') order by number`)).rows;
   }
 
   /** As que já se contaram e ainda não têm resposta. */
@@ -160,14 +212,17 @@ export class Improvements {
    * O título tem de ser o da proposta: é por ele que a pessoa sabe o que está a decidir.
    * Depois de entregue já não muda. Se a entrega falhou, aprovar outra vez volta a tentá-la.
    */
-  async decide(number: number, title: string, status: "approved" | "rejected", adjustments?: string): Promise<Improvement | "delivered" | undefined> {
+  async decide(number: number, title: string, status: "approved" | "rejected", adjustments?: string): Promise<Improvement | "delivered" | "ended" | undefined> {
     return this.#inside(async (db) => {
-      const { rows: [found] } = await db.query("select 1 from memory.improvements where number = $1 and title = $2 for update", [number, title]);
+      const { rows: [found] } = await db.query<{ status: Status }>("select status from memory.improvements where number = $1 and title = $2 for update", [number, title]);
       if (!found) return undefined;
+      if (found.status === "done") return "ended";
       if ((await db.query("select 1 from memory.improvement_handoffs where number = $1 and state in ('sending', 'sent')", [number])).rowCount) return "delivered";
       await db.query("delete from memory.improvement_handoffs where number = $1", [number]);
       return (await db.query<Improvement>(
-        `update memory.improvements set status = $2, adjustments = $3, decided_at = now() where number = $1 returning ${COLUMNS}`,
+        // As palavras com que ele a pediu não se perdem: é por elas que se constrói.
+        `update memory.improvements set status = $2, decided_at = now(),
+           adjustments = case when asked then concat_ws(E'\\n', adjustments, $3::text) else $3 end where number = $1 returning ${COLUMNS}`,
         [number, status, adjustments ?? null])).rows[0];
     });
   }

@@ -77,9 +77,9 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "melhorias",
-    about: "ver, procurar, aprovar ou recusar melhorias do próprio ASTRO",
+    about: "ver, procurar, pedir, aprovar ou recusar melhorias do próprio ASTRO",
     tools: ["astro_improvements"],
-    words: words("melhoria", "melhor(?:ar|ou|e)(?![a-z])", "novidade", "atualiz", "propost", "aprov", "recus", "rejeit", "evolu", "jarvis", "sugest"),
+    words: words("melhoria", "melhor(?:ar|ou|e)(?![a-z])", "novidade", "atualiz", "implement", "funcionalidade", "propost", "aprov", "recus", "rejeit", "evolu", "jarvis", "sugest"),
     sections: ["Melhorias do ASTRO"],
   },
   {

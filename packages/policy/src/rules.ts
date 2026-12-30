@@ -98,7 +98,7 @@ export const RULES: Rules = {
   astro_projects: { actions: { list: 1, read: 1, save: 1, note: 1 } },
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar.
-  astro_improvements: { actions: { list: 1, search: 1, reject: 1, approve: 2 } },
+  astro_improvements: { actions: { list: 1, search: 1, suggest: 1, reject: 1, approve: 2 } },
 
   // O agente do Windows só conhece estas ações, e a lista do que pode abrir está no PC. Fechar é como carregar no X.
   astro_pc: {
