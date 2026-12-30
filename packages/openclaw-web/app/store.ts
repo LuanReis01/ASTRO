@@ -7,6 +7,8 @@ import { fetchStream } from "./stream.ts";
 import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "./transcript.ts";
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { isStopAll } from "./voice/words.ts";
+import { isPhone } from "./phone.ts";
+import { needsPlace, place } from "./where.ts";
 import { continues, FAILURE, FAILURES, isCut, refusal, type Refusal } from "./words.ts";
 
 export type Link =
@@ -573,6 +575,8 @@ export class Store {
 
   async #transmit(message: Outgoing): Promise<void> {
     this.#unfinished.set(message.id, Date.now());
+    // Só quando o pedido depende disso, e só para esta resposta. Se falhar, o pedido segue na mesma.
+    if (needsPlace(message.text, isPhone())) await this.#connection.request("astro.location.put", { runId: message.id, ...await place() }).catch(() => undefined);
     const slow = setTimeout(() => void this.#connection.check(), SLOW_SEND_MS);
     let key = message.chat ?? this.#state.current;
     try {

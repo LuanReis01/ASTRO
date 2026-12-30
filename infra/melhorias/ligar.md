@@ -69,7 +69,7 @@ O comando confirma o código sem começar nenhum trabalho. As melhorias que já 
 
 1. Aprovas uma melhoria na página do ASTRO.
 2. Em segundos, o ASTRO escreve na conversa o endereço onde podes ver o Claude a trabalhar.
-3. No fim, há um pull request em rascunho em https://github.com/LuanReis01/ASTRO/pulls. Para o rever, juntar e preparar a atualização da VM, pede no projeto: "revê e junta a melhoria 1".
+3. Se a melhoria já existir ou não valer a pena, o Claude explica porquê nesse endereço e não muda nada. Se a construir, há no fim um pull request em rascunho em https://github.com/LuanReis01/ASTRO/pulls. Para o rever, juntar e preparar a atualização da VM, pede no projeto: "revê e junta a melhoria 1".
 
 Se o limite do Claude Pro estiver gasto, o ASTRO volta a tentar durante um dia. Mantém desligados os créditos de utilização extra (**usage credits**) em https://claude.ai/settings/usage, para nada ser cobrado.
 

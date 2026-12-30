@@ -49,7 +49,7 @@ test("junta os e-mails e a memória, e tira os endereços do resumo", () => with
 test("o aviso vale sem resumo, e o resumo não se diz em voz alta", () => {
   const { body, alert } = noticeFor(EVENT, "Leve o contrato.", ZONE, NOW);
   assert.equal(body, "📅 **Em 30 minutos: Reunião com a Ana** (15:00, Rua A)\n\nLeve o contrato.");
-  assert.equal(alert.spoken, "Em 30 minutos você tem Reunião com a Ana, às 15:00, em Rua A. Deixei um resumo na conversa.");
+  assert.equal(alert.spoken, "Em 30 minutos o senhor tem Reunião com a Ana, às 15:00, em Rua A. Deixei um resumo na conversa.");
   assert.doesNotMatch(JSON.stringify(alert), /contrato/);
   assert.equal(noticeFor({ ...EVENT, location: undefined }, "", ZONE, NOW).body, "📅 **Em 30 minutos: Reunião com a Ana** (15:00)");
 });

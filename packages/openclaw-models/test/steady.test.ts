@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, nudgeGreeted, NUDGE_STUCK, promises, steady, undoneText, type StreamFn } from "../src/steady.ts";
+import { drafts, GAVE_UP, greets, intends, NUDGE_EMPTY, NUDGE_INTENT, NUDGE_MAIL, NUDGE_SAVE, nudgeGreeted, NUDGE_STUCK, promises, saved, steady, undoneText, type StreamFn } from "../src/steady.ts";
 
 type Part = { type: "text"; text: string } | { type: "toolCall"; id: string; name: string; arguments: object };
 const text = (value: string): Part => ({ type: "text", text: value });
@@ -168,6 +168,19 @@ describe("o modelo gratuito faz o que diz", () => {
     for (const hers of ["Oi, tudo bem?", "Bom dia, ASTRO", "ASTRO", "Obrigado, era isso"]) assert.deepEqual((await run([{ parts: [text(hello)] }], 1_000, [], ["astro_weather"], hers)).notes, [], hers);
     for (const one of [hello, "Olá! Como posso ajudar hoje?", "Oi, Luan! Em que posso ajudar?"]) assert.equal(greets(one), true, one);
     for (const one of ["Olá! Amanhã chove em Lisboa.", "Guardei. Como posso ajudar mais?", "Oi! Tudo bem, e você?"]) assert.equal(greets(one), false, one);
+  });
+
+  // Aconteceu em 30 de dezembro.
+  test("quem diz que guardou tem de guardar", async () => {
+    const lie = "Entendido. Guardei que no computador o senhor está sempre em casa.";
+    const memory = ["astro_memory_save"];
+    const kept = await run([{ parts: [text(lie)] }, { parts: [tool("astro_memory_save")] }], 1_000, [], memory, "No computador eu sempre estarei em casa.");
+    assert.equal(kept.requests[1]!.messages.at(-1)!.content, NUDGE_SAVE);
+    assert.deepEqual([kept.said, kept.answer.stopReason], ["", "toolUse"]);
+    // Depois de guardar mesmo, pode dizê-lo.
+    assert.deepEqual((await run([{ parts: [text(lie)] }], 1_000, [{ role: "toolResult", isError: false, content: [{ type: "text", text: "{}" }] }], memory)).notes, []);
+    for (const one of ["Anotado, senhor: fica assim.", "Certo, já guardei isso.", "Gravei a sua preferência."]) assert.equal(saved(one), true, one);
+    for (const one of ["Combinado, senhor.", "Quer que eu guarde isso?", "O ficheiro foi guardado pelo Rui.", "Entendido. Amanhã não chove."]) assert.equal(saved(one), false, one);
   });
 
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {
