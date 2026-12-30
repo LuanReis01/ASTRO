@@ -41,7 +41,23 @@ export interface Fetched {
   readonly from: string;
 }
 /** Um documento pronto a sair daqui, tal como está guardado. */
-export interface Kept { readonly id: string; readonly name: string; readonly mimeType: string; readonly size: number }
+export interface Kept {
+  readonly id: string; readonly name: string; readonly mimeType: string; readonly size: number;
+  /** Só nos que o ASTRO fez. */
+  readonly made?: object;
+}
+/** `exact`: esta versão e mais nenhuma. Sem isso, um nome ou a versão antiga levam à última. */
+export type Find = (wanted: string, exact: boolean) => Kept | undefined;
+
+const EXACT = / \[([0-9a-f]{12})\]$/;
+/** O que a pessoa vê e autoriza: o nome, e o número daquela versão, para não sair outra. */
+export const labelOf = ({ name, id }: Kept) => `${name} [${id}]`;
+export function byLabel(label: string, find: Find): Kept | undefined {
+  const id = EXACT.exec(label)?.[1];
+  return id === undefined ? undefined : find(id, true);
+}
+/** O que o modelo escreveu, seja o id, o nome ou o que já se autorizou. */
+export const byWords = (wanted: string, find: Find): Kept | undefined => EXACT.test(wanted) ? byLabel(wanted, find) : find(wanted, false);
 
 export interface Documents {
   list(sessionKey: string): readonly DocumentInfo[];

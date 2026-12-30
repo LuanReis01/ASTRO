@@ -1,4 +1,6 @@
+import { takeDocument, type Find } from "@astro/openclaw-documents/bridge";
 import { consumeApproval, keepUndo, type Done } from "@astro/policy";
+import { fetchDocument, isDocument, saveDocument } from "./files.ts";
 import type { Health } from "./health.ts";
 import { PcOff, type Hub } from "./hub.ts";
 
@@ -27,6 +29,7 @@ export const ACTIONS: Readonly<Record<string, Spec>> = {
   app_volume: { needs: ["target", "volume"] },
   lock: { needs: [] },
   write: { needs: ["path", "content"], approved: true },
+  save: { needs: ["document", "path"], approved: true },
   move: { needs: ["path", "to"], approved: true },
   run: { needs: ["target"], approved: true, outside: true, timeoutMs: 130_000 },
   suspend: { needs: [], approved: true },
@@ -40,6 +43,11 @@ export interface Session {
   readonly assertCurrent: () => void;
   /** Regista que a conversa leu conteúdo de fora. */
   readonly expose: () => Promise<void>;
+}
+export interface Conversation extends Session {
+  /** A conversa onde fica um documento trazido do PC. */
+  readonly sessionKey?: string | undefined;
+  readonly find: Find;
 }
 
 type Params = Readonly<Record<string, unknown>>;
@@ -67,7 +75,7 @@ export function undoOf(hub: Pick<Hub, "call">, action: string, params: Params, r
       return { what, why: params["place"] === "front" ? "só passou para a frente." : UNKNOWN };
     }
     case "move": return { what: `mover ${String(result["moved"])} para ${String(result["to"])}`, undo: back("move", { path: result["to"], to: result["moved"] }) };
-    case "write": return { what: `criar ${String(result["created"])}`, why: "peça para mandar o arquivo para a Reciclagem." };
+    case "write": case "save": return { what: `criar ${String(result["created"])}`, why: "peça para mandar o arquivo para a Reciclagem." };
     case "recycle": return { what: `mandar para a Reciclagem ${String(result["in_recycle_bin"])}`, why: "a pessoa pode restaurar na Reciclagem do Windows." };
     case "open": return { what: `abrir ${target}`, why: "se for uma aplicação, dá para fechar com close." };
     case "close": return { what: `fechar ${target}`, why: "dá para abrir de novo com open." };
@@ -95,15 +103,15 @@ export function check(params: Readonly<Record<string, unknown>>): { action: stri
   return { action, spec, rest };
 }
 
-export function createTool(hub: Hub, session: Session, health?: Pick<Health, "alerts" | "setAlerts">) {
+export function createTool(hub: Hub, session: Conversation, health?: Pick<Health, "alerts" | "setAlerts">) {
   return {
     name: TOOL,
     label: "Agir no PC",
     description: "Faz coisas no PC da pessoa, só quando ela pede. status: se está ligado, e as pastas, aplicações, sites e tarefas autorizadas. "
       + "health: porque está lento, com o processador, a memória, os discos e o que mais gasta. "
-      + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
+      + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto, ou abre um PDF, Word, Excel ou foto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
       + "sound: volume geral e música. app_volume: volume de uma só aplicação. "
-      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
+      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
       + "Não clica, não escreve nas aplicações e não corre comandos.",
     parameters: {
       type: "object", additionalProperties: false, required: ["action"],
@@ -113,6 +121,7 @@ export function createTool(hub: Hub, session: Session, health?: Pick<Health, "al
         to: text("Em move: o caminho novo, completo, com o nome do ficheiro", { maxLength: 400 }),
         search: text("Em list: parte do nome a procurar, também nas subpastas", { maxLength: 100 }),
         target: text("Aplicação, site ou tarefa, pelo nome de status; em open, também o caminho de um ficheiro ou pasta", { maxLength: 400 }),
+        document: text("Em save: o id ou o nome do documento", { maxLength: 200 }),
         content: text("Em write: o texto completo", { maxLength: 100_000 }),
         volume: { type: "integer", minimum: 0, maximum: 100 },
         place: { type: "string", enum: PLACES },
@@ -133,8 +142,16 @@ export function createTool(hub: Hub, session: Session, health?: Pick<Health, "al
         return { content: [{ type: "text" as const, text: JSON.stringify({ alerts: rest["alerts"] }) }], details: {} };
       }
       let details: unknown;
+      const run = async (): Promise<Result> => {
+        if (action === "save") return saveDocument(hub, session.find, String(rest["document"]), String(rest["path"]), signal);
+        if (action !== "read" || !isDocument(String(rest["path"]))) return (await hub.call(action, rest, spec.timeoutMs ?? 20_000, signal) ?? {}) as Result;
+        if (!session.sessionKey) throw new Error("Não dá para abrir documentos aqui.");
+        const opened = await takeDocument(session.sessionKey, await fetchDocument(hub, String(rest["path"]), signal));
+        if ("refused" in opened) throw new Error(`Não deu para abrir este arquivo. ${opened.refused}`);
+        return { document: opened.id, name: opened.name, pages: opened.pages, next: "Ainda não o leu: leia com astro_document_read." };
+      };
       try {
-        const result = (await hub.call(action, rest, spec.timeoutMs ?? 20_000, signal) ?? {}) as Result;
+        const result = await run();
         const done = undoOf(hub, action, rest, result);
         if (done) keepUndo({ kind: "pc", runId: session.runId, ...done });
         // Só serve para desfazer. Ao modelo não diz nada.

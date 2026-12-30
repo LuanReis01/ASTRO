@@ -1,6 +1,5 @@
 import { consumeApproval, keepUndo } from "@astro/policy";
-import { documentBytes, takeDocument } from "@astro/openclaw-documents/bridge";
-import { byLabel, type Find } from "./attachments.ts";
+import { byLabel, documentBytes, takeDocument, type Find } from "@astro/openclaw-documents/bridge";
 import { labelOf, queryOf, wantedOf, type MailWatches } from "./arrivals.ts";
 import type { Calendar, NewEvent } from "./calendar.ts";
 import type { Attachment, Draft, Mail } from "./mail.ts";

@@ -109,9 +109,9 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "pc",
-    about: "agir no PC da pessoa: abrir aplicações, sites e pastas, arrumar janelas, mudar o volume, ver e mexer em arquivos, correr tarefas",
+    about: "agir no PC da pessoa: abrir aplicações, sites e pastas, arrumar janelas, mudar o volume, ver, ler, criar e guardar arquivos e documentos, correr tarefas",
     tools: ["astro_pc"],
-    words: words("pc(?![a-z])", "computador", "portatil", "notebook", "windows", "abr(?:e|a|ir)(?![a-z])", "fech", "aplicac", "programa", "app(?![a-z])", "site", "navegador", "chrome", "youtube", "spotify", "pasta", "arquivo", "ficheiro", "download", "bloque", "volume", "som(?![a-z])", "music", "minimiz", "maximiz", "janela", "suspend", "desfa[zc]", "lento", "lenta", "disco", "processador"),
+    words: words("pc(?![a-z])", "computador", "portatil", "notebook", "windows", "abr(?:e|a|ir)(?![a-z])", "fech", "aplicac", "programa", "app(?![a-z])", "site", "navegador", "chrome", "youtube", "spotify", "pasta", "arquivo", "ficheiro", "download", "transferenc", "desktop", "(?:area|ambiente) de trabalho", "bloque", "volume", "som(?![a-z])", "music", "minimiz", "maximiz", "janela", "suspend", "desfa[zc]", "lento", "lenta", "disco", "processador"),
     sections: ["Ações no PC"],
   },
   {

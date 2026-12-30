@@ -75,7 +75,7 @@ const NAMES: Readonly<Record<string, string>> = {
   device: "aparelho", on: "ligar", level: "nível (%)", color: "cor", kelvin: "tom do branco", temperature: "temperatura", mode: "modo",
   do: "fazer", alexa: "Alexa", text: "texto",
   label: "o quê", url: "endereço", wanted: "avisar quando", price: "abaixo de", phrase: "texto",
-  path: "caminho", target: "alvo",
+  path: "caminho", document: "documento", target: "alvo",
   event: "compromisso", when: "marcado para", new_title: "novo título",
   goal: "objetivo", due: "prazo", note: "nota", status: "estado",
   action: "ação", number: "número", adjustments: "ajustes pedidos",

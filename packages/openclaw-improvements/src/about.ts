@@ -15,6 +15,7 @@ const TODAY = [
   "ler PDFs, fotos, Word e planilhas enviados na página, e fazer documentos Word, Excel e PDF",
   "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada, e imagem de agora das câmeras do Smart Life na página",
   "ver a tela do PC a pedido, sem clicar nem escrever",
+  "agir no PC com Windows, sem clicar nem escrever nas aplicações: abrir, fechar e arrumar janelas, volume, procurar e mover arquivos, ler de lá PDF, Word, Excel e fotos, guardar lá os documentos que faz, tarefas autorizadas e saúde do PC",
   "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, anexos lidos e enviados, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",
   "aviso meia hora antes de cada compromisso do Google Calendar, com um resumo dos e-mails e da memória sobre ele",
   "previsão do tempo, com aviso antes da chuva, e vigia de páginas: avisa quando um preço baixa, um produto volta a haver ou um texto aparece",

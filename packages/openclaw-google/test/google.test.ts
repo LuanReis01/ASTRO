@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { CLIENT, startFakeGoogle } from "../../../tests/integration/fake-google.ts";
 import { Account, hosts, takeCredentials } from "../src/account.ts";
 import { Calendar, span } from "../src/calendar.ts";
-import { attachable, byLabel } from "../src/attachments.ts";
+import { byLabel } from "@astro/openclaw-documents/bridge";
+import { attachable } from "../src/attachments.ts";
 import { addressed, compose, Mail, plainOf, textOf } from "../src/mail.ts";
 import { addDays, instantOf } from "../src/time.ts";
 
