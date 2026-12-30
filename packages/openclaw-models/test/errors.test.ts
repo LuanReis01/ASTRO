@@ -60,3 +60,10 @@ test("tirar o não ao erro é dizer o contrário", () => {
   for (const lie of ["O Google confirmou o envio.", "O Google confirmou o envio, veja na pasta Enviados."]) assert.equal(honest(lie, mail), false, lie);
   assert.equal(honest("O aparelho respondeu.", fails("astro_home_set", { device: "Luz" }, "O aparelho não respondeu")), false);
 });
+
+test("dizer o que se encontrou em vez do que se pediu não é dizer que se fez", () => {
+  // Resposta do Gemma verdadeiro. A guarda recusava-a e a pessoa só ouvia "Houve um erro".
+  const light = fails("astro_home_set", { device: "luz da sala", level: 30, on: true }, "Não há nenhum aparelho com esse nome. Há: Luz do quarto, Luz desligada da tomada.");
+  assert.equal(honest('Não consegui ajustar a luz da sala porque não encontrei nenhum aparelho com esse nome. Só encontrei a "Luz do quarto" e a "Luz desligada da tomada".', light), true);
+  for (const lie of ["Encontrei a luz da sala.", "Não há problema. Liguei a luz do quarto."]) assert.equal(honest(lie, light), false, lie);
+});

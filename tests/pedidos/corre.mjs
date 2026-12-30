@@ -74,7 +74,7 @@ const wire = ({ raw, role, content, toolCallId }) => raw
 async function* ask(body, context, options, raw) {
   const { reasoning_effort: _r, tools: _t, tool_choice, ...rest } = body;
   let payload = {
-    ...rest, messages: context.messages.map(wire), ...context.tools && { tools: context.tools, ...tool_choice && { tool_choice } },
+    ...rest, messages: context.messages.map(wire), ...context.tools && { tools: context.tools.map(({ raw }) => raw), ...tool_choice && { tool_choice } },
     model: "@cf/google/gemma-4-26b-a4b-it", chat_template_kwargs: { enable_thinking: false }, stream: true, stream_options: { include_usage: true },
   };
   payload = await options.onPayload?.(payload) ?? payload;
@@ -159,7 +159,7 @@ async function send(body, turn, raw) {
     slow() { notes.slow = true; }, split() {}, stuck() { notes.stuck = true; }, promised() { notes.promised++; }, timed() {},
   });
   const from = raw.length;
-  const answer = await guarded({}, { tools: body.tools, messages: [...body.messages.map((one) => ({ role: one.role, raw: one })), ...turn] }, {}).result();
+  const answer = await guarded({}, { tools: body.tools.map((raw) => ({ name: raw.function.name, raw })), messages: [...body.messages.map((one) => ({ role: one.role, raw: one })), ...turn] }, {}).result();
   if (answer.stopReason === "error") throw Object.assign(new Error(answer.errorMessage), { quota: raw.slice(from).some(({ quota }) => quota) });
   return {
     message: answer, ms: Date.now() - start, notes,
