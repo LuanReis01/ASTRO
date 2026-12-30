@@ -5,6 +5,7 @@ import { postNotice } from "@astro/openclaw-agenda/post";
 import { createExposure } from "@astro/memory/exposure";
 import { askDocument, askDocuments } from "@astro/openclaw-documents/bridge";
 import { createTool as createReader } from "@astro/openclaw-documents/tool";
+import { askPlan } from "@astro/openclaw-models/bridge";
 import { countryOf, inCountry, searchLines } from "@astro/openclaw-watch/asks";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { wrapWebContent } from "openclaw/plugin-sdk/security-runtime";
@@ -22,7 +23,7 @@ import { Researches } from "./researches.ts";
 import { Runs } from "./runs.ts";
 import { Tasks } from "./tasks.ts";
 import { workshopAt } from "./workshop.ts";
-import { type Ahead, clockOf, createAgentTools, createCodeTool, createLongTool, createProjectsTool, createReadTool, createRunTool, createTasksTool, dayIn } from "./tools.ts";
+import { type Ahead, clockOf, createAgentTools, createCodeTool, createLongTool, createProjectsTool, createReadTool, createRunTool, createTasksTool, dayIn, waits } from "./tools.ts";
 
 const TICK_MS = 10_000;
 const MOST_BYTES = 2_000_000;
@@ -75,7 +76,7 @@ export default definePluginEntry({
     const given = new Given();
     const { isExposed, markExposed } = createExposure(pool);
     const store = new Researches(pool);
-    const long = new LongResearch(store, { work: (order) => runs.work(order), resting: isStopped, clock: () => clockOf(zone), warn });
+    const long = new LongResearch(store, { work: (order) => runs.work(order), resting: isStopped, paused: async () => (await askPlan()?.pause()) !== undefined, clock: () => clockOf(zone), warn });
     const country = countryOf(zone);
     const astroModels = api.config.plugins?.entries?.["astro-models"];
     const fetching = api.config.tools?.web?.fetch;
@@ -142,7 +143,7 @@ export default definePluginEntry({
         return [
           ...createAgentTools(runs, zone, conversation, session, ahead), createTasksTool(tasks, zone, session), createProjectsTool(projects, tasks, zone, session),
           createCodeTool({ runs, programs, workshop, zone, read: (id, from) => askDocument(sessionKey, id, { from }) }, session),
-          ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), expose: () => markExposed(sessionId) }, conversation, session)]),
+          ...(sessionId === undefined ? [] : [createLongTool({ store, interrupt: (id) => long.interrupt(id), paused: () => waits(askPlan()?.paused(), zone), expose: () => markExposed(sessionId) }, conversation, session)]),
         ];
       },
     }, { names: [...TOOLS, PAGES, READ, RUN] });

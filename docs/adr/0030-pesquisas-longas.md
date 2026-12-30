@@ -1,6 +1,6 @@
 # 30. Pesquisas longas em segundo plano
 
-**Estado:** aceite (2026-12-28)
+**Estado:** aceite (2026-12-28). O que cada uma pode gastar do Claude, e quando espera: [decisão 49](0049-gasto-do-pro.md).
 
 ## Contexto
 
@@ -21,6 +21,6 @@ O agente de pesquisa ([decisão 25](0025-agentes.md)) tem 5 minutos, e quem perg
 
 - **Confirmar a citação não confirma a conclusão:** prova que a página diz aquilo, não que tenha razão nem que o agente a percebeu bem.
 - Pode passar uns minutos do tempo pedido, para acabar a pergunta em curso e escrever.
-- Gasta mais do plano Pro do que uma pesquisa normal. Falta medir quanto.
+- Gasta mais do plano Pro do que uma pesquisa normal. O registo passou a dizer quanto; falta vê-lo na VM.
 - Cada pergunta começa uma conversa nova: não vê as páginas que as outras leram, só o pedido.
 - Os testes usam modelos e páginas simulados. A qualidade dos relatórios só se vê na VM.

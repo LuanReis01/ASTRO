@@ -29,6 +29,17 @@ describe("o relatório", () => {
     assert.match(said(4), /Hoje passei 4 de 30 perguntas mais exigentes para o Claude Pro\./);
     assert.match(said(30), /Já passei hoje as 30 .*respondem os modelos gratuitos\./);
   });
+  test("diz quanto do Pro está usado, e porque é que o segundo plano espera", () => {
+    const plan = { at: NOW - 12 * MIN, hours: { used: 80, resetsAt: NOW + 130 * MIN }, week: { used: 52, resetsAt: NOW + 5 * 24 * 60 * MIN }, today: { runs: 7 } };
+    const said = (over: object) => report(checked(), { plan: () => ({ ...plan, ...over }) }, NOW);
+    assert.match(said({}), /Do Claude Pro estão usados 80% das 5 horas e 52% da semana, contando o que você faz fora daqui \(visto há 12 minutos\)\./);
+    assert.doesNotMatch(said({}), /pausa/);
+    assert.match(said({ pause: { reason: "hours", until: NOW + 130 * MIN } }), /em pausa para sobrar Claude Pro para você, e continua daqui a 2 horas\./);
+    assert.match(said({ pause: { reason: "paying" } }), /créditos pagos/);
+    assert.equal(report(checked(), { plan: () => ({ today: { runs: 0 } }) }, NOW), report(checked(), {}, NOW));
+    assert.deepEqual(statusOf(checked(), { plan: () => ({ ...plan, pause: { reason: "day" } }) }, NOW).plan,
+      { at: plan.at, hours: plan.hours, week: plan.week, runs: 7, paused: "O trabalho em segundo plano já gastou o máximo de hoje e continua amanhã." });
+  });
   test("sem verificação recente, não garante o resto", () => {
     for (const old of [undefined, checked({ at: ago(11) })]) {
       const text = report(old, {}, NOW);

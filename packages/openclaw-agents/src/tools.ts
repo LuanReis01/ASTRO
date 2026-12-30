@@ -1,4 +1,5 @@
 import type { DocumentInfo } from "@astro/openclaw-documents/bridge";
+import type { Pause } from "@astro/openclaw-models/bridge";
 import { consumeApproval, keepUndo } from "@astro/policy";
 import { MOST_PAGES, MOST_SEARCHES } from "./ahead.ts";
 import { LANGUAGES, type Job, type Language } from "./box/protocol.ts";
@@ -180,9 +181,20 @@ export function createProjectsTool(projects: Projects, tasks: Tasks, zone: strin
 export interface LongDesk {
   readonly store: Researches;
   readonly interrupt: (id: number) => void;
+  /** Porque é que nenhuma avança agora, se for para poupar o plano Pro. */
+  readonly paused: () => string | undefined;
   /** Regista que a conversa leu conteúdo de fora. */
   readonly expose: () => Promise<void>;
 }
+
+const PAUSED: Readonly<Record<Pause["reason"], string>> = {
+  hours: "A janela de 5 horas do Claude Pro está quase cheia", week: "A semana do Claude Pro está quase cheia",
+  day: "O trabalho em segundo plano já gastou o máximo de hoje", paying: "O plano Claude Pro acabou e está gastando créditos pagos",
+};
+/** O que se diz de uma pesquisa que não avança para sobrar plano para a pessoa. */
+export const waits = (pause: Pause | undefined, zone: string) => pause && `${PAUSED[pause.reason]}: as pesquisas longas esperam${
+  pause.until ? ` até ${new Intl.DateTimeFormat("pt-BR", { timeZone: zone, weekday: "long", hour: "2-digit", minute: "2-digit" }).format(pause.until)}` : pause.reason === "day" ? " até amanhã" : ""
+}, sem perder nada, para sobrar para as perguntas do usuário. Com finish escreve-se já o que houver.`;
 
 const progress = ({ id, title, status, minutes, spentMs, state, failures }: Research) => ({
   id, title, status, minutes, worked_minutes: Math.round(spentMs / 60_000),
@@ -190,7 +202,7 @@ const progress = ({ id, title, status, minutes, spentMs, state, failures }: Rese
   ...(status === "waiting" && failures > 0 && { note: "O agente não respondeu, talvez por falta de plano. Tenta de novo sozinho, de onde parou." }),
 });
 
-export function createLongTool({ store, interrupt, expose }: LongDesk, conversation: Pick<Conversation, "sessionKey" | "links">, session: ToolSession) {
+export function createLongTool({ store, interrupt, paused, expose }: LongDesk, conversation: Pick<Conversation, "sessionKey" | "links">, session: ToolSession) {
   return tool(LONG, "Pesquisa longa",
     "Investigação a fundo que corre em segundo plano, de 5 a 60 minutos, enquanto a conversa continua. Quando acaba, o relatório aparece nesta conversa e o usuário é avisado. "
       + "Use quando ele pedir uma pesquisa demorada, a fundo, ou disser quantos minutos. Gasta bastante do plano. "
@@ -204,14 +216,15 @@ export function createLongTool({ store, interrupt, expose }: LongDesk, conversat
       note: text("Só com note: o que ter em conta daqui em diante. Não ponha dados pessoais", { maxLength: 500 }),
     }, ["action"]), session,
     async ({ action, id, title, task, minutes = 15, note }) => {
-      if (action === "list") return { researches: (await store.recent()).map(progress) };
+      const waiting = paused();
+      if (action === "list") return { researches: (await store.recent()).map(progress), ...(waiting && { paused: waiting }) };
       if (action === "start") {
         const [name, wanted] = [String(title ?? "").trim(), String(task ?? "").trim()];
         if (!name || !wanted) throw new Error("Faltam title e task.");
         const time = Number(minutes);
         if (!Number.isInteger(time) || time < 5 || time > 60) throw new Error("minutes vai de 5 a 60.");
         const { research, ahead } = await store.add({ title: name.slice(0, 120), task: wanted.slice(0, 6000), minutes: time, sessionKey: conversation.sessionKey, links: conversation.links() });
-        return { started: progress(research), ...(ahead > 0 && { ahead, note: "Fazem-se uma de cada vez: esta espera pelas anteriores." }) };
+        return { started: progress(research), ...(ahead > 0 && { ahead, note: "Fazem-se uma de cada vez: esta espera pelas anteriores." }), ...(waiting && { paused: waiting }) };
       }
       const wanted = Number(id);
       const research = Number.isInteger(wanted) ? await store.get(wanted) : undefined;

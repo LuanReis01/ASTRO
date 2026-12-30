@@ -81,6 +81,13 @@ export interface Status {
   } | null;
   readonly resting: readonly string[];
   readonly extra: { readonly used: number; readonly limit: number } | null;
+  readonly plan: {
+    readonly at: number | null;
+    readonly hours: { readonly used: number; readonly resetsAt: number } | null;
+    readonly week: { readonly used: number; readonly resetsAt: number } | null;
+    readonly runs: number;
+    readonly paused: string | null;
+  } | null;
   readonly pc: boolean | null;
 }
 

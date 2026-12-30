@@ -18,6 +18,8 @@ export interface State {
   /** Quantas vezes já se procurou o que faltava. */
   readonly reviews?: number;
   readonly findings?: readonly Finding[];
+  /** O que já gastou do Claude, em tokens equivalentes. */
+  readonly spent?: number;
 }
 
 export interface Research {
