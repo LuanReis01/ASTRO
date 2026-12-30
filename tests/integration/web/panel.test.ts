@@ -89,6 +89,10 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await row(pc, "Fecho da semana").getByText("Ver os passos").click();
     await row(pc, "Fecho da semana").getByText("2. Fazer o resumo").waitFor();
     await row(pc, "Fecho da semana").getByText("Cabe numa página").waitFor();
+    const own = pc.getByRole("region", { name: "O que eu já sei fazer passo a passo" });
+    await own.locator("li", { hasText: "Rever um contrato" }).getByText("Ver os passos").click();
+    await own.getByText(/renovação automática/).waitFor();
+    assert.equal(await own.getByRole("button").count(), 0);
     await shot(pc, "pc-memoria");
     await pc.getByLabel("Procurar na memória").fill("reunioes MANHA");
     await row(pc, "Renault Clio").waitFor({ state: "detached" });
