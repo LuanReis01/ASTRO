@@ -136,7 +136,7 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
 
   test("a conversa do iPhone continua no PC, nos dois sentidos", async () => {
     const { page } = pc;
-    await page.getByRole("navigation").getByRole("button").nth(1).click();
+    await page.getByRole("navigation").getByRole("listitem").getByRole("button").first().click();
     await reply(page, "o vento não lê a previsão").waitFor();
     await write(page, answer("E no domingo?", { text: "Domingo pede um guarda-chuva por perto." }));
     await reply(page, "guarda-chuva").waitFor();
@@ -146,7 +146,7 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await iphone.page.getByRole("button", { name: "Lista de conversas" }).click();
     await iphone.page.getByRole("navigation", { name: "Conversas" }).getByRole("img", { name: "ASTRO" }).waitFor();
     await shot(iphone.page, "iphone-conversas");
-    await iphone.page.getByRole("navigation").getByRole("button").nth(1).click();
+    await iphone.page.getByRole("navigation").getByRole("listitem").getByRole("button").first().click();
     await reply(iphone.page, "guarda-chuva").waitFor();
   });
 

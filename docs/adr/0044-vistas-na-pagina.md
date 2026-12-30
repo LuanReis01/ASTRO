@@ -1,4 +1,4 @@
-# 43. Memória, tarefas, dispositivos e estado na página
+# 44. Memória, tarefas, dispositivos e estado na página
 
 **Estado:** aceite (2026-12-29)
 
