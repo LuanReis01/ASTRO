@@ -26,6 +26,16 @@ describe("procedimentos num OpenClaw real", { timeout: 90_000 }, () => {
   });
   const steps = async () => (await db.pool.query("select steps from memory.procedures")).rows.map((r) => r.steps);
 
+  test("segue um dos que já traz, sem os levar às outras conversas, e não o apaga", async () => {
+    await app.say("pronto", "Olá");
+    assert.doesNotMatch(model.lastRequest(), /Procedimento que você já traz|Passos de/);
+    await app.say("pronto", "Vamos rever a semana");
+    assert.match(model.lastRequest(), /Procedimento que você já traz.*Passos de \\?"Rever a semana.*astro_mail_triage/s);
+    await app.say("pronto", script("E os passos?", { tool: "astro_procedure_read", args: { name: "rever a semana" } }));
+    assert.match(model.lastRequest(), /três prioridades/);
+    assert.deepEqual(await steps(), []);
+  });
+
   test("aprende numa conversa e sabe fazer noutra", async () => {
     await app.say("ensinar", script("Lembra-te de como se faz isto", teach("1. Somar as vendas\n2. Pôr numa tabela")));
     assert.equal(app.approvals.length, 0);

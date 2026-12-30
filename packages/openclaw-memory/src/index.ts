@@ -4,6 +4,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
 import { createProcedureTools, PROCEDURE_TOOLS, recallProcedures } from "./procedures.ts";
+import { readyBeside, readyNamed } from "./ready.ts";
 import { recall } from "./recall.ts";
 import { Review } from "./review.ts";
 import { createTools } from "./tools.ts";
@@ -152,7 +153,7 @@ export default definePluginEntry({
         respond(true, {
           facts: facts.map(({ id, kind, content, source, createdAt, validUntil }) =>
             ({ id, kind, content, source: source.type, at: createdAt.getTime(), validUntil, past: isPast(validUntil) })),
-          more, procedures: taught, subjects: subjectsOf(facts),
+          more, procedures: taught, ready: readyBeside(taught).map(({ asks: _, ...one }) => one), subjects: subjectsOf(facts),
         });
       } catch (error) {
         api.logger.warn(`astro-memory: a página não leu a memória: ${String(error)}`);
@@ -209,7 +210,7 @@ export default definePluginEntry({
       apiVersion: 2,
       start({ scheduler }) {
         offerRecall(async (message) => { await loaded(); return remember(message); });
-        offerSkill(async (wanted) => ("name" in wanted ? procedures.get(wanted.name) : (await procedures.list()).find(({ name }) => mentions(wanted.request, name))));
+        offerSkill(async (wanted) => ("name" in wanted ? await procedures.get(wanted.name) ?? readyNamed(wanted.name) : (await procedures.list()).find(({ name }) => mentions(wanted.request, name))));
         offerOwn({ files: () => writeCopy(pool, zone ?? "UTC"), data: () => readOwn(pool) });
         offerErase("memory", () => eraseOwn(pool));
         ready().catch((error: unknown) => api.logger.warn(`astro-memory: modelos por carregar: ${String(error)}`));
