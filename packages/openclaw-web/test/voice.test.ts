@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type Scene, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isBye, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
+import { afterName, isBye, isEcho, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -37,9 +37,16 @@ test("o som que chega aos pedaços fica igual ao que chega inteiro", () => {
   whole.forEach((s, i) => assert.ok(Math.abs(s - parts[i]!) < 1e-4 && Math.abs(s - 0.5 * Math.sin((1 + i / 3) / 7)) < 2e-3, `amostra ${i}`));
 });
 
+test("o eco do ASTRO a dizer o próprio nome não é um chamamento", () => {
+  const said = "Boa tarde. Eu sou o ASTRO, o seu assistente.";
+  for (const heard of ["Astro, o seu assistente.", "O Astro, o seu assentinho.", "Astro."]) assert.ok(isEcho(heard, said), heard);
+  for (const heard of ["Astro, para.", "Astro, que horas são?"]) assert.ok(!isEcho(heard, said), heard);
+  assert.ok(!isEcho("Astro.", "Hoje deve chover em Lisboa."), "não o disse agora");
+});
+
 test("pedidos para se calar não vão ao modelo, os outros vão", () => {
-  for (const request of ["Para.", "Chega!", "Silêncio", "Deixa pra lá."]) assert.ok(isHush(request), request);
-  for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", ""]) assert.ok(!isHush(request), request);
+  for (const request of ["Para.", "Chega!", "Silêncio", "Deixa pra lá.", "Espera aí!", "Para de falar."]) assert.ok(isHush(request), request);
+  for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", "Espera o Rui chegar e me avisa", ""]) assert.ok(!isHush(request), request);
 });
 
 test("a paragem de emergência reconhece-se falada e escrita, e não se confunde com outros pedidos", () => {
@@ -188,6 +195,7 @@ describe("a vez de falar", () => {
   });
   test("se o pedido já vinha com o nome, acaba logo que a pessoa se cala", () => {
     const turn = new Turn(0.3, 0.6);
+    run(turn, 3, 0, 1, "speaking");
     run(turn, 2, 0.4, 1, "speaking");
     const asked = run(turn, 9, 0, 0, "speaking").find(({ kind }) => kind === "named");
     assert.ok(asked?.kind === "named");
@@ -197,6 +205,7 @@ describe("a vez de falar", () => {
   });
   test("se continua a falar depois de confirmado o nome, o pedido é a gravação inteira", () => {
     const turn = new Turn(0.3, 0.6);
+    run(turn, 3, 0, 1, "speaking");
     run(turn, 2, 0.4, 1, "speaking");
     const asked = run(turn, 9, 0, 1, "speaking").find(({ kind }) => kind === "named");
     assert.ok(asked?.kind === "named");
@@ -256,10 +265,40 @@ describe("a vez de falar", () => {
     const turn = new Turn(0.3, 0.6);
     assert.deepEqual(run(turn, 50, 0, 1, "speaking"), [], "a voz de alguém não o interrompe");
     assert.deepEqual(run(turn, 2, 0.9, 1, "speaking"), [{ kind: "woke", named: true, sure: false }]);
-    const [asked] = run(turn, 8, 0, 0, "speaking", true);
-    assert.ok(asked?.kind === "named");
-    turn.dismiss(asked.audio);
+    const [first, second, ...more] = run(turn, 8, 0, 0, "speaking", true);
+    assert.ok(first?.kind === "named" && second?.kind === "named" && !more.length, "pergunta duas vezes");
+    assert.equal(turn.dismiss(first.audio), false, "falta a outra resposta");
+    assert.ok(turn.listening);
+    assert.equal(turn.dismiss(second.audio), true);
     assert.equal(turn.listening, false, "não era o nome");
+  });
+  test("o nome por cima da fala ouve-se logo, e um estrondo sem voz não conta", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 10, 1, 0, "speaking");
+    assert.equal(turn.listening, false, "sem voz não há nome");
+    run(turn, 1, 0, 0, "speaking");
+    run(turn, 3, 0, 1, "speaking");
+    run(turn, 2, 0.97, 1, "speaking");
+    assert.equal(turn.calling, 0.97);
+    const asked = run(turn, 5, 0.97, 1, "speaking");
+    assert.equal(asked.length, 2);
+    for (const event of asked) if (event.kind === "named") turn.dismiss(event.audio);
+    assert.equal(turn.calling, 0);
+    run(turn, 3, 0.97, 1, "speaking");
+    assert.equal(turn.calling, 0, "o mesmo som não volta a enganá-lo");
+    run(turn, 12, 0, 1, "speaking");
+    run(turn, 2, 0.9, 1, "speaking");
+    assert.equal(turn.calling, 0.9);
+  });
+  test("a segunda pergunta não estraga a resposta à primeira", () => {
+    const turn = new Turn(0.3, 0.6);
+    run(turn, 3, 0, 1, "speaking");
+    run(turn, 2, 0.9, 1, "speaking");
+    const [first, second] = run(turn, 5, 0, 1, "speaking");
+    assert.ok(first?.kind === "named" && second?.kind === "named");
+    assert.deepEqual(turn.confirm(first.audio), { kind: "woke", named: true, sure: true });
+    assert.equal(turn.dismiss(second.audio), false);
+    assert.ok(turn.sure);
   });
   test("o nome dito a meio de um engano fica no princípio da gravação", () => {
     const turn = new Turn(0.3, 0.6);
@@ -275,13 +314,14 @@ describe("a vez de falar", () => {
     const turn = new Turn(0.3, 0.6);
     run(turn, 30, 0, 1, "speaking");
     run(turn, 2, 0.4, 1, "speaking");
-    const [asked, ...rest] = run(turn, 8, 0, 1, "speaking");
-    assert.ok(asked?.kind === "named" && !rest.length);
+    const [asked] = run(turn, 2, 0, 1, "speaking");
+    assert.ok(asked?.kind === "named");
     assert.ok(asked.audio.length <= 17 * STEP, "sem o que o ASTRO disse antes");
     assert.deepEqual(turn.confirm(asked.audio), { kind: "woke", named: true, sure: true });
   });
   test("por cima da fala, um engano não fica a gravar muito tempo", () => {
     const turn = new Turn(0.3, 0.6);
+    run(turn, 3, 0, 1, "speaking");
     run(turn, 2, 0.4, 1, "speaking");
     const events = run(turn, 60, 0, 1, "speaking");
     assert.equal(events.at(-1)?.kind, "said");

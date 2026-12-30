@@ -81,6 +81,8 @@ export class Mouth {
   /** Onde a frase atual ficou, em segundos. */
   #offset = 0;
   #paused = false;
+  /** A última frase que acabou de dizer. */
+  #said = "";
 
   constructor(context: AudioContext, output: AudioNode, synth: Synth, onChange: () => void) {
     this.#context = context;
@@ -94,6 +96,9 @@ export class Mouth {
   get audible(): boolean { return this.#speaking; }
   /** Ainda há alguma coisa por dizer. */
   get busy(): boolean { return this.#lines.length > 0; }
+
+  /** O que está a dizer e o que acabou de dizer, que ainda pode andar no ar. */
+  get recent(): string { return `${this.#said} ${this.#lines[0]?.text ?? ""}`; }
 
   prepare(text: string): Sound { return new Sound(this.#context, this.#synth, text); }
 
@@ -201,7 +206,7 @@ export class Mouth {
     line.sound.onMore = undefined;
     this.#silence();
     this.#offset = 0;
-    this.#lines.shift();
+    this.#said = this.#lines.shift()!.text;
     this.#feed();
     this.#onChange();
   }

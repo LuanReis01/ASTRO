@@ -28,5 +28,8 @@ describe("o tempo sem o modelo", () => {
   for (const message of ["Vai chover no Porto amanhã?", "Vai chover amanhã e o que tenho marcado?", "Devo levar casaco?", "Vai chover na segunda?", "Quanto tempo falta?", "Como está o tempo no fim de semana?"]) {
     test(`fica para o modelo: ${message}`, async () => assert.equal(await reply(message), undefined));
   }
-  test("de madrugada, “amanhã” fica para o modelo", async () => assert.equal(await reply("Vai chover amanhã?", {}, undefined, at("2026-12-28T01:30")), undefined));
+  test("de madrugada só “amanhã” fica para o modelo", async () => {
+    assert.equal(await reply("Vai chover amanhã?", {}, undefined, at("2026-12-28T01:30")), undefined);
+    assert.equal(await reply("Vai chover hoje?", {}, undefined, at("2026-12-28T01:30")), "Não, hoje não deve chover em Lisboa.");
+  });
 });

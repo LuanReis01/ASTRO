@@ -25,7 +25,7 @@ export function dayOf(when: string, zone: string, now = Date.now()): DayAsked | 
   const of = (type: string) => parts.find((part) => part.type === type)!.value;
   const today = new Date(`${of("year")}-${of("month")}-${of("day")}T00:00:00Z`);
   // Quem ainda está acordado de madrugada pode chamar "amanhã" ao dia que já começou.
-  if (Number(of("hour")) < 4) return undefined;
+  if (Number(of("hour")) < 4 && when.includes("amanha")) return undefined;
   const named = NAMES.findIndex((name) => when.includes(name));
   const ahead = named >= 0 ? (named - today.getUTCDay() + 7) % 7 : when.includes("depois de") ? 2 : when.includes("amanha") ? 1 : 0;
   // Numa sexta, "na sexta" pode ser hoje ou daqui a uma semana.

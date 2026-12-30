@@ -13,6 +13,8 @@ const MAX_TEXT = 5000;
 /** Um bilhete de fala dura o suficiente para a página o ir buscar. */
 const TICKET_MS = 30_000;
 const MAX_TICKETS = 50;
+/** A fala começa a criar-se com o bilhete. Se a página não a vier buscar neste tempo, dá a vez a outra. */
+const EARLY_MS = 2_000;
 
 const NOTES: Readonly<Record<string, string>> = {
   engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "envio de um e-mail decidido por voz", recusou: "envio de um e-mail decidido por voz",
@@ -91,12 +93,24 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
     runId !== undefined && spoken.has(runId) ? { prependContext: SPOKEN + (spoken.get(runId) ? "" : UNNAMED) } : undefined);
 }
 
+interface Speech {
+  readonly gone: AbortController;
+  readonly sound: ReturnType<typeof open>;
+}
+
 /**
  * A fala chega à página à medida que é criada, e por isso vai por HTTP e não pelo WebSocket. O texto
  * pede-se pela ligação autenticada, que devolve um bilhete ao acaso; só ele abre o som, e uma vez.
  */
 function registerSpeech(api: OpenClawPluginApi, path: string, socket: string): void {
-  const tickets = new Map<string, { readonly text: string; readonly until: number }>();
+  const tickets = new Map<string, { readonly text: string; readonly until: number; readonly early: Speech; readonly late: NodeJS.Timeout }>();
+  const speak = (text: string): Speech => {
+    const gone = new AbortController();
+    const sound = open(socket, "/falar?formato=corrente", Buffer.from(text), gone.signal);
+    // Se falhar ou se calar, quem a vier buscar é que o diz.
+    sound.then((coming) => coming.on("error", () => undefined), () => undefined);
+    return { gone, sound };
+  };
 
   api.registerGatewayMethod("astro.voice.say", ({ params, respond }) => {
     const { text } = params;
@@ -105,7 +119,9 @@ function registerSpeech(api: OpenClawPluginApi, path: string, socket: string): v
     }
     for (const [ticket, { until }] of tickets) if (until < Date.now() || tickets.size >= MAX_TICKETS) tickets.delete(ticket);
     const ticket = randomBytes(24).toString("base64url");
-    tickets.set(ticket, { text, until: Date.now() + TICKET_MS });
+    const early = speak(text);
+    const late = setTimeout(() => early.gone.abort(), EARLY_MS).unref();
+    tickets.set(ticket, { text, until: Date.now() + TICKET_MS, early, late });
     respond(true, { ticket });
   }, { scope: "operator.write" });
 
@@ -119,10 +135,11 @@ function registerSpeech(api: OpenClawPluginApi, path: string, socket: string): v
         res.writeHead(404, { "cache-control": "no-store" }).end();
         return true;
       }
-      const gone = new AbortController();
+      clearTimeout(wanted.late);
+      const { gone, sound: coming } = wanted.early.gone.signal.aborted ? speak(wanted.text) : wanted.early;
       res.once("close", () => gone.abort());
       try {
-        const sound = await open(socket, "/falar?formato=corrente", Buffer.from(wanted.text), gone.signal);
+        const sound = await coming;
         res.writeHead(200, { "content-type": "audio/wav", "cache-control": "no-store", "x-content-type-options": "nosniff" });
         await pipeline(sound, res);
       } catch (error) {

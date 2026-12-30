@@ -59,10 +59,12 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     await app.request("astro.mine", { runId: app.nextId("direta") });
     await app.say("direta", "Vai chover hoje?");
     await app.request("astro.mine", { runId: app.nextId("direta") });
-    await app.say("direta", "E amanhã?");
+    // De madrugada, "amanhã" fica para o modelo. Um dia da semana serve a qualquer hora.
+    const later = new Intl.DateTimeFormat("pt-BR", { timeZone: LISBON.zone, weekday: "long" }).format(Date.now() + 2 * 86_400_000).split("-")[0]!;
+    await app.say("direta", `E ${later}?`);
     assert.equal(model.requestCount(), asked);
     // O histórico grava-se um instante depois de a resposta acabar.
-    const both = /hoje (?:ainda )?deve chover.*amanhã não deve chover em Lisboa/s;
+    const both = new RegExp(`hoje (?:ainda )?deve chover.*n[ao] ${later} não deve chover em Lisboa`, "s");
     for (let i = 0; i < 50 && !both.test(await history("direta")); i++) await new Promise((ok) => setTimeout(ok, 100));
     assert.match(await history("direta"), both);
     await app.say("direta", "Obrigado");
