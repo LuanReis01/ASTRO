@@ -34,7 +34,7 @@ casa_instalar() {
   # shellcheck source=/dev/null
   . /opt/astro/host/versoes.env
   command -v podman slirp4netns qrencode >/dev/null || {
-    apt-get update -q && apt-get -qy install --no-install-recommends podman slirp4netns qrencode
+    apt_get update -q && apt_get -qy install --no-install-recommends podman slirp4netns qrencode
   } || return 1
   if ! podman image exists "$CASA_IMAGEM"; then
     livre=$(df --output=avail -BG /var/lib | tail -1 | tr -dc 0-9)

@@ -52,12 +52,24 @@ mv "$trabalho/ak" ~ubuntu/.ssh/authorized_keys
 # O pior caso: tudo o que se cria em /opt nasce gravável por todos.
 command -v setfacl >/dev/null || { apt-get update -q && apt-get install -qy acl; } >/dev/null 2>&1
 setfacl -m d:u::rwx,d:g::rwx,d:o::rwx /opt
+# As atualizações automáticas do Ubuntu, a meio: bloquear FICHEIRO SEGUNDOS
+bloquear() {
+  perl -MFcntl -e 'open my $f, ">>", $ARGV[0] or die $!; my $l = pack("s s x4 l! l! i x4", F_WRLCK, 0, 0, 0, 0); fcntl($f, F_SETLK, $l) or die $!; print "preso\n"; close STDOUT; sleep $ARGV[1]' "$1" "$2"
+}
+bloquear /var/lib/apt/lists/lock 60 >"$trabalho/preso" & preso=$!
+esperar 5 grep -q preso "$trabalho/preso"
+teste "com o apt ocupado, desiste ao fim do limite e diz porquê" falha_com "o Ubuntu continua ocupado com outra instalação" env APT_ESPERA=6 SUDO_USER=ubuntu "$trabalho/astro/infra/host/instalar.sh"
+pkill -P "$preso"; wait "$preso" 2>/dev/null
+teste "nessa altura ainda nada mudou" bash -c '[[ ! -e /opt/astro/host && ! -e /etc/astro ]]'
+bloquear /var/lib/dpkg/lock-frontend 45 >"$trabalho/preso" &
+esperar 5 grep -q preso "$trabalho/preso"
 if ! instalar >"$trabalho/instalar.log" 2>&1; then
   tail -60 "$trabalho/instalar.log"
   echo "FALHA a instalação não terminou"
   exit 1
 fi
 echo "ok   instalação completa em $(uname -m)"
+teste "esperou que o Ubuntu acabasse as atualizações" grep "À espera que acabe" "$trabalho/instalar.log"
 sed -n '/== Instalação concluída/,$p' "$trabalho/instalar.log"
 
 so_loopback() { ! ss -Htln | awk '{print $4}' | grep ':18789$' | grep -vE '^(127\.0\.0\.1|\[::1\]):'; }

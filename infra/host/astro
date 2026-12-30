@@ -11,6 +11,8 @@ TRAVAO=$DADOS/policy/brake
 PAUSA=$DADOS/policy/pausa
 MANTER_COPIAS=14
 
+# shellcheck source=pacotes.sh
+. "$HOST/pacotes.sh"
 # shellcheck source=memoria.sh
 . "$HOST/memoria.sh"
 # shellcheck source=modelos.sh
