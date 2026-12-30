@@ -14,7 +14,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0016-procedimentos.md)) |
 | `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)), [triagem do e-mail](docs/adr/0034-triagem-do-email.md) e [aviso antes dos compromissos](docs/adr/0031-preparar-compromissos.md) |
 | `packages/openclaw-home` | Aparelhos do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)) |
-| `packages/openclaw-agents` | Agentes de pesquisa, de documentos, de tarefas e de programação ([a oficina](docs/adr/0047-oficina.md)), a lista de tarefas ([decisões](docs/adr/0025-agentes.md)), os projetos ([decisões](docs/adr/0046-projetos.md)) e pesquisas longas em segundo plano ([decisões](docs/adr/0030-pesquisas-longas.md)) |
+| `packages/openclaw-agents` | Agentes de pesquisa, de documentos, de tarefas e de programação ([a oficina](docs/adr/0047-oficina.md)), a lista de tarefas ([decisões](docs/adr/0025-agentes.md)), os projetos ([decisões](docs/adr/0046-projetos.md)) e pesquisas e trabalhos longos em segundo plano ([decisões](docs/adr/0050-trabalhos-longos.md)) |
 | `packages/openclaw-agenda` | Lembretes, tarefas agendadas e resumo da manhã ([decisões](docs/adr/0012-agenda.md)), avisos no telemóvel e no PC ([decisões](docs/adr/0013-avisos.md)) e "desfaz isso" ([decisões](docs/adr/0035-desfazer.md)) |
 | `packages/openclaw-screen` | "Olha para o meu ecrã": vê o ecrã do PC quando se pede ([decisões](docs/adr/0014-ecra-do-pc.md)) |
 | `packages/openclaw-pc` | Ações autorizadas no PC: ficheiros, aplicações, tarefas ([decisões](docs/adr/0027-agir-no-pc.md)), porque está lento ([decisões](docs/adr/0036-saude-do-pc.md)), e os aparelhos da rede de casa ([decisões](docs/adr/0043-rede-de-casa.md)) |
@@ -26,7 +26,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
 | `packages/wake-word` | [Treino](packages/wake-word/README.md) do modelo que reconhece a palavra "ASTRO" ([decisões](docs/adr/0011-palavra-astro.md)) |
 | `agents/astro` | Identidade: quem o ASTRO é, como fala e como trabalha |
-| `agents/pesquisa`, `agents/documentos`, `agents/tarefas`, `agents/programacao` | Instruções dos agentes especializados |
+| `agents/pesquisa`, `agents/documentos`, `agents/tarefas`, `agents/programacao`, `agents/coordenacao` | Instruções dos agentes especializados |
 | `infra/openclaw` | Configuração-base, sem segredos |
 | `infra/oci` | Guia para criar a VM |
 | `infra/windows` | [Deixar o PC à escuta](infra/windows/ouvir-sempre.md) da palavra "ASTRO" e [deixar o ASTRO agir no PC](infra/windows/pc/agir-no-pc.md) |

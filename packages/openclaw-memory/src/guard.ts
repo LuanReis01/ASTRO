@@ -38,7 +38,7 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   // O agente de tarefas só vê o pedido e a lista. O de pesquisa lê páginas, por isso não está aqui.
   "astro_tasks", "astro_projects", "astro_agent_plan",
   // Só o relatório traz texto das páginas, e aí é o plugin dos agentes que regista a leitura.
-  "astro_research_long",
+  "astro_long",
   // Da previsão saem números e o nome da cidade; de uma página vigiada, só o preço e se há em estoque.
   "astro_weather", "astro_watch",
   // Só read traz títulos, e a própria ferramenta regista a leitura.

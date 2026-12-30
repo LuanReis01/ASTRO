@@ -37,6 +37,27 @@ export interface Project {
 }
 export interface TaskList { readonly today: string; readonly projects: readonly Project[]; readonly open: readonly Task[]; readonly more: number; readonly done: readonly Task[]; readonly dropped: readonly Task[] }
 
+/** packages/openclaw-agents/src/tools.ts, `shown` */
+export interface LongWork {
+  readonly id: number;
+  readonly kind: "research" | "work";
+  readonly title: string;
+  readonly status: "waiting" | "running" | "paused" | "done" | "stopped" | "failed";
+  readonly minutes: number;
+  readonly worked: number;
+  readonly steps: ReadonlyArray<{ readonly goal: string; readonly status: "done" | "failed" | null }>;
+  readonly log: ReadonlyArray<{ readonly at: string; readonly text: string }>;
+}
+export interface LongList { readonly works: readonly LongWork[]; readonly paused: string | null }
+
+const LONG_STATUS = { waiting: "à espera de vez", running: "a trabalhar", paused: "em pausa", done: "pronto, na conversa", stopped: "parado", failed: "sem resultado" } as const;
+/** "a trabalhar · 2 de 5 etapas · 7 de 15 min" */
+export function aboutLong({ kind, status, steps, worked, minutes }: LongWork): string {
+  const did = steps.filter((step) => step.status).length;
+  return [LONG_STATUS[status], ...(steps.length ? [`${did} de ${steps.length} ${kind === "work" ? "etapas" : "perguntas"}`] : []), `${worked} de ${minutes} min`].join(" · ");
+}
+export const isOpen = ({ status }: LongWork) => status === "waiting" || status === "running" || status === "paused";
+
 /** packages/openclaw-agenda/src/index.ts */
 export interface Coming { readonly id: string; readonly kind: "reminder" | "task"; readonly content: string; readonly at: number; readonly repeat: string | null }
 

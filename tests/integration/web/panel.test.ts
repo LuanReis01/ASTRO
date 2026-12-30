@@ -163,6 +163,31 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   });
 
+  test("um trabalho longo vê-se, pausa-se, continua e para na página", async () => {
+    // Já em pausa, para o Gateway não lhe pegar a meio do teste.
+    await db.pool.query(`insert into memory.researches (kind, title, task, minutes, session_key, held, spent_ms, next_at, state, log) values ('work', 'Dossiê do carro elétrico', 'x', 30, 'agent:main:casa', true, 420000, now() + interval '1 day', $1, $2)`,
+      [JSON.stringify({ steps: [{ agent: "pesquisa", goal: "Ver os preços de três modelos", status: "done" }, { agent: "programacao", goal: "Fazer as contas a cinco anos" }] }),
+        JSON.stringify([{ at: "2026-01-04T10:00:00Z", text: "Plano com 2 etapas" }])]);
+    await view(pc, "Memória");
+    await view(pc, "Tarefas");
+    const card = row(pc, "Dossiê do carro elétrico");
+    await card.getByText("em pausa · 1 de 2 etapas · 7 de 30 min").waitFor();
+    await card.getByText("Ver o que fiz").click();
+    await card.getByText("Ver os preços de três modelos ✓").waitFor();
+    await card.scrollIntoViewIfNeeded();
+    await shot(pc, "pc-trabalho-longo");
+    const held = async () => (await db.pool.query("select held from memory.researches")).rows[0].held;
+    await card.getByRole("button", { name: "Continuar" }).click();
+    await card.getByRole("button", { name: "Pausar" }).click();
+    await card.getByRole("button", { name: "Continuar" }).waitFor();
+    assert.equal(await held(), true);
+    await card.getByRole("button", { name: "Parar", exact: true }).click();
+    await card.getByRole("button", { name: "Sim, parar" }).click();
+    await pc.getByText("Acabados").click();
+    await card.getByText(/^parado · /).waitFor();
+    assert.match(audit(), /"tool":"astro_long","action":"stop","level":1,"outcome":"confirm:page"/);
+  });
+
   test("cancelar um lembrete pede um segundo toque", async () => {
     const reminder = row(pc, "Ligar para o dentista");
     await reminder.getByText("4 de jan. de 2036 às 09:00").waitFor();
@@ -231,7 +256,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
     const guest = await pairClient(gw, { limited: true });
     try {
-      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.agenda.list", "astro.home.get", "astro.status.get"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.status.get"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
     } finally {
       guest.close();
     }

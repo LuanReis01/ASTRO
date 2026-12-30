@@ -12,6 +12,10 @@ describe("o que o Claude Code diz do plano", () => {
     const output = [line({ unifiedWindows: windows(0.1, 0.2) }), '{"type":"assistant"}', line({ status: "allowed", isUsingOverage: false, unifiedWindows: windows(0.48, 0.525) }), "{estragado"].join("\n");
     assert.deepEqual(readingOf(output, START), { at: START, hours: { used: 48, resetsAt: START + HOUR }, week: { used: 53, resetsAt: START + 24 * HOUR }, paying: false });
   });
+  test("percebe a linha de uma conta Pro verdadeira", () => {
+    const real = '{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798671600,"rateLimitType":"five_hour","overageStatus":"rejected","overageDisabledReason":"out_of_credits","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":0.02,"resetsAt":1798671600,"status":"allowed"},"seven_day":{"utilization":0.54,"resetsAt":1799168400,"status":"allowed"}},"usageScopes":{"others":{}},"fastWeeklyPace":{"utilization":0.54,"resetsAt":1799168400}}}';
+    assert.deepEqual(readingOf(real, START), { at: START, hours: { used: 2, resetsAt: 1798671600_000 }, week: { used: 54, resetsAt: 1799168400_000 }, paying: false });
+  });
   test("sem percentagens, não inventa", () => {
     for (const output of ["", "erro", '{"type":"rate_limit_event"', line({ status: "allowed" }), line({ unifiedWindows: { five_hour: { utilization: "0.4" } } })]) assert.equal(readingOf(output, START), undefined);
   });

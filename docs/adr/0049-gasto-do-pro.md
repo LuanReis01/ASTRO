@@ -37,7 +37,7 @@ Mudam-se em `astro-models`: `backgroundHours`, `backgroundWeek` e `backgroundPer
 ## Limitações
 
 - **Os números são um ponto de partida.** As percentagens são uma escolha. Os máximos vêm de uma conta por alto (cerca de 115 mil por passo), porque nenhuma pesquisa longa correu ainda com este registo. Acertam-se com o que a VM medir.
-- **Por confirmar na VM:** as percentagens viram-se aqui com uma conta a sério do Claude e, nos testes, com um servidor falso e o Claude Code real. Não se viram com o Pro do dono.
+- **Visto com o Pro do dono** (2026-12-30): a VM leu 2% das 5 horas e 54% da semana, no formato esperado. Falta ver quanto gasta uma pesquisa longa a sério.
 - **As percentagens juntam tudo o que ele faz no Claude.** Não dizem quanto é do ASTRO; isso vê-se nos tokens.
 - Entre leituras, o dono pode gastar muito noutro sítio: a pausa pode chegar até 10 minutos e um passo depois.
 - O dono não pode mandar avançar uma pesquisa em pausa, só acabá-la já.

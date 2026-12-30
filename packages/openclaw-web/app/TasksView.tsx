@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { byUrgency, day, moment, type Coming, type Project, type Task, type TaskList } from "./panel.ts";
+import { aboutLong, byUrgency, day, isOpen, moment, type Coming, type LongList, type LongWork, type Project, type Task, type TaskList } from "./panel.ts";
 import { Stale, Sure, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 
 type Change = (args: object) => Promise<string | undefined>;
@@ -8,6 +8,7 @@ type Change = (args: object) => Promise<string | undefined>;
 export function TasksView({ store, online }: ViewProps) {
   const { data, failed, reload } = useReading<TaskList>(store, "astro.tasks.list", online);
   const agenda = useReading<{ upcoming: readonly Coming[] }>(store, "astro.agenda.list", online);
+  const long = useReading<LongList>(store, "astro.long.list", online);
   const [problem, setProblem] = useState<string>();
   /** Muda a lista e volta a lê-la. */
   const change: Change = async (args) => {
@@ -15,6 +16,10 @@ export function TasksView({ store, online }: ViewProps) {
     setProblem(result.problem);
     await reload();
     return result.problem;
+  };
+  const steer = async (args: object) => {
+    setProblem((await store.act("astro_long", args)).problem);
+    await long.reload();
   };
   const cancel = async ({ id, content }: Coming) => {
     setProblem((await store.act("astro_agenda_cancel", { id, content })).problem);
@@ -35,7 +40,7 @@ export function TasksView({ store, online }: ViewProps) {
   );
   return (
     <>
-      <Stale failed={failed && data !== undefined || agenda.failed && agenda.data !== undefined} />
+      <Stale failed={failed && data !== undefined || agenda.failed && agenda.data !== undefined || long.failed && long.data !== undefined} />
       {data ? (
         <>
           <NewTask online={online} change={change} />
@@ -53,6 +58,7 @@ export function TasksView({ store, online }: ViewProps) {
           {closed("Deixadas de lado", data.dropped)}
         </>
       ) : <Waiting failed={failed} what="A lista de tarefas" onRetry={() => void reload()} />}
+      {long.data && long.data.works.length > 0 && <LongRows list={long.data} online={online} steer={steer} />}
       <section aria-label="Lembretes e tarefas agendadas">
         <h2>Lembretes e tarefas agendadas</h2>
         {!agenda.data ? <Waiting failed={agenda.failed} what="A agenda" onRetry={() => void agenda.reload()} />
@@ -70,6 +76,45 @@ export function TasksView({ store, online }: ViewProps) {
           )}
       </section>
     </>
+  );
+}
+
+/** Os trabalhos longos. O resultado entrega-se na conversa; aqui vê-se em que pé estão. */
+function LongRows({ list: { works, paused }, online, steer }: { list: LongList; online: boolean; steer: (args: object) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const act = async (action: string, id: number) => { setBusy(true); await steer({ action, id }); setBusy(false); };
+  const row = (one: LongWork) => {
+    const { id, title, status, steps, log } = one;
+    return (
+      <li key={id}>
+        <p className="what">{title}</p>
+        <p className="quiet">{aboutLong(one)}</p>
+        {(steps.length > 0 || log.length > 0) && (
+          <details>
+            <summary>Ver o que fiz</summary>
+            {steps.length > 0 && <ol className="steps">{steps.map(({ goal, status: end }, i) => <li key={i}>{goal}{end === "done" ? " ✓" : end === "failed" ? " (falhou)" : ""}</li>)}</ol>}
+            {log.map(({ at, text }, i) => <p key={i} className="quiet">{new Date(at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} · {text}</p>)}
+          </details>
+        )}
+        {isOpen(one) && (
+          <div className="acts">
+            {status === "paused" ? <button disabled={busy || !online} onClick={() => void act("resume", id)}>Continuar</button> : <button disabled={busy || !online} onClick={() => void act("pause", id)}>Pausar</button>}
+            <button disabled={busy || !online} onClick={() => void act("finish", id)}>Acabar já</button>
+            <Sure label="Parar" question="Parar sem resultado?" yes="Sim, parar" disabled={busy || !online} onYes={() => act("stop", id)} />
+          </div>
+        )}
+      </li>
+    );
+  };
+  return (
+    <section aria-label="Trabalhos longos">
+      <h2>Trabalhos longos</h2>
+      {paused && works.some(isOpen) && <p className="quiet">{paused}</p>}
+      <ul className="rows">{works.filter(isOpen).map(row)}</ul>
+      {works.some((one) => !isOpen(one)) && (
+        <details><summary>Acabados</summary><ul className="rows">{works.filter((one) => !isOpen(one)).map(row)}</ul></details>
+      )}
+    </section>
   );
 }
 
