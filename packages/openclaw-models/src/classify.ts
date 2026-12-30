@@ -43,7 +43,9 @@ const WORK = words(
   "mapas? (?:mental|mentais|conceptual|conceitual)", "aplicac(?:ao|oes)", "aplicativos?", "apps?", "sites?", "websites?", "paginas? web", "landing page",
   "(?:um|uns|o|este|esse|meu) programas?(?! d[aeo]\\b)", "scripts?", "codigos?", "funcao", "funcoes", "api", "base de dados", "bases de dados", "banco de dados", "sql", "algoritmos?", "bots?",
   "relatorios?", "apresentac(?:ao|oes)", "slides?", "powerpoint", "planos? (?!pro\\b)", "orcamentos?", "propostas?", "contratos?", "curriculos?", "cv", "ensaios?",
-  "artigos?", "cronogramas?", "guiao", "roteiros?", "tese", "resumo d[oae]s?", "cursos?", "manual", "documentac?ao", "modelos? financeiros?", "wireframes?", "prototipos?", "jogos? d[aeo]", "um jogo", "documentos?", "textos?", "ficheiros?", "arquivos?", "dados",
+  "artigos?", "cronogramas?", "guiao", "roteiros?", "tese", "resumo d[oae]s?", "cursos?", "manual", "documentac?ao", "modelos? financeiros?", "wireframes?", "prototipos?", "jogos? d[aeo]", "um jogo", "documentos?", "textos?", "ficheiros?", "arquivos?",
+  // Os dados de uma pessoa são assunto de conversa, e não um trabalho sobre dados.
+  "dados(?! (?:bancarios|pessoais|moveis|de (?:acesso|pagamento|login)|d[oae] (?:meu |minha )?(?:cartao|conta|banco)))",
 );
 
 /** Casa, agenda, horas, tempo e conversa: resposta curta, mesmo a meio de um trabalho. */
