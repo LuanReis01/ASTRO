@@ -4,7 +4,8 @@ import runtime from "../../../infra/host/runtime/package.json" with { type: "jso
 const TODAY = [
   "conversa por texto e voz, em português do Brasil, com a palavra de ativação \"ASTRO\" (openWakeWord), Whisper/sherpa-onnx e voz própria na VM",
   "página web instalável no iPhone e no PC, com histórico partilhado, autorizações e avisos (Web Push)",
-  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados (passos, o que saber, como tem de ficar e exemplos), que os trabalhos longos também seguem", "cópia da memória no PC em Markdown, que abre no Obsidian, e exportar ou apagar tudo na página",
+  "memória em PostgreSQL com pgvector: fatos com origem, data e prazo de validade, preferências, revisão da conversa e procedimentos ensinados (passos, o que saber, como tem de ficar e exemplos), que os trabalhos longos também seguem", "mapa da memória na página, com as lembranças ligadas por assunto", "cópia da memória no PC em Markdown, que abre no Obsidian com as notas ligadas por assunto, e exportar ou apagar tudo na página",
+  "seis procedimentos que já vêm feitos: rever a semana, preparar uma viagem, rever um contrato, analisar uma planilha, estudar um tema e fazer uma reclamação",
   "agenda: lembretes, tarefas agendadas e resumo da manhã",
   "pesquisa na internet",
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",
@@ -15,8 +16,10 @@ const TODAY = [
   "lista de tarefas por projeto, com prazos, e projetos acompanhados com objetivo, diário e próximo passo",
   "ler PDFs, fotos, Word e planilhas enviados na página, e fazer documentos Word, Excel e PDF",
   "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada, e imagem de agora das câmeras do Smart Life na página",
+  "diário do que fez e avisou, pedido por voz (\"o que você fez enquanto eu dormia?\") ou visto na página",
   "ver a tela do PC a pedido, sem clicar nem escrever",
-  "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",
+  "agir no PC com Windows, sem clicar nem escrever nas aplicações: abrir, fechar e arrumar janelas, volume, procurar e mover arquivos, ler de lá PDF, Word, Excel e fotos, guardar lá os documentos que faz, tarefas autorizadas e saúde do PC",
+  "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, anexos lidos e enviados, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",
   "aviso meia hora antes de cada compromisso do Google Calendar, com um resumo dos e-mails e da memória sobre ele",
   "previsão do tempo, com aviso antes da chuva, e vigia de páginas: avisa quando um preço baixa, um produto volta a haver ou um texto aparece",
   "notícias por RSS dos temas que a pessoa escolhe, todas as manhãs",
@@ -34,7 +37,7 @@ const LIMITS = [
   "nada que precise de GPU ou de comprar equipamento: a VM é ARM64 com 2 CPUs e 12 GB, partilhados com tudo o resto",
   "nada que envie a memória, a voz ou os e-mails da pessoa para outro serviço",
   "nada que tire autorizações ou deixe o ASTRO alterar-se sem o sim da pessoa",
-  "não trocar OpenClaw, PostgreSQL, Tailscale, Home Assistant ou n8n; já foram recusados: Gemini, Nemotron, FreeLLMAPI, clicar e escrever nos programas do PC",
+  "não trocar OpenClaw, PostgreSQL, Tailscale, Home Assistant ou n8n; já foram recusados: Gemini, Nemotron, FreeLLMAPI, clicar e escrever nos programas do PC, skills do OpenClaw ou do ClawHub",
 ];
 
 export const ABOUT = { today: TODAY, limits: LIMITS };

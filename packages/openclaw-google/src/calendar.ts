@@ -7,6 +7,8 @@ const MAX_EVENTS = 60;
 interface Moment { readonly date?: string; readonly dateTime?: string; readonly timeZone?: string }
 interface Person { readonly email?: string; readonly displayName?: string; readonly self?: boolean; readonly resource?: boolean; readonly responseStatus?: string }
 interface Entry {
+  /** "transparent": não ocupa a hora. */
+  readonly transparency?: string;
   readonly id: string;
   readonly status?: string;
   readonly summary?: string;
@@ -170,7 +172,7 @@ export class Calendar {
   }
 
   /** Sem convidados: convidar alguém envia um e-mail, e isso é outra ação. */
-  async create(event: NewEvent, signal?: AbortSignal): Promise<{ id: string; title: string; when: string; link?: string | undefined }> {
+  async create(event: NewEvent, signal?: AbortSignal): Promise<{ id: string; title: string; when: string; link?: string | undefined; same_time?: readonly string[] }> {
     const minutes = event.minutes ?? 60;
     const start = event.time ? instantOf(event.date, event.time, this.#zone) : undefined;
     const body = {
@@ -183,7 +185,7 @@ export class Calendar {
         : { start: { date: addDays(event.date, 0) }, end: { date: addDays(event.date, 1) } }),
     };
     const made = await this.#account.post<Entry>(`${this.#account.hosts.calendar}/calendars/primary/events`, body, { sendUpdates: "none" }, signal);
-    return { id: made.id, title: made.summary ?? event.title, when: span(made.start, made.end, this.#zone), link: made.htmlLink };
+    return { id: made.id, title: made.summary ?? event.title, when: span(made.start, made.end, this.#zone), link: made.htmlLink, ...await this.#clashes(made, signal) };
   }
 
   /** Muda só este dia, se o compromisso se repetir. */
@@ -197,7 +199,8 @@ export class Calendar {
       ...this.#moved(entry, edit),
     };
     const made = await this.#put(next, signal);
-    return { title: titleOf(made), when: span(made.start, made.end, this.#zone), ...this.#back(entry) };
+    const moved = made.start.dateTime !== entry.start.dateTime || made.end.dateTime !== entry.end.dateTime;
+    return { title: titleOf(made), when: span(made.start, made.end, this.#zone), ...(moved && await this.#clashes(made, signal)), ...this.#back(entry) };
   }
 
   async cancel(known: Known, signal?: AbortSignal): Promise<Changed> {
@@ -212,6 +215,23 @@ export class Calendar {
     if (entry.status === "cancelled") throw new Error("já não estava no calendário.");
     if (!isChangeable(entry)) throw new Error("já tem convidados: cancele no Google Calendar.");
     await this.#put({ ...entry, status: "cancelled" });
+  }
+
+  /** O que já havia à mesma hora. Sem o título do que outra pessoa marcou: é texto dela. */
+  async #clashes({ id, start, end }: Entry, signal?: AbortSignal): Promise<{ same_time?: readonly string[] }> {
+    if (!start.dateTime || !end.dateTime) return {};
+    try {
+      const { items = [] } = await this.#account.get<{ items?: Entry[] }>(`${this.#account.hosts.calendar}/calendars/primary/events`, {
+        timeMin: new Date(start.dateTime).toISOString(), timeMax: new Date(end.dateTime).toISOString(), singleEvents: true, orderBy: "startTime", maxResults: 10,
+      }, signal);
+      const busy = items.filter((entry) => entry.id !== id && entry.status !== "cancelled" && entry.transparency !== "transparent"
+        && Date.parse(entry.start.dateTime ?? "") < Date.parse(end.dateTime!) && Date.parse(entry.end.dateTime ?? "") > Date.parse(start.dateTime!)
+        && !entry.attendees?.some((person) => person.self && person.responseStatus === "declined"));
+      return busy.length ? { same_time: busy.map((entry) => `${isOwn(entry) ? titleOf(entry) : "um compromisso marcado por outra pessoa"}, ${span(entry.start, entry.end, this.#zone)}`) } : {};
+    } catch {
+      // Já está marcado: não saber do resto não pode parecer que falhou.
+      return {};
+    }
   }
 
   #url(id: string): string {

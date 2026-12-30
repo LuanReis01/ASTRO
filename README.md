@@ -4,14 +4,16 @@ Assistente pessoal persistente, com um cérebro central na cloud e vários ponto
 
 ## Estado
 
-Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalador da VM, a memória própria e a voz. O instalador inclui tudo isto e a identidade. A página para conversar com o ASTRO, por escrito ou por voz depois de dizer "ASTRO", funciona com um Gateway de teste, no PC e no telemóvel. O ASTRO escolhe sozinho entre modelos gratuitos e o Claude Pro. Ainda não há servidor, por isso as contas reais não foram experimentadas.
+O ASTRO está a funcionar numa VM da Oracle, com as contas reais, no PC e no iPhone: conversa por voz e por texto, memória, agenda, e-mail, casa, documentos, ações no PC, agentes e trabalhos longos. Falta passar para um servidor gratuito permanente ([guia](docs/guias/operar.md#mudar-para-outra-vm)).
+
+Para começar: [arquitetura](docs/arquitetura.md) e [que dados vão para que serviço](docs/dados.md).
 
 | Pasta | Conteúdo |
 | --- | --- |
 | `packages/policy` | Níveis de autorização, travão de emergência e registo |
 | `packages/memory` | [Memória](packages/memory/README.md): factos, correção, esquecimento e pesquisa |
 | `packages/openclaw-plugin` | Liga a política ao OpenClaw |
-| `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0052-skills.md)) |
+| `packages/openclaw-memory` | Liga a memória ao OpenClaw ([decisões](docs/adr/0007-memoria-no-openclaw.md)), revisão no fim da conversa ([decisões](docs/adr/0015-rever-a-conversa.md)) e procedimentos ([decisões](docs/adr/0052-skills.md)), com [seis que já vêm feitos](docs/adr/0056-procedimentos-de-origem.md) |
 | `packages/openclaw-google` | Google Calendar e Gmail ([decisões](docs/adr/0021-google.md)), [triagem do e-mail](docs/adr/0034-triagem-do-email.md) e [aviso antes dos compromissos](docs/adr/0031-preparar-compromissos.md) |
 | `packages/openclaw-home` | Aparelhos do Smart Life e Alexa, através do Home Assistant ([decisões](docs/adr/0022-casa.md)), e a [imagem de agora das câmaras](docs/adr/0055-cameras.md) |
 | `packages/openclaw-agents` | Agentes de pesquisa, de documentos, de tarefas e de programação ([a oficina](docs/adr/0047-oficina.md)), a lista de tarefas ([decisões](docs/adr/0025-agentes.md)), os projetos ([decisões](docs/adr/0046-projetos.md)) e pesquisas e trabalhos longos em segundo plano ([decisões](docs/adr/0050-trabalhos-longos.md)), conferidos por um [auditor à parte](docs/adr/0051-auditor.md) |
@@ -20,7 +22,7 @@ Existem, testados com o OpenClaw 2026.11.35, a base de autorização, o instalad
 | `packages/openclaw-pc` | Ações autorizadas no PC: ficheiros, aplicações, tarefas ([decisões](docs/adr/0027-agir-no-pc.md)), porque está lento ([decisões](docs/adr/0036-saude-do-pc.md)), e os aparelhos da rede de casa ([decisões](docs/adr/0043-rede-de-casa.md)) |
 | `packages/openclaw-documents` | Lê os PDFs, as fotos, os Word e as planilhas enviados na página ([decisões](docs/adr/0023-documentos-e-fotos.md)) e faz documentos Word, Excel e PDF ([decisões](docs/adr/0039-fazer-documentos.md)) |
 | `packages/openclaw-improvements` | Procura novidades e propõe melhorias ao próprio ASTRO ([decisões](docs/adr/0024-autodesenvolvimento.md)) e pede ao Claude o que ainda não sabe fazer ([decisões](docs/adr/0053-autodidata.md)) |
-| `packages/openclaw-watch` | Previsão do tempo com avisos, páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)) e [notícias dos temas escolhidos](docs/adr/0033-noticias.md). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0037-estado-do-astro.md)), e onde a pessoa está ([decisões](docs/adr/0048-onde-a-pessoa-esta.md)) |
+| `packages/openclaw-watch` | Previsão do tempo com avisos, páginas vigiadas até o preço baixar ou algo aparecer ([decisões](docs/adr/0029-tempo-e-vigias.md)) e [notícias dos temas escolhidos](docs/adr/0033-noticias.md). Também diz como está o próprio ASTRO, e avisa quando algo avaria ([decisões](docs/adr/0037-estado-do-astro.md)), o que fez hoje ([decisões](docs/adr/0058-diario.md)), e onde a pessoa está ([decisões](docs/adr/0048-onde-a-pessoa-esta.md)) |
 | `packages/openclaw-web` | Página do ASTRO: conversas, histórico e autorizações ([decisões](docs/adr/0009-interface-web.md)), e [memória, tarefas, dispositivos e estado](docs/adr/0044-vistas-na-pagina.md). [Identidade visual](docs/adr/0020-identidade-visual.md) |
 | `packages/openclaw-models` | Escolhe o modelo de IA para cada pedido ([decisões](docs/adr/0010-modelos-de-ia.md)) e vigia quanto do Claude Pro está usado ([decisões](docs/adr/0049-gasto-do-pro.md)) |
 | `packages/voice` | [Voz](packages/voice/README.md): do áudio para o texto e do texto para o áudio, em português do Brasil |
@@ -62,7 +64,7 @@ Os testes da casa, `pnpm test:integration:home`, precisam de Docker e descarrega
 | --- | --- |
 | 1 | Executa e regista |
 | 2 | Pede aprovação para uma única execução |
-| 3 | Recusado até existir autorização reforçada |
+| 3 | Pede também o PIN, digitado na página |
 | Não classificado | Recusado |
 
 A classificação está em `packages/policy/src/rules.ts`. A configuração-base só abre ferramentas de nível 1.

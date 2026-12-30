@@ -6,6 +6,7 @@ export { appendAudit, type AuditEntry } from "./audit.ts";
 export {
   ask, consumeApproval, describe, describeAll, grant, isFromOwner, onUnanswered, recordApproval, UNANSWERED, type ApprovalRequest, type Asked,
 } from "./approvals.ts";
+export { noteDeed, onDeed, type Deed } from "./diary.ts";
 export { keepUndo, lastDone, UNDO_KINDS, UNDO_MS, undoAll, type Done, type UndoKind } from "./undo.ts";
 export { allowedByPolicy, isStopped, offerStopped, offerVerdict, type PolicyCall } from "./verdict.ts";
 export { offerPrepare, prepareCall, type Prepare } from "./prepare.ts";

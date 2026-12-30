@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { aboutFact, matches, type Fact, type MemoryList, type Procedure } from "./panel.ts";
+import { MemoryMap } from "./MemoryMap.tsx";
 import { OwnData } from "./OwnData.tsx";
 import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
@@ -11,10 +12,13 @@ export function MemoryView({ store, online, pin }: ViewProps) {
   const { data, failed, reload } = useReading<MemoryList>(store, "astro.memory.list", online);
   const [wanted, setWanted] = useState("");
   const [notice, setNotice] = useState<string>();
+  const [asMap, setAsMap] = useState(false);
   if (!data) return <Waiting failed={failed} what="A memória" onRetry={() => void reload()} />;
 
   const facts = data.facts.filter(({ content }) => matches(content, wanted));
-  const procedures = data.procedures.filter(({ name, useWhen, steps, knowledge, quality, examples }) => matches(`${name} ${useWhen} ${steps} ${knowledge} ${quality} ${examples}`, wanted));
+  const found = ({ name, useWhen, steps, knowledge, quality, examples }: Procedure) => matches(`${name} ${useWhen} ${steps} ${knowledge} ${quality} ${examples}`, wanted);
+  const procedures = data.procedures.filter(found);
+  const ready = data.ready.filter(found);
   const done = async (text: string) => { setNotice(text); await reload(); };
   const shared = { store, online, pin, onDone: done };
   return (
@@ -23,9 +27,15 @@ export function MemoryView({ store, online, pin }: ViewProps) {
       {data.facts.length + data.procedures.length === 0
         ? <p className="quiet">Ainda não guardei nada. Conte algo na conversa, como “Prefiro reuniões de manhã”, e aparece aqui.</p>
         : <label className="field">Procurar na memória<input type="search" value={wanted} onChange={(event) => setWanted(event.target.value)} /></label>}
+      {data.facts.length > 1 && (
+        <div className="choices" role="group" aria-label="Como ver a memória">
+          <button aria-pressed={!asMap} onClick={() => setAsMap(false)}>Lista</button>
+          <button aria-pressed={asMap} onClick={() => setAsMap(true)}>Mapa</button>
+        </div>
+      )}
       {notice && <p role="status">{notice}</p>}
-      {wanted && facts.length + procedures.length === 0 && <p className="quiet">Nada com essas palavras.</p>}
-      {KINDS.map(([kind, name]) => {
+      {wanted && facts.length + procedures.length + ready.length === 0 && <p className="quiet">Nada com essas palavras.</p>}
+      {asMap && data.facts.length > 1 ? <MemoryMap facts={data.facts} subjects={data.subjects} wanted={wanted} row={(fact) => <FactRow key={fact.id} fact={fact} {...shared} />} /> : KINDS.map(([kind, name]) => {
         const some = facts.filter((fact) => fact.kind === kind);
         return some.length > 0 && (
           <section key={kind} aria-label={name}>
@@ -38,6 +48,12 @@ export function MemoryView({ store, online, pin }: ViewProps) {
         <section aria-label="O que você me ensinou a fazer">
           <h2>O que você me ensinou a fazer <span className="quiet">{procedures.length}</span></h2>
           <ul className="rows">{procedures.map((one) => <ProcedureRow key={one.name} procedure={one} {...shared} />)}</ul>
+        </section>
+      )}
+      {ready.length > 0 && (
+        <section aria-label="O que eu já sei fazer passo a passo">
+          <h2>O que eu já sei fazer passo a passo <span className="quiet">{ready.length}</span></h2>
+          <ul className="rows">{ready.map((one) => <li key={one.name}><ProcedureText procedure={one} /></li>)}</ul>
         </section>
       )}
       {data.more > 0 && <p className="quiet">Há mais {data.more} coisas antigas que não aparecem aqui. Pergunte por elas na conversa.</p>}
@@ -99,8 +115,21 @@ function FactRow({ fact, store, online, pin, onDone }: RowProps & { fact: Fact }
   );
 }
 
-function ProcedureRow({ procedure: { name, useWhen, steps, knowledge, quality, examples }, store, online, pin, onDone }: RowProps & { procedure: Procedure }) {
+function ProcedureText({ procedure: { name, useWhen, steps, knowledge, quality, examples } }: { procedure: Procedure }) {
+  return (
+    <>
+      <p className="what">{name}</p>
+      <p className="quiet">{useWhen}</p>
+      <details><summary>Ver os passos</summary><p className="steps">{steps}</p>
+        {([["O que é preciso saber", knowledge], ["Como tem de ficar", quality], ["Exemplos", examples]] as const).map(([title, content]) => content && <p key={title} className="steps"><strong>{title}</strong>{`\n${content}`}</p>)}
+      </details>
+    </>
+  );
+}
+
+function ProcedureRow({ procedure, store, online, pin, onDone }: RowProps & { procedure: Procedure }) {
   const [forgetting, setForgetting] = useState(false);
+  const { name } = procedure;
   const forget = async (typed: string) => {
     const { problem } = await store.act("astro_procedure_forget", { name }, typed);
     if (!problem) await onDone("Esquecido, de vez.");
@@ -108,11 +137,7 @@ function ProcedureRow({ procedure: { name, useWhen, steps, knowledge, quality, e
   };
   return (
     <li>
-      <p className="what">{name}</p>
-      <p className="quiet">{useWhen}</p>
-      <details><summary>Ver os passos</summary><p className="steps">{steps}</p>
-        {([["O que é preciso saber", knowledge], ["Como tem de ficar", quality], ["Exemplos", examples]] as const).map(([title, content]) => content && <p key={title} className="steps"><strong>{title}</strong>{`\n${content}`}</p>)}
-      </details>
+      <ProcedureText procedure={procedure} />
       {forgetting
         ? <PinForm store={store} exists={pin} action="Esquecer" refuse="Cancelar" onPin={forget} onRefuse={() => setForgetting(false)} />
         : <div className="acts"><button disabled={!online} aria-label={`Esquecer: ${name}`} onClick={() => setForgetting(true)}>Esquecer</button></div>}

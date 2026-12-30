@@ -35,9 +35,9 @@ describe("os dados da pessoa", () => {
     const files = await writeCopy(db.pool, "Europe/Lisbon");
     const text = (path: string) => { const found = files.find((one) => one.path === path); assert.ok(found, `${path}: ${files.map((f) => f.path).join(", ")}`); return found.text; };
     assert.ok(files.every((file) => file.text.startsWith(MARK)));
-    assert.match(text("Sobre você.md"), /- Mora em Lisboa \(dito por você, \d{4}-\d\d-\d\d\)\n- Esteve no Porto \(.*valeu até 2020-01-02\)/);
+    assert.match(text("Sobre você.md"), /- \[\[Memórias\/Mora em Lisboa\|Mora em Lisboa\]\] \(dito por você, \d{4}-\d\d-\d\d\)\n- \[\[Memórias\/Esteve no Porto\|Esteve no Porto\]\] \(.*valeu até 2020-01-02\)/);
     assert.doesNotMatch(text("Sobre você.md"), /Setúbal/);
-    assert.match(text("Como você gosta.md"), /Prefere chá \(deduzido da conversa/);
+    assert.match(text("Como você gosta.md"), /Prefere chá\]\] \(deduzido da conversa/);
     assert.match(text("Projetos/Obra.md"), /Cozinha nova[\s\S]*- \[ \] Pedir orçamento \(até 2027-01-05\)\n- \[x\] Medir[\s\S]*O Rui vem terça/);
     assert.ok(text("Projetos/_CON.md"), "o Windows não aceita um ficheiro chamado CON");
     assert.match(text("Procedimentos/Dossiê compra venda.md"), /Cabe numa página/);
@@ -45,13 +45,36 @@ describe("os dados da pessoa", () => {
     assert.ok(text("Pesquisas/2026-12-30 Aspiradores (2).md"), "o Windows não distingue maiúsculas");
     assert.doesNotMatch(files.map((file) => file.text).join(), /Esquecida/);
     const index = text("Memória do ASTRO.md");
-    for (const { path } of files.filter(({ path }) => path !== "Memória do ASTRO.md")) assert.ok(index.includes(`[[${path.replace(/\.md$/, "")}|`), path);
+    for (const { path } of files.filter(({ path }) => path !== "Memória do ASTRO.md" && !path.startsWith("Memórias/"))) assert.ok(index.includes(`[[${path.replace(/\.md$/, "")}|`), path);
     assert.deepEqual(await writeCopy(db.pool, "Europe/Lisbon"), files, "sem mudanças, a cópia é a mesma");
+  });
+
+  test("cada memória é uma nota ligada às que falam do mesmo, e o que se esquece desaparece do assunto", async () => {
+    const memory = new Memory({ pool: db.pool });
+    const { fact: sister } = await memory.remember({ content: "A irmã vive em Lyon [[x]] ![](http://mau.example)", source: { type: "user" } });
+    await memory.remember({ content: "Vai a Lyon na Páscoa", source: { type: "user" } });
+    const at = async (path: string) => (await writeCopy(db.pool, "Europe/Lisbon")).find((one) => one.path === path)?.text;
+    assert.match((await at("Assuntos/Lyon.md"))!, /# Lyon\n\n- \[\[Memórias\/A irmã vive em Lyon .*\n- \[\[Memórias\/Vai a Lyon na Páscoa\|/);
+    assert.match((await at("Memórias/Vai a Lyon na Páscoa.md"))!, /## Assuntos\n\n- \[\[Assuntos\/Lyon\|Lyon\]\]/);
+    assert.doesNotMatch((await writeCopy(db.pool, "Europe/Lisbon")).map(({ text }) => text).join(), /!\[\]\(http/);
+    await memory.forget(sister.id);
+    assert.equal(await at("Assuntos/Lyon.md"), undefined);
+    assert.doesNotMatch((await writeCopy(db.pool, "Europe/Lisbon")).map(({ path, text }) => path + text).join(), /irmã/);
+  });
+
+  test("uma memória enorme não impede a cópia: as mais antigas ficam só na lista", async () => {
+    const memory = new Memory({ pool: db.pool });
+    for (let n = 0; n < 90; n++) await memory.remember({ content: `Texto ${n} ${"palavra ".repeat(240)}`, source: { type: "user" } });
+    const files = await writeCopy(db.pool, "Europe/Lisbon");
+    const notes = files.filter(({ path }) => path.startsWith("Memórias/"));
+    assert.ok(notes.length > 50 && notes.length < 90, String(notes.length));
+    assert.match(files.find(({ path }) => path === "Sobre você.md")!.text, /\n- Texto 0 palavra/);
+    assert.ok(files.reduce((sum, { text }) => sum + text.length, 0) < 1_500_000);
   });
 
   test("a exportação traz tudo menos o que é do ASTRO, e apagar não deixa nada", async () => {
     const all = await readOwn(db.pool);
-    assert.equal(all["facts"]!.length, 4, "também a versão corrigida");
+    assert.equal(all["facts"]!.length, 4 + 1 + 90, "também a versão corrigida");
     assert.doesNotMatch(JSON.stringify(all), /privada|dedupe_key/);
     await eraseOwn(db.pool);
     assert.deepEqual(Object.values(await readOwn(db.pool)).flat(), []);

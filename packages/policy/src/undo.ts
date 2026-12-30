@@ -1,3 +1,5 @@
+import { noteDeed } from "./diary.ts";
+
 /** Onde aconteceu a ação. O modelo diz qual espera desfazer, e aqui confirma-se. */
 export const UNDO_KINDS = ["home", "pc", "agenda", "calendar", "tasks", "watch", "documents", "memory"] as const;
 export type UndoKind = (typeof UNDO_KINDS)[number];
@@ -29,6 +31,7 @@ const kept: Kept[] = (holder[KEY] ??= []);
 /** Também se guarda o que não se desfaz: senão, "desfaz isso" desfazia a ação anterior, que não é a que a pessoa quer. */
 export function keepUndo(done: Done, now = Date.now()): void {
   kept.push({ ...done, at: now });
+  noteDeed(done.what);
   if (kept.length > MOST) kept.shift();
 }
 
@@ -62,6 +65,7 @@ export async function undoAll(actions: readonly Done[]): Promise<Undone> {
     }
     try {
       const note = await undo();
+      noteDeed(`desfazer: ${what}`);
       undone.push(note ? `${what} (${note})` : what);
     } catch (error) {
       failed.push(`${what}: ${(error as Error).message}`);

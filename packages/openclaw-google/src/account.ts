@@ -12,20 +12,21 @@ export interface Credentials {
   readonly refreshToken: string;
 }
 
-export interface Hosts { readonly auth: string; readonly token: string; readonly calendar: string; readonly mail: string }
+export interface Hosts { readonly auth: string; readonly token: string; readonly calendar: string; readonly mail: string; /** Para enviar com anexos, que não cabem no endereço normal. */ readonly upload: string }
 
 const GOOGLE: Hosts = {
   auth: "https://accounts.google.com/o/oauth2/v2/auth",
   token: "https://oauth2.googleapis.com",
   calendar: "https://www.googleapis.com/calendar/v3",
   mail: "https://gmail.googleapis.com/gmail/v1/users/me",
+  upload: "https://gmail.googleapis.com/upload/gmail/v1/users/me",
 };
 
 /** Os testes usam um Google falso, que só pode estar na própria máquina. */
 export function hosts(fake = process.env["ASTRO_GOOGLE_FALSO"]): Hosts {
   if (!fake) return GOOGLE;
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(fake)) throw new Error("ASTRO_GOOGLE_FALSO só aceita http://127.0.0.1:PORTA");
-  return { auth: `${fake}/auth`, token: fake, calendar: `${fake}/calendar/v3`, mail: `${fake}/gmail/v1/users/me` };
+  return { auth: `${fake}/auth`, token: fake, calendar: `${fake}/calendar/v3`, mail: `${fake}/gmail/v1/users/me`, upload: `${fake}/upload/gmail/v1/users/me` };
 }
 
 const KEY = Symbol.for("astro.google.credentials");
@@ -46,6 +47,8 @@ export class GoogleError extends Error {
 
 const RELINK = "A ligação à conta Google deixou de ser aceita. É preciso ligar de novo na VM, com: sudo astro google";
 const TIMEOUT_MS = 15_000;
+/** Um anexo de 20 MB leva o seu tempo. */
+const LONG_MS = 90_000;
 
 function explain(status: number, reason: string): GoogleError {
   if (status === 401) return new GoogleError(RELINK, status);
@@ -82,16 +85,22 @@ export class Account {
   /** Troca o item inteiro: o que não for no corpo perde-se. */
   async put<T>(url: string, body: object, query: Query = {}, signal?: AbortSignal): Promise<T> { return this.#call(url, query, body, signal, "PUT"); }
 
-  async #call<T>(url: string, query: Query, body: object | undefined, signal: AbortSignal | undefined, method = body ? "POST" : "GET"): Promise<T> {
+  /** O mesmo que `get`, com tempo para um ficheiro. */
+  async getLarge<T>(url: string, signal?: AbortSignal): Promise<T> { return this.#call(url, {}, undefined, signal, "GET", LONG_MS); }
+  /** Envia um corpo que já não é JSON, como um e-mail com anexos. */
+  async upload<T>(url: string, query: Query, type: string, bytes: Buffer): Promise<T> { return this.#call(url, query, { type, bytes: new Uint8Array(bytes) }, undefined, "POST", LONG_MS); }
+
+  async #call<T>(url: string, query: Query, body: object | undefined, signal: AbortSignal | undefined, method = body ? "POST" : "GET", timeoutMs = TIMEOUT_MS): Promise<T> {
+    const raw = body && "bytes" in body ? body as { readonly type: string; readonly bytes: Uint8Array<ArrayBuffer> } : undefined;
     const address = new URL(url);
     for (const [name, value] of Object.entries(query)) {
       for (const one of Array.isArray(value) ? value : [value]) if (one !== undefined) address.searchParams.append(name, String(one));
     }
     const send = async (token: string) => request(address, {
       method,
-      headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    }, signal);
+      headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": raw?.type ?? "application/json" } : {}) },
+      ...(body ? { body: raw?.bytes ?? JSON.stringify(body) } : {}),
+    }, signal, timeoutMs);
     let answer = await send(await this.#token());
     if (answer.status === 401) {
       // Foi recusado antes de fazer alguma coisa, por isso pode repetir-se com um acesso novo.
@@ -125,8 +134,8 @@ export class Account {
   }
 }
 
-export async function request(url: URL, init: RequestInit, signal?: AbortSignal): Promise<{ status: number; ok: boolean; text: string }> {
-  const limit = AbortSignal.timeout(TIMEOUT_MS);
+export async function request(url: URL, init: RequestInit, signal?: AbortSignal, timeoutMs = TIMEOUT_MS): Promise<{ status: number; ok: boolean; text: string }> {
+  const limit = AbortSignal.timeout(timeoutMs);
   try {
     // Um redirecionamento levaria a autorização para outro endereço.
     const response = await fetch(url, { ...init, redirect: "error", signal: signal ? AbortSignal.any([limit, signal]) : limit });

@@ -89,11 +89,48 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await row(pc, "Fecho da semana").getByText("Ver os passos").click();
     await row(pc, "Fecho da semana").getByText("2. Fazer o resumo").waitFor();
     await row(pc, "Fecho da semana").getByText("Cabe numa página").waitFor();
+    const own = pc.getByRole("region", { name: "O que eu já sei fazer passo a passo" });
+    await own.locator("li", { hasText: "Rever um contrato" }).getByText("Ver os passos").click();
+    await own.getByText(/renovação automática/).waitFor();
+    assert.equal(await own.getByRole("button").count(), 0);
     await shot(pc, "pc-memoria");
     await pc.getByLabel("Procurar na memória").fill("reunioes MANHA");
     await row(pc, "Renault Clio").waitFor({ state: "detached" });
     assert.equal(await pc.locator(".panel .rows > li").count(), 1);
     await pc.getByLabel("Procurar na memória").fill("");
+  });
+
+  test("o mapa junta as memórias que falam do mesmo, e o que se escolhe nele pode corrigir-se", async () => {
+    const extra = ["A irmã Beatriz vive em Lyon", "Vai a Lyon na Páscoa visitar a irmã", "Trocou os pneus do Clio em outubro", "O seguro do carro renova em julho", "Tem um gato preto chamado Faísca",
+      "O Faísca é seguido na clínica de São Vicente", "O gato só come ração para esterilizados", "Bebe o café sem açúcar", "Dorme mal quando bebe café à tarde", "Está a treinar para a meia maratona do Porto"];
+    for (const content of extra) await db.pool.query("insert into memory.facts (lineage_id, kind, content, dedupe_key, source_type, confidence) values (gen_random_uuid(), 'fact', $1::text, sha256(convert_to($1::text, 'UTF8')), 'user', 1)", [content]);
+    try {
+      await row(pc, "vive em Lyon").waitFor();
+      await pc.getByRole("button", { name: "Mapa", exact: true }).click();
+      const map = pc.getByRole("img", { name: /Mapa com 13 memórias e \d+ assuntos em comum/ });
+      await map.waitFor();
+      const box = (await map.boundingBox())!;
+      assert.ok(box.width > 500 && box.height > 500, JSON.stringify(box));
+      await shot(pc, "pc-mapa");
+      const subjects = pc.getByRole("group", { name: "Assuntos em comum" });
+      await subjects.getByRole("button", { name: "Lyon" }).click();
+      await row(pc, "vive em Lyon").waitFor();
+      assert.equal(await pc.locator(".panel ul[aria-label='Memórias escolhidas no mapa'] > li").count(), 2);
+      await row(pc, "vive em Lyon").getByRole("button", { name: /^Corrigir/ }).waitFor();
+      await shot(pc, "pc-mapa-lyon");
+      await map.locator(".fact", { hasText: "Dorme mal" }).locator("circle").last().click();
+      await row(pc, "Dorme mal").waitFor();
+      await row(pc, "Bebe o café").waitFor({ state: "detached" });
+      await pc.getByLabel("Procurar na memória").fill("faisca");
+      await row(pc, "clínica").waitFor();
+      assert.equal(await pc.locator(".panel ul[aria-label='Memórias escolhidas no mapa'] > li").count(), 2);
+      await pc.getByLabel("Procurar na memória").fill("");
+      if (SHOTS) { phone ??= await open(IPHONE); await view(phone, "Memória"); await phone.getByRole("button", { name: "Mapa", exact: true }).click(); await shot(phone, "iphone-mapa"); }
+      await pc.getByRole("button", { name: "Lista", exact: true }).click();
+    } finally {
+      await db.pool.query("delete from memory.facts where content = any($1)", [extra]);
+    }
+    await row(pc, "vive em Lyon").waitFor({ state: "detached", timeout: 20_000 });
   });
 
   test("corrigir guarda a versão nova, em nome da pessoa e sem perguntar outra vez", async () => {
@@ -154,7 +191,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await pc.getByLabel("Concluir: Pedir orçamento").waitFor();
     assert.equal(await status(), "open");
 
-    phone = await open(IPHONE);
+    phone ??= await open(IPHONE);
     await view(phone, "Tarefas");
     await row(phone, "Comprar lâmpadas").waitFor();
     await shot(phone, "iphone-tarefas");
@@ -201,12 +238,14 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   });
 
   test("o estado diz o que avariou e como está o servidor, e sem casa di-lo", async () => {
+    await db.pool.query("insert into memory.diary (kind, what) values ('notice', 'Vai chover às 15h.')");
     await view(phone, "Estado");
     await phone.getByText("Há um problema").waitFor();
     await phone.getByText("A voz não responde, por isso só funciono por texto.").waitFor();
     await phone.getByText("há 12 minutos").waitFor();
     await phone.getByText("41%").waitFor();
     await phone.getByText("há 9 horas").waitFor();
+    await phone.getByRole("region", { name: "O que eu fiz" }).getByText("Avisei: Vai chover às 15h.").waitFor();
     await shot(phone, "iphone-estado");
     // Sem ninguém ter usado o Claude, não se gasta uma leitura do plano.
     await phone.getByText("Ainda não vi quanto do plano está usado.").waitFor();
@@ -257,7 +296,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
     const guest = await pairClient(gw, { limited: true });
     try {
-      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.diary.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
     } finally {
       guest.close();
     }

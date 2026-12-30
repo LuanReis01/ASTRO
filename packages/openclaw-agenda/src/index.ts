@@ -3,7 +3,7 @@ import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { askDue } from "@astro/openclaw-agents/bridge";
 import { askDay } from "@astro/openclaw-google/bridge";
-import { answered, isMine, isStopped, lastAnswered, personSaid } from "@astro/policy";
+import { answered, isMine, isStopped, lastAnswered, noteDeed, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
@@ -152,7 +152,10 @@ export default definePluginEntry({
       apiVersion: 2,
       start({ scheduler, gatewayEvents }) {
         tellPages = (alert) => gatewayEvents?.emit("spoken", { id: alert.id, text: alert.spoken }, { scope: "operator.admin" });
-        offerAlert(send);
+        offerAlert((alert) => {
+          noteDeed(alert.text, "notice");
+          return send(alert);
+        });
         scheduler.schedule({
           id: "lembretes", delayMs: 0, everyMs: TICK_MS,
           run: async () => { await agenda.collect(); await delivery.reminders(scheduler.signal); },

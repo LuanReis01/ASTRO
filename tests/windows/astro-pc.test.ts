@@ -6,6 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
+import { offerDocuments, type Documents, type Kept } from "../../packages/openclaw-documents/src/bridge.ts";
+import { fetchDocument, PIECE, saveDocument } from "../../packages/openclaw-pc/src/files.ts";
 import { Hub, type Answer } from "../../packages/openclaw-pc/src/hub.ts";
 import { look, Network } from "../../packages/openclaw-pc/src/network.ts";
 
@@ -73,6 +75,21 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     assert.equal(readFileSync(join(docs, "Novo", "ideia.txt"), "utf8"), "\uFEFFOlá");
     await act("move", { path: "Documentos/Novo/ideia.txt", to: "Documentos/ideia ç.txt" });
     assert.ok(existsSync(join(docs, "ideia ç.txt")));
+  });
+  test("traz e guarda um documento inteiro, mesmo aberto noutro programa, e marca o que veio de fora", async () => {
+    const file = Buffer.alloc(PIECE * 2 + 7, "conteúdo");
+    writeFileSync(join(docs, "luz.pdf"), file);
+    const got = await fetchDocument(hub, "Documentos/luz.pdf");
+    assert.ok(got.bytes.equals(file));
+    offerDocuments({ bytes: async () => file } as unknown as Documents);
+    const id = "aaaaaaaaaaaa";
+    for (const [made, name] of [[{}, "meu.pdf"], [undefined, "de fora.pdf"]] as const) {
+      const kept: Kept = { id, name, mimeType: "application/pdf", size: file.length, ...(made && { made }) };
+      assert.deepEqual(await saveDocument(hub, () => kept, `${name} [${id}]`, `Documentos/Novos/${name}`), { created: `Documentos/Novos/${name}` });
+      assert.ok(readFileSync(join(docs, "Novos", name)).equals(file));
+      assert.equal(existsSync(`${join(docs, "Novos", name)}:Zone.Identifier`), !made);
+    }
+    offerDocuments(undefined);
   });
   test("não segue uma junção para fora da pasta, nem aceita nomes especiais do Windows", async () => {
     execFileSync("cmd", ["/c", "mklink", "/J", join(docs, "saida"), home]);

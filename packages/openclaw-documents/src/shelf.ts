@@ -36,6 +36,8 @@ export interface Stored extends DocumentInfo {
   readonly sessionKey?: string;
   readonly sendId?: string;
   readonly sentAt?: number;
+  /** Só nos que o ASTRO foi buscar, como o anexo de um e-mail. */
+  readonly from?: string;
   /** Lugar entre os documentos da mesma mensagem. */
   readonly place?: number;
   /** Só nos que o ASTRO fez. */
@@ -116,7 +118,8 @@ export class Shelf {
     this.tidy();
   }
 
-  async add(name: string, bytes: Buffer): Promise<Stored> {
+  /** `fetched` é o que o ASTRO foi buscar: já entra na conversa, sem uma mensagem da pessoa que o leve. */
+  async add(name: string, bytes: Buffer, fetched?: { readonly sessionKey: string; readonly from: string }): Promise<Stored> {
     if (isOld(bytes)) throw new RefusedFile(bytes.includes(LOCKED) ? "password" : "old");
     let mimeType = typeOf(bytes);
     if (!mimeType) throw new RefusedFile("type");
@@ -136,7 +139,7 @@ export class Shelf {
       pages = opened.pages;
     }
     const id = randomBytes(6).toString("hex");
-    const stored: Stored = { id, name: cleanName(name), kind, pages, mimeType, size: bytes.length, at: this.#now() };
+    const stored: Stored = { id, name: cleanName(name), kind, pages, mimeType, size: bytes.length, at: this.#now(), ...(fetched && { ...fetched, sentAt: this.#now() }) };
     mkdirSync(join(this.#dir, id), { mode: 0o700 });
     writeFileSync(join(this.#dir, id, "ficheiro"), bytes, { mode: 0o600 });
     this.#save(stored);
@@ -182,6 +185,17 @@ export class Shelf {
   /** Desfazer: a versão anterior volta a ser a última. */
   undo(id: string): void { if (this.#all.get(id)?.made) this.#remove(id); }
 
+  /** O que serve para sair daqui: um documento desta conversa, ou um que o ASTRO fez. Um id tem de ser exato; um nome, só parecido. */
+  find(sessionKey: string, wanted: string, exact = false): Stored | undefined {
+    const own = this.#all.get(wanted);
+    if (own && (exact || !own.made)) return own.made || own.sessionKey === sessionKey ? own : undefined;
+    if (exact) return undefined;
+    const text = plain(wanted).trim();
+    const made = this.findMade(wanted);
+    const here = own || text.length < 3 ? [] : this.of(sessionKey).filter((doc) => !doc.made && plain(doc.name).includes(text));
+    return [...here, ...(made ? [made] : [])].sort((a, b) => b.at - a.at)[0];
+  }
+
   /** Todos, do mais recente para o mais antigo. */
   all(): Stored[] { return [...this.#all.values()].sort((a, b) => b.at - a.at); }
   clear(): void { for (const id of [...this.#all.keys()]) this.#remove(id); }
@@ -200,14 +214,14 @@ export class Shelf {
   /** Prende documentos à mensagem que os leva. Um que já foi noutra mensagem não muda de conversa. */
   attach(ids: readonly string[], sessionKey: string, sendId: string): boolean {
     const docs = ids.map((id) => this.#all.get(id));
-    if (docs.some((doc) => !doc || doc.made || (doc.sendId !== undefined && (doc.sendId !== sendId || doc.sessionKey !== sessionKey)))) return false;
+    if (docs.some((doc) => !doc || doc.made || doc.from !== undefined || (doc.sendId !== undefined && (doc.sendId !== sendId || doc.sessionKey !== sessionKey)))) return false;
     const sentAt = docs[0]?.sentAt ?? this.#now();
     docs.forEach((doc, place) => this.#save({ ...doc!, sessionKey, sendId, sentAt, place }));
     return true;
   }
 
   /** Só o que ainda não foi enviado. */
-  discard(id: string): void { const doc = this.#all.get(id); if (doc && doc.sendId === undefined && !doc.made) this.#remove(id); }
+  discard(id: string): void { const doc = this.#all.get(id); if (doc && doc.sendId === undefined && !doc.made && doc.from === undefined) this.#remove(id); }
 
   /** Apaga o que passou do prazo e, se ainda assim ocupar demais, os mais antigos. */
   tidy(): void {
@@ -215,7 +229,7 @@ export class Shelf {
     let total = 0;
     for (const doc of [...this.#all.values()].sort((a, b) => b.at - a.at)) {
       total += doc.size;
-      if (now - doc.at > (doc.made ? KEEP_MADE_MS : doc.sendId === undefined ? KEEP_UNSENT_MS : KEEP_MS) || total > MAX_TOTAL) this.#remove(doc.id);
+      if (now - doc.at > (doc.made ? KEEP_MADE_MS : doc.sendId === undefined && doc.from === undefined ? KEEP_UNSENT_MS : KEEP_MS) || total > MAX_TOTAL) this.#remove(doc.id);
     }
   }
 
