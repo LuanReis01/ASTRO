@@ -8,7 +8,7 @@ import { createGuard } from "../src/guard.ts";
 import { againIn, orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
 import { readSteps, runSteps } from "../src/steps.ts";
 import { applianceOf, findDevice, pick, readHome, restore, say, setDevice, type Change } from "../src/home.ts";
-import { createTools } from "../src/tools.ts";
+import { createTools, wantsRelink } from "../src/tools.ts";
 
 const lamp = (state = "off", attributes: object = {}) => ({
   entity_id: "light.quarto", state,
@@ -37,7 +37,7 @@ function house(states: Array<ReturnType<typeof lamp>>, entities = states.map(({ 
 }
 
 const never = async () => { throw new Error("não devia ser chamado"); };
-const sources = { sync: never, welcome: never, open: never };
+const sources = { sync: never, linked: never, welcome: never, open: never };
 const book = { list: async () => [], save: never, remove: async () => false, run: async () => undefined };
 
 test("lê o estado de uma lâmpada", () => {
@@ -337,4 +337,48 @@ test("uma rotina diz como estava cada aparelho antes de lhe mexer", async () => 
   const before: string[] = [];
   await runSteps(send, [{ do: "device", device: "Luz do quarto", on: false }], (one) => before.push(`${one.name} ${one.on}`));
   assert.deepEqual(before, ["Luz do quarto true"]);
+});
+
+test("com a conta a funcionar, um pedido para a ligar só procura os aparelhos, a não ser que a pessoa a queira religar", async () => {
+  const opened: string[] = [];
+  let synced = 0;
+  let said = "agora localize uma tomada inteligente que eu acabei de conectar";
+  const tool = createTools((run) => run(house([lamp()]).send), {
+    linked: async () => ({ smartlife: true, alexa: false }), open: async (account) => { opened.push(account); },
+    sync: async () => { synced++; return { accounts: { smartlife: "linked", alexa: "missing" }, fresh: [] }; },
+    welcome: async () => ({ devices: [], alexa: "missing", back: ["Tomada"] }),
+  }, book, { runId: "r", assertCurrent: () => {}, said: () => said }).find(({ name }) => name === "astro_home_sync")!;
+  const ask = async (link?: string) => (await tool.execute("s", link ? { link } : {})).details as Record<string, unknown>;
+  const found = await ask("smartlife");
+  assert.deepEqual([found["already_linked"], found["new"], found["back_online"], opened, synced], ["Smart Life", [], ["Tomada"], [], 1]);
+  assert.equal((await ask("alexa"))["opened"], "Alexa");
+  said = "Liga outra vez o Smart Life";
+  assert.equal((await ask("smartlife"))["opened"], "Smart Life");
+  assert.deepEqual([opened, synced], [["alexa", "smartlife"], 1]);
+});
+
+test("só um pedido claro religa uma conta que funciona", () => {
+  for (const text of ["Liga outra vez o Smart Life", "religa a Alexa", "Quero trocar a conta da Alexa", "conecta o smartlife de novo", "liga com outra conta"]) assert.ok(wantsRelink(text), text);
+  for (const text of [undefined, "Liga o Smart Life", "liga a tomada outra vez", "sincroniza os aparelhos de novo", "Toda vez que eu adicionar uma nova tomada, não me peça a conta"]) assert.ok(!wantsRelink(text), text);
+});
+
+test("o código do Smart Life já guardado salta esse passo, e um que deixou de servir volta a pedir-se", async () => {
+  const used: string[] = [];
+  let good = true;
+  const accounts = {
+    scan: async (code: string) => { used.push(code); if (!good) throw new LinkProblem("código recusado"); return { flow: "f", qr: "q" }; },
+    scanned: async () => undefined, cancel: async () => {}, health: async () => "linked" as const, login: async () => {}, read: never,
+  };
+  const linker = new Linker(accounts, () => ["1"], () => {}, () => "guardado");
+  const settle = () => new Promise((ok) => setImmediate(ok));
+  assert.equal(linker.start("smartlife").step, "working");
+  await settle();
+  assert.deepEqual(linker.view, { account: "smartlife", step: "scan", qr: ["1"] });
+  assert.doesNotMatch(JSON.stringify(linker.view), /guardado/);
+  good = false;
+  linker.start("smartlife");
+  await settle();
+  assert.deepEqual(linker.view, { account: "smartlife", step: "code", problem: "código recusado" });
+  assert.deepEqual(used, ["guardado", "guardado"]);
+  assert.equal(linker.start("alexa").step, "login");
 });

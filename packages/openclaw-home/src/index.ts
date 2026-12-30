@@ -1,5 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { allowedByPolicy, isMine, keepUndo } from "@astro/policy";
+import { allowedByPolicy, isMine, keepUndo, personSaid } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -21,6 +21,7 @@ const shared = globalThis as { [KEY]?: string };
 
 const TICK_MS = 5_000;
 const NEWCOMERS_MS = 20_000;
+const MOST_SAID = 20;
 /** O Smart Life avisa logo de um aparelho novo. Isto é para quando esse aviso se perde. A Alexa já é relida pelo Home Assistant. */
 const RESYNC_MS = 3 * 60 * 60_000;
 
@@ -102,17 +103,27 @@ export default definePluginEntry({
       };
     });
 
+    /** As palavras da pessoa em cada pedido, só enquanto ele corre. */
+    const said = new Map<string, string>();
+    api.on("before_prompt_build", (event, context) => {
+      if (!context.runId) return undefined;
+      said.set(context.runId, personSaid(event, context));
+      if (said.size > MOST_SAID) said.delete(said.keys().next().value!);
+      return undefined;
+    });
+
     api.registerTool({
       contextVersion: 2,
       create: ({ senderIsOwner, sessionKey, runId, assertInvocationCurrent }) => senderIsOwner === true
         ? createTools(home, {
           sync: () => accounts.sync(),
+          linked: accounts.linked,
           welcome: () => newcomers.welcome(true),
           open: async (account) => {
             if (sessionKey === undefined) throw new Error("Só dá para ligar uma conta a partir da página do ASTRO.");
             await door.open(account, sessionKey);
           },
-        }, book, { runId, assertCurrent: assertInvocationCurrent, touched: (id) => shortcut.touched(id) })
+        }, book, { runId, assertCurrent: assertInvocationCurrent, said: () => said.get(runId ?? ""), touched: (id) => shortcut.touched(id) })
         : null,
     }, { names: TOOLS });
 
