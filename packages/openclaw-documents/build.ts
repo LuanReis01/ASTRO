@@ -9,6 +9,11 @@ await build({
   entryPoints: { index: "src/index.ts", "pdf.worker": "src/pdf.worker.ts" }, outdir: "dist",
   bundle: true, platform: "node", format: "esm", target: "node24", external: ["openclaw", "openclaw/*"],
 });
+await build({
+  entryPoints: { "office.worker": "src/office.worker.ts" }, outdir: "dist",
+  bundle: true, platform: "node", format: "esm", target: "node24",
+  banner: { js: 'import { createRequire as astroRequire } from "node:module"; const require = astroRequire(import.meta.url);' },
+});
 const { metafile } = await build({
   metafile: true,
   entryPoints: { "make.worker": "src/make.worker.ts" }, outdir: "dist",

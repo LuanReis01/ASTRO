@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
 import { answer, script, startFakeModel } from "../fake-model.ts";
+import { makeFile } from "../../../packages/openclaw-documents/src/make.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { IPHONE, PC, type Screen, openTalk, closeTalk } from "./browser.ts";
 import { pair as pairClient } from "../paired.ts";
@@ -329,15 +330,30 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await reply(page, "É um contrato curto.").waitFor();
   });
 
+  test("um Word e uma planilha anexam-se com o tipo certo", async () => {
+    const { page } = pc;
+    const waiting = page.getByRole("list", { name: "Arquivos para enviar" });
+    const files = await Promise.all((["word", "excel"] as const).map(async (format) => {
+      const made = await makeFile({ format, title: "x", source: "| O que | Valor |\n|---|---|\n| Renda | 750 € |" });
+      assert.ok(made.ok);
+      return { name: format === "word" ? "carta.docx" : "contas.xlsx", mimeType: "", buffer: Buffer.from(made.bytes) };
+    }));
+    await choose(page, ...files);
+    await waiting.getByText("Word", { exact: true }).waitFor();
+    await waiting.getByText("Planilha", { exact: true }).waitFor();
+    await shot(page, "pc-word-excel");
+    for (const { name } of files) await waiting.getByRole("button", { name: `Tirar ${name}` }).click();
+  });
+
   test("o que não dá para ler explica-se, e tira-se", async () => {
     const { page } = pc;
     const waiting = page.getByRole("list", { name: "Arquivos para enviar" });
-    await choose(page, { name: "contas.docx", mimeType: "application/zip", buffer: Buffer.from("PK") }, { name: "torto.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 nada") },
+    await choose(page, { name: "contas.zip", mimeType: "application/zip", buffer: Buffer.from("PK") }, { name: "velho.doc", mimeType: "application/msword", buffer: Buffer.from("d0cf11e0a1b11ae1", "hex") }, { name: "torto.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 nada") },
       { name: "torta.jpg", mimeType: "image/jpeg", buffer: Buffer.from("nada") });
-    for (const text of ["Só consigo ler PDFs e fotos.", "Ele pode estar danificado.", "Envie em JPEG ou PNG."]) await waiting.getByText(text).waitFor();
+    for (const text of ["Só consigo ler PDF, Word, Excel e fotos.", "Este formato do Office é antigo.", "Ele pode estar danificado.", "Envie em JPEG ou PNG."]) await waiting.getByText(text).waitFor();
     assert.ok(await page.getByRole("button", { name: "Enviar", exact: true }).isDisabled());
     await shot(page, "pc-anexo-recusado");
-    for (const name of ["contas.docx", "torto.pdf", "torta.jpg"]) await waiting.getByRole("button", { name: `Tirar ${name}` }).click();
+    for (const name of ["contas.zip", "velho.doc", "torto.pdf", "torta.jpg"]) await waiting.getByRole("button", { name: `Tirar ${name}` }).click();
     assert.equal(await waiting.count(), 0);
   });
 

@@ -4,9 +4,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { DocumentInfo } from "./bridge.ts";
 import type { MadeFormat } from "./make.ts";
+import { openOffice } from "./office.ts";
 import { openPdf } from "./pdf.ts";
 
-export const MAX_PDF = 20 * 1024 * 1024;
+/** Um PDF, um Word ou uma planilha. */
+export const MAX_FILE = 20 * 1024 * 1024;
 /** A página encolhe as fotos antes de as enviar. */
 export const MAX_PHOTO = 4 * 1024 * 1024;
 const MAX_TOTAL = 500 * 1024 * 1024;
@@ -17,7 +19,7 @@ const KEEP_UNSENT_MS = DAY;
 /** O que o ASTRO fez é trabalho da pessoa, e ocupa pouco. */
 const KEEP_MADE_MS = 365 * DAY;
 
-export type Refusal = "type" | "size" | "password" | "damaged";
+export type Refusal = "type" | "old" | "size" | "password" | "damaged";
 export class RefusedFile extends Error {
   readonly reason: Refusal;
   constructor(reason: Refusal) {
@@ -76,8 +78,13 @@ function typeOf(bytes: Buffer): string | undefined {
   if (starts(bytes, 0x89, 0x50, 0x4e, 0x47)) return "image/png";
   // A norma deixa haver lixo antes do cabeçalho.
   if (bytes.subarray(0, 1024).includes("%PDF-")) return "application/pdf";
+  if (starts(bytes, 0x50, 0x4b, 0x03, 0x04)) return "application/zip";
   return undefined;
 }
+
+/** O formato de antes de 2007. Um Word ou Excel novo com senha também vem dentro dele. */
+const isOld = (bytes: Buffer) => starts(bytes, 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1);
+const LOCKED = Buffer.from("EncryptedPackage", "utf16le");
 
 /** O nome vai para o pedido ao modelo e foi outra pessoa que o pode ter escolhido: fica curto e sem sinais. */
 export function cleanName(name: string): string {
@@ -110,12 +117,19 @@ export class Shelf {
   }
 
   async add(name: string, bytes: Buffer): Promise<Stored> {
-    const mimeType = typeOf(bytes);
+    if (isOld(bytes)) throw new RefusedFile(bytes.includes(LOCKED) ? "password" : "old");
+    let mimeType = typeOf(bytes);
     if (!mimeType) throw new RefusedFile("type");
-    const kind = mimeType === "application/pdf" ? "pdf" : "photo";
-    if (bytes.length > (kind === "pdf" ? MAX_PDF : MAX_PHOTO)) throw new RefusedFile("size");
+    let kind: Stored["kind"] = mimeType === "application/pdf" ? "pdf" : "photo";
+    if (bytes.length > (mimeType.startsWith("image/") ? MAX_PHOTO : MAX_FILE)) throw new RefusedFile("size");
     let pages = 1;
-    if (kind === "pdf") {
+    if (mimeType === "application/zip") {
+      const opened = await openOffice(bytes);
+      if (!opened.ok) throw new RefusedFile(opened.reason);
+      kind = opened.kind;
+      mimeType = FORMATS[opened.kind][1];
+      pages = opened.parts.length;
+    } else if (kind === "pdf") {
       const opened = await openPdf({ bytes });
       if (!opened.ok) throw new RefusedFile(opened.reason);
       if (opened.pages < 1) throw new RefusedFile("damaged");

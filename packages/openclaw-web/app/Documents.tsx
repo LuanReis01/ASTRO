@@ -17,7 +17,7 @@ const Paper = ({ doc }: { doc: Doc }) => (
   <>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6" /></svg>
     <span className="name">{doc.name}</span>
-    <span className="quiet">{doc.pages === 1 ? "1 página" : `${doc.pages} páginas`}</span>
+    <span className="quiet">{doc.kind === "word" ? "Word" : doc.kind === "excel" ? "Planilha" : doc.pages === 1 ? "1 página" : `${doc.pages} páginas`}</span>
   </>
 );
 
