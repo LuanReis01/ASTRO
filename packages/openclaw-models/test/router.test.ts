@@ -42,6 +42,8 @@ const EVERYDAY = [
   "Qual é o feriado mais próximo?", "Diz à Marta que já saí", "Quantos euros são 100 reais?",
   "Qual o horário do supermercado?", "Que música está a tocar?", "A bateria do carro está carregada?",
   "Ativa o modo cinema na sala", "Traz-me as notícias do dia", "Como se chama a minha gata?", "Reduz o brilho",
+  "Eu quero que você tenha acesso e autorização a essas questões, eu só recuso que você utilize os meus dados bancários.",
+  "Quero que guarde os meus dados pessoais em segredo", "Pode ver se ainda tenho dados móveis?",
   "Está frio lá fora?", "Quero acompanhar o Benfica e a Fórmula 1 todos os dias",
 ];
 const COMPLEX = [
@@ -59,7 +61,7 @@ const COMPLEX = [
   "Quero que estudes as três propostas e me digas a melhor", "Preciso de organizar as finanças da família num Excel",
   "Consegues fazer uma app para o meu negócio?", "Ajuda-me a escrever a minha tese", "Vê o que está mal neste código",
   "Dá-me um plano de treino para 12 semanas", "Planeja uma viagem de 10 dias ao Japão com orçamento",
-  "Revê este contrato e aponta os riscos", "Transforma estes dados num gráfico", "Faz o esquema elétrico da garagem",
+  "Revê este contrato e aponta os riscos", "Transforma estes dados num gráfico", "Organiza os meus dados de vendas por mês", "Faz o esquema elétrico da garagem",
   "Qual das duas opções compensa mais a longo prazo e porquê?", "Constrói-me um calendário editorial em planilha",
   "Resolve esta equação e explica os passos", "Escreve um artigo sobre inteligência artificial",
   "Quero automatizar as faturas da empresa, como fazemos?", "Projeta a base de dados de uma clínica",
