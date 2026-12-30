@@ -65,7 +65,8 @@ def tuya():
         # Como se a pessoa os tivesse acabado de juntar no Smart Life.
         found = [(name, name, category) for name, category in json.loads(NEW.read_text())] if NEW.exists() else []
         found += json.loads(PAIRED.read_text()) if PAIRED.exists() else []
-        kinds = {"dj": points, "cz": {"switch_1": points["switch_led"]}}
+        # "sp" é uma câmera. "record_switch" diz se está a gravar.
+        kinds = {"dj": points, "cz": {"switch_1": points["switch_led"]}, "sp": {"record_switch": ("Boolean", "{}", True)}}
         return {f"novo-{id}": device(f"novo-{id}", name, True, category, kinds.get(category, {})) for id, name, category in found}
 
     def update(self):
@@ -95,6 +96,12 @@ def tuya():
         # A lâmpada verdadeira confirma pouco depois, por outro caminho.
         threading.Timer(0.3, lambda: self._on_device_report(device_id, commands)).start()
 
+    def stream(self, device_id, kind):
+        # Em vez do endereço da transmissão, uma imagem fixa: o ffmpeg verdadeiro tira dela o fotograma.
+        note(service="smartlife", stream=device_id)
+        return "/falso/camera.png"
+
+    Manager.get_device_stream_allocate = stream
     LoginControl.qr_code, LoginControl.login_result = qr_code, login_result
     Manager.update_device_cache, Manager.send_commands = update, send
     Manager.refresh_mq = listen

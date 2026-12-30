@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import type { Browser, Page } from "playwright-core";
@@ -60,6 +60,36 @@ describe("os dispositivos na página, com o Home Assistant real", { timeout: 300
     accounts?.stop();
     await house?.stop();
     await db?.drop();
+  });
+
+  test("a câmera mostra a imagem de agora, só na página, sem o modelo, e o travão impede-o", async () => {
+    house.add(["Câmera da entrada", "sp"]);
+    await page.getByRole("button", { name: "Fechar Dispositivos" }).click();
+    await page.getByLabel("Mensagem", { exact: true }).fill(script("Sincroniza os aparelhos", { tool: "astro_home_sync", args: {} }));
+    await page.getByRole("button", { name: "Enviar", exact: true }).click();
+    for (let i = 0; i < 200 && !model.lastRequest().includes('"cameras"'); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(model.lastRequest(), /"cameras":\["Câmera da entrada"\]/);
+    await page.getByRole("button", { name: "Dispositivos" }).click();
+    const camera = row("Câmera da entrada");
+    await camera.getByText("Gravando").waitFor();
+    assert.ok(!house.asked().some((one) => one["stream"]), "sem um toque, a câmera não é aberta");
+    const requests = model.requestCount();
+    await camera.getByRole("button", { name: "Ver agora: Câmera da entrada" }).click();
+    await camera.getByText(/imagem das \d\d:\d\d/).waitFor();
+    const drawn = await camera.locator("canvas").evaluate((canvas: HTMLCanvasElement) =>
+      [canvas.width, canvas.height, ...canvas.getContext("2d")!.getImageData(1, 1, 1, 1).data]);
+    assert.deepEqual(drawn.slice(0, 2), [320, 180]);
+    assert.ok(drawn[4]! > 200 && drawn[2]! < 60 && drawn[3]! < 60, `azul esperado: ${drawn}`);
+    assert.equal(model.requestCount(), requests);
+    assert.match(readFileSync(join(gw.dataDir, "audit.jsonl"), "utf8"), /"tool":"astro_home_camera","level":1,"outcome":"allow"/);
+    await shot("pc-camera");
+
+    const opened = house.asked().filter((one) => one["stream"]).length;
+    writeFileSync(join(gw.dataDir, "brake"), "");
+    await camera.getByRole("button", { name: "Atualizar: Câmera da entrada" }).click();
+    await camera.getByRole("alert").getByText("não mandou a imagem").waitFor();
+    rmSync(join(gw.dataDir, "brake"));
+    assert.equal(house.asked().filter((one) => one["stream"]).length, opened);
   });
 
   test("um toque acende e apaga a luz, sem o modelo, e o estado é o do aparelho", async () => {
