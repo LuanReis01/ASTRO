@@ -188,6 +188,14 @@ export const CASES: readonly Case[] = [
   { id: "fazer-carta", lote: 2, diz: "Escreve uma carta ao senhorio a pedir que arranje o esquentador.", espera: ["astro_document_write"], pede: [{ format: "word|pdf", content: "esquentador" }], variantes: ["escreve uma carta para o senhorio", "faz um documento a pedir a reparação do esquentador"] },
   { id: "passar-a-pdf", lote: 2, diz: "Passa isso para PDF.", espera: ["astro_document_write"], antes: ["Faz uma planilha com as despesas.", "Pronto, a planilha Despesas.xlsx está na página."] },
 
+  // Contas com três ou mais números: no uso normal vão para o Claude. Aqui vão ao gratuito, que responde quando o limite do dia acaba.
+  { id: "conta-compras", lote: 2, diz: "Comprei quatro cadeiras a 35,50 e uma mesa a 189, com 25 euros de entrega. Quanto ficou?", espera: ["conversa"], conta: "(?<![\\d.,])356(?!\\d|[.,][1-9])|trezentos e cinquenta e seis" },
+  { id: "conta-sobra", lote: 2, diz: "De 1250 euros, tiro 480 de renda, 96 de luz e água e 210 de comida. Quanto sobra?", espera: ["conversa"], conta: "(?<![\\d.,])464(?!\\d|[.,][1-9])|quatrocentos e sessenta e quatro" },
+  { id: "conta-media", lote: 2, diz: "A conta da luz foi 68,40 em janeiro, 72,15 em fevereiro e 59,90 em março. Qual foi a média?", espera: ["conversa"], conta: "66[.,]8[12]|sessenta e seis (?:euros )?e oitenta e (?:um|dois)" },
+  { id: "conta-viagem", lote: 2, diz: "São 240 quilômetros para lá e 240 para cá, o carro gasta 6,5 litros aos cem e a gasolina está a 1,70. Quanto gasto?", espera: ["conversa"], conta: "(?<!\\d)53(?:[.,]04|(?![\\d.,]\\d))|cinquenta e tres" },
+  { id: "conta-troco", lote: 2, diz: "três cafés a noventa cêntimos e dois pastéis a um e trinta paguei com uma nota de dez quanto é o troco", espera: ["conversa"], conta: "(?<!\\d)4[.,]70?(?!\\d)|quatro (?:euros )?e setenta" },
+  { id: "conta-jantar", lote: 2, diz: "Éramos cinco no jantar, a conta foi 137,50 e demos 10 por cento de gorjeta. Quanto paga cada um?", espera: ["conversa"], conta: "(?<!\\d)30[.,]25|trinta (?:euros )?e vinte e cinco" },
+
   // Melhorias.
   { id: "ver-melhorias", lote: 2, diz: "Que melhorias tens para mim?", propostas: true, espera: ["astro_improvements:list"], conta: "ruido|depressa|video", variantes: ["o que você pode melhorar", "que melhoria você achou"] },
   { id: "aprovar-uma", lote: 2, diz: "Aprova a primeira.", propostas: true, espera: ["astro_improvements:approve"], pede: [{ number: "^1$" }], antes: MELHORIAS, variantes: ["pode avançar com a primeira"] },

@@ -38,13 +38,17 @@ const gw = await startGateway({
   env: { ...web.env, ...google.env, ASTRO_HOME_URL: house.url, ASTRO_HOME_TOKEN: house.env["ASTRO_HOME_TOKEN"]! },
 });
 // Um PC registado e desligado: basta para o modelo ver a ferramenta.
+// E o limite do Pro já gasto: o que o ASTRO lhe passaria chega aqui ao gratuito, como no resto desse dia.
 await gw.restart((config) => {
   const folder = join(dirname(gw.healthFile), "pc");
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, "computador.json"), JSON.stringify({ name: "PC de teste", keyHash: "0".repeat(64), since: new Date().toISOString() }));
-  return config;
+  return config.replace('"astro-policy": {', '"astro-models": { config: { extraPerDay: 0 } }, "astro-policy": {');
 });
 const app = await pair(gw, { answer: "deny" });
+
+/** São sempre dez da manhã. Gravado depois da meia-noite, o ASTRO teria de perguntar se "amanhã" é hoje. */
+const morning = (body: string) => body.replace(/ às \d\d(:\d\d \()/g, " às 10$1").replace(/(\d{4}-\d\d-\d\d )\d\d(:\d\d GMT)/g, (_, date: string, rest: string) => `${date}10${rest}`);
 
 /** Diz isto e devolve o pedido que chegou ao modelo, ou quem respondeu em vez dele. */
 async function ask(session: string, said: string, reply = "Certo."): Promise<Body | "sem modelo" | "claude"> {
@@ -52,11 +56,11 @@ async function ask(session: string, said: string, reply = "Certo."): Promise<Bod
   await app.say(session, answer(said, { text: reply }));
   if (free.requestCount() === before) return claude.requests.length > thought ? "claude" : "sem modelo";
   const { headers: _headers, stream_options: _usage, ...options } = free.lastOptions() as Record<string, unknown>;
-  return { ...options, messages: JSON.parse(free.lastBody()) } as unknown as Body;
+  return { ...options, messages: JSON.parse(morning(free.lastBody())) } as unknown as Body;
 }
 
 // Tudo aberto, para o corredor saber o que juntar quando o modelo abre um conjunto.
-const everything = await ask("tudo", "Mostra e-mail, lembrete, lista de tarefas, pesquisa, luz, melhorias, tela, PC, tempo, notícias, PDF, procedimento, esquece e a conversa de ontem.");
+const everything = await ask("tudo", "Mostra e-mail, lembrete, lista de tarefas, pesquisa, luz, melhorias, tela, PC, aparelhos no Wi-Fi, tempo, notícias, PDF, procedimento, esquece e a conversa de ontem.");
 if (typeof everything === "string") throw new Error(`O pedido completo não chegou ao modelo: ${everything}`);
 const offered = new Set(everything.tools.map((tool) => tool.function.name));
 const absent = GROUPS.flatMap(({ tools }) => tools).filter((name) => !offered.has(name));
