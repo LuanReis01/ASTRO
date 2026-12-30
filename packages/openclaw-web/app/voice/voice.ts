@@ -443,7 +443,7 @@ export class Voice {
       const last = (this.#talk.last = { audio: event.audio, heard });
       return void this.#judge(event.audio, [...parts, last], event.named, event.named && !this.#free);
     }
-    if (event.kind === "named") return void this.#confirm(event.audio);
+    if (event.kind === "named") return void this.#confirm(event.audio, event.faint);
     if (event.kind === "resumed") {
       if (event.kept && this.#talk?.last) this.#talk.parts.push(this.#talk.last);
       if (this.#talk) this.#talk.last = undefined;
@@ -463,9 +463,9 @@ export class Voice {
   }
 
   /** O detetor ficou na dúvida: a transcrição confirma o nome, para parar de falar e responder com o sinal sonoro. */
-  async #confirm(audio: Float32Array): Promise<void> {
+  async #confirm(audio: Float32Array, faint: boolean): Promise<void> {
     const { text: heard } = await this.#store.hear(toWavBase64(audio), crypto.randomUUID()).catch(() => ({ text: "" }));
-    const request = this.#mixed && this.#isEcho(heard) ? undefined : afterName(heard, this.#personal?.names);
+    const request = this.#mixed && this.#isEcho(heard) ? undefined : this.#request(heard, !faint);
     if (request !== undefined || this.#free && !isNoise(heard)) {
       const event = this.#turn.confirm(audio, request !== "");
       if (!event) return;
@@ -508,7 +508,7 @@ export class Voice {
       : isHush(request) || isStopAll(request) || isBye(request) ? ENDED : patience(request));
   }
 
-  async #understand({ audio, named, complete, last }: Extract<TurnEvent, { kind: "said" }>, before: Promise<void>): Promise<void> {
+  async #understand({ audio, named, complete, last, faint }: Extract<TurnEvent, { kind: "said" }>, before: Promise<void>): Promise<void> {
     const session = this.#session;
     const silent = performance.now();
     const confirmed = this.#confirmed;
@@ -547,7 +547,7 @@ export class Voice {
     this.#transcribing -= 1;
 
     const level = strength(audio);
-    const called = this.#request(heard, named);
+    const called = this.#request(heard, named && !faint);
     // O nome já se ouviu numa parte desta gravação, e a transcrição inteira pode tê-lo escrito mal.
     const other = called === undefined && !mixed && !isNoise(heard) && !this.#caller.maybe(voice);
     const wanted = mixed && this.#isEcho(heard) ? undefined : named && confirmed === undefined && !free ? called : called ?? (isNoise(heard) || level < this.#voice * FAR || other ? undefined : heard);

@@ -38,6 +38,8 @@ const AGAIN = steps(0.4);
 const DOUBT = steps(4);
 /** O nome é uma voz: dos últimos passos, uns quantos têm de a ter. Uma porta ou um cão não chegam. */
 const LATELY = steps(0.56);
+/** A voz do ASTRO tapa parte da palavra, e a pontuação desce muito. A partir daqui pergunta-se, mas a transcrição tem de trazer mesmo o nome. */
+const FAINT = 0.03;
 const SOME = 3;
 
 export type TurnEvent =
@@ -46,14 +48,16 @@ export type TurnEvent =
   /** Fez uma pausa, ou acabou de falar: é o que disse desde a última parte guardada. `part` conta as que já se guardaram. */
   | { readonly kind: "lull"; readonly named: boolean; readonly part: number; readonly audio: Float32Array }
   /** Pode ter dito o nome, e está à espera de resposta. Só quando não é certo que o disse. */
-  | { readonly kind: "named"; readonly audio: Float32Array }
+  | { readonly kind: "named"; readonly audio: Float32Array; readonly faint: boolean }
   /** Continuou a falar depois de um "lull". `kept`: a transcrição dessa parte serve, e o próximo "lull" começa depois dela. */
   | { readonly kind: "resumed"; readonly kept: boolean }
-  /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. `complete`: já tinha dito tudo quando se confirmou o nome. `last`: a gravação do último "lull", se nada se disse depois. */
-  | { readonly kind: "said"; readonly named: boolean; readonly last: Float32Array | undefined; readonly audio: Float32Array; readonly complete: boolean };
+  /** Acabou de falar. `named` quer dizer que a gravação tem de ter a palavra. `complete`: já tinha dito tudo quando se confirmou o nome. `last`: a gravação do último "lull", se nada se disse depois. `faint`: o detetor mal ouviu o nome, e não serve uma palavra parecida. */
+  | { readonly kind: "said"; readonly named: boolean; readonly last: Float32Array | undefined; readonly audio: Float32Array; readonly complete: boolean; readonly faint: boolean };
 
 interface Recording {
   readonly named: boolean;
+  /** A pontuação nunca chegou ao limiar normal. */
+  faint: boolean;
   sure: boolean;
   length: number;
   spoke: number;
@@ -72,7 +76,7 @@ interface Recording {
   enough?: number | undefined;
 }
 
-const recording = (named: boolean, sure: boolean, length = 0, spoke = 0): Recording => ({ named, sure, length, spoke, silence: 0, asking: [], again: false, refused: false, part: 0, from: 0, to: 0 });
+const recording = (named: boolean, sure: boolean, length = 0, spoke = 0): Recording => ({ named, faint: false, sure, length, spoke, silence: 0, asking: [], again: false, refused: false, part: 0, from: 0, to: 0 });
 
 /** Decide quando a pessoa começa e acaba um pedido. */
 export class Turn {
@@ -173,7 +177,7 @@ export class Turn {
     const score = Math.min(wake, this.#last);
     this.#last = wake;
     this.#lately = [...this.#lately, voice].slice(-LATELY);
-    if (score < this.#threshold) this.#spent = false;
+    if (score < FAINT) this.#spent = false;
     const called = scene === "speaking" && !this.#spent && this.#lately.filter((voice) => voice >= VOICE_OVER).length >= SOME ? score : 0;
     this.#calling = this.#recording?.refused || this.#recording?.sure ? 0 : called;
     const talk = this.#recording;
@@ -184,11 +188,12 @@ export class Turn {
         this.#voiced.shift();
       }
       this.#over = scene === "open" && voice >= VOICE_OVER ? this.#over + 1 : 0;
-      const named = (scene === "speaking" ? called : score) >= this.#threshold;
+      const named = scene === "speaking" ? called >= FAINT : score >= this.#threshold;
       if (!named && this.#over < OVER) return undefined;
       // Enquanto o ASTRO fala, o detetor não chega: um ruído ou o eco dele calavam-no. Decide a transcrição.
       const sure = !named || scene !== "speaking" && score >= this.#sure;
       this.#recording = recording(named, sure, 0, named ? 0 : this.#over);
+      this.#recording.faint = named && score < this.#threshold;
       this.#over = 0;
       this.#kept = this.#kept.slice(!named ? -OVER - TAIL : scene === "speaking" ? -NAME : this.#start());
       return { kind: "woke", named, sure };
@@ -200,12 +205,13 @@ export class Turn {
       talk.silence = 0;
       if (talk.length > TAIL) talk.spoke += 1;
     } else talk.silence += 1;
-    if (!talk.sure && called >= this.#sure && talk.length > NAME) {
+    if (!talk.sure && called >= (talk.faint ? this.#threshold : this.#sure) && talk.length > NAME) {
       // Já estava a gravar um engano: o nome tem de ficar no princípio.
       this.#kept = this.#kept.slice(-NAME);
       this.#recording = recording(true, false);
       return undefined;
     }
+    if (score >= this.#threshold) talk.faint = false;
     if (!talk.sure && scene !== "speaking" && score >= this.#sure) {
       talk.sure = true;
       return { kind: "woke", named: true, sure: true };
@@ -215,7 +221,7 @@ export class Turn {
       const audio = this.#audio();
       talk.asking.push(audio);
       talk.again = doubt && talk.length < AGAIN;
-      return { kind: "named", audio };
+      return { kind: "named", audio, faint: talk.faint };
     }
     const finished = talk.spoke >= SPOKE && talk.silence >= Math.max(LULL, talk.enough ?? (scene === "speaking" ? SILENCE_OVER : SILENCE));
     if (!finished && talk.length < (doubt ? DOUBT : LONGEST) && (talk.spoke >= SPOKE || talk.length < PATIENCE)) {
@@ -237,7 +243,7 @@ export class Turn {
 
     const audio = this.#audio();
     this.cancel();
-    return { kind: "said", named: talk.named, last: talk.lull, audio, complete: talk.since !== undefined && talk.spoke - talk.since < OVER };
+    return { kind: "said", named: talk.named, last: talk.lull, audio, complete: talk.since !== undefined && talk.spoke - talk.since < OVER, faint: talk.faint };
   }
 
   #audio(from = 0): Float32Array {
