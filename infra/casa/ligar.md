@@ -6,7 +6,7 @@ Depois disto podes dizer "acende a luz", "põe a luz a 30%" ou "diz na Alexa que
 
 ## Aparelhos novos
 
-Junta o aparelho ao Smart Life, como sempre. O ASTRO encontra-o sozinho em cerca de um minuto e meio, avisa-te e manda a Alexa procurá-lo também. Se não quiseres esperar, diz "Sincroniza os aparelhos".
+Junta o aparelho ao Smart Life, como sempre. O ASTRO encontra-o sozinho em cerca de um minuto e meio, avisa-te e manda a Alexa procurá-lo também. Não pede autorização, código nem QR: isso só volta a ser preciso se a ligação à conta se perder, e aí o ASTRO já sabe o código do utilizador e só falta ler o QR. Se não quiseres esperar, diz "Sincroniza os aparelhos".
 
 Para a Alexa o encontrar, a skill **Smart Life** tem de estar ativa na aplicação Alexa, com a mesma conta. Faz-se uma vez: **Mais > Skills e jogos**, procura "Smart Life", ativa e entra com a conta do Smart Life.
 

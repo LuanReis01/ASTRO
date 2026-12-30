@@ -128,6 +128,13 @@ describe("a casa, com o Home Assistant e o OpenClaw reais", { timeout: 300_000 }
     assert.equal(app.approvals.length, 0);
   });
 
+  test("com a conta ligada, procurar uma tomada nova nunca abre o quadro do código e do QR", async () => {
+    await app.say("ligada", script("Localize uma tomada que acabei de conectar", { tool: "astro_home_sync", args: { link: "smartlife" } }));
+    assert.match(result(), /"already_linked":"Smart Life"/);
+    assert.doesNotMatch(result(), /"opened"/);
+    assert.equal(app.approvals.length, 0);
+  });
+
   test("numa conversa que pode estar a ser manipulada, uma tomada só com autorização", async () => {
     // Aqui não há base de dados: sem saber o que a conversa leu, pergunta.
     await app.say("tomada", script("Bom dia", set({ light: "tomada da sala", on: true })));

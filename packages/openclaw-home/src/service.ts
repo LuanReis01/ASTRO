@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingMessage, type Server } from "node:http";
 import { ACCOUNTS, type Account, type Accounts, type Health } from "./accounts.ts";
 import { Linker, type LinkView } from "./link.ts";
@@ -33,6 +33,7 @@ export function createAccountsServer(accounts: Accounts, linker = new Linker(acc
           if (!syncing.has(only)) syncing.set(only, accounts.sync(only).finally(() => syncing.delete(only)));
           return reply(200, await syncing.get(only));
         }
+        case "GET /linked": return reply(200, await accounts.linked());
         case "GET /link": return reply(200, linker.view);
         case "POST /link/start":
           return ACCOUNTS.includes(body["account"] as Account) ? reply(200, linker.start(body["account"] as Account)) : reply(400, "Conta desconhecida.");
@@ -49,8 +50,18 @@ export function createAccountsServer(accounts: Accounts, linker = new Linker(acc
   });
 }
 
+/** O código do Smart Life que o Home Assistant já guarda. O systemd deixa aqui só o código, quando arranca o serviço. */
+function savedCode(): string | undefined {
+  const file = process.env["ASTRO_HOME_CODE_FILE"];
+  try {
+    return file ? readFileSync(file, "utf8").trim() || undefined : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function serve(accounts: Accounts): void {
-  const server = createAccountsServer(accounts);
+  const server = createAccountsServer(accounts, new Linker(accounts, undefined, undefined, savedCode));
   // Na VM, o systemd cria o socket e entrega-o já aberto.
   if (process.env["LISTEN_PID"] === String(process.pid)) server.listen({ fd: 3 });
   else {
@@ -82,6 +93,7 @@ export class AccountsClient {
   }
 
   sync = (only?: Account) => this.#ask<Synced>("POST", "/sync", { only }, 120_000);
+  linked = () => this.#ask<Readonly<Record<Account, boolean>>>("GET", "/linked");
   view = () => this.#ask<LinkView | null>("GET", "/link");
   start = (account: Account) => this.#ask<LinkView>("POST", "/link/start", { account });
   answer = (input: object) => this.#ask<LinkView | null>("POST", "/link/answer", input);

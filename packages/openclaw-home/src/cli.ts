@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { Accounts, http, LABELS, type Account } from "./accounts.ts";
@@ -130,8 +131,15 @@ async function check(accounts: Accounts, wanted: readonly string[] = Object.keys
   if (bad || (linked === 0 && wanted.length === 1)) throw new Error("A ligação não ficou bem. A razão está acima.");
 }
 
+/** Só o código do Smart Life, tirado do ficheiro de contas do Home Assistant, que tem também senhas e acessos. */
+function savedCode(file: string): string {
+  const { data } = JSON.parse(readFileSync(file, "utf8")) as { data: { entries: ReadonlyArray<{ domain: string; data: { user_code?: string } }> } };
+  return data.entries.findLast(({ domain }) => domain === "tuya")?.data.user_code ?? "";
+}
+
 async function main(action: string | undefined, name = ""): Promise<void> {
   if (action === "preparar") return prepare();
+  if (action === "codigo") return void process.stdout.write(savedCode(name));
   const admin = process.env["ASTRO_HOME_ADMIN"];
   delete process.env["ASTRO_HOME_ADMIN"];
   if (!admin) throw new Error("A casa ainda não está instalada.");
@@ -143,7 +151,7 @@ async function main(action: string | undefined, name = ""): Promise<void> {
   }
   if (action === "testar") return check(accounts);
   if (action === "desligar") return accounts.unlinkAll();
-  throw new Error("Uso: preparar | servir | ligar luz|alexa | testar | desligar");
+  throw new Error("Uso: preparar | servir | codigo FICHEIRO | ligar luz|alexa | testar | desligar");
 }
 
 main(process.argv[2], process.argv[3]).catch((error: unknown) => { say(`ERRO: ${(error as Error).message}`); process.exitCode = 1; });

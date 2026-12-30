@@ -1,4 +1,4 @@
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -50,7 +50,11 @@ export async function startHouse() {
   /** O serviço que liga contas, como o systemd o arranca na VM. */
   const accounts = () => {
     const path = join(config, "contas.sock");
-    const child = spawn(process.execPath, [CLI, "servir"], { env: { PATH: process.env["PATH"], ...env, ASTRO_HOME_SOCKET: path }, stdio: ["ignore", "inherit", "inherit"] });
+    const code = join(config, "codigo");
+    const storage = join(config, ".storage/core.config_entries");
+    // O que o systemd faz antes de arrancar o serviço.
+    if (existsSync(storage)) writeFileSync(code, execFileSync(process.execPath, [CLI, "codigo", storage]));
+    const child = spawn(process.execPath, [CLI, "servir"], { env: { PATH: process.env["PATH"], ...env, ASTRO_HOME_SOCKET: path, ASTRO_HOME_CODE_FILE: code }, stdio: ["ignore", "inherit", "inherit"] });
     return { path, stop: () => child.kill() };
   };
   const requests = join(config, "pedidos.jsonl");
