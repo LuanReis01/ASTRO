@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { alike } from "./alike.ts";
 import { UNSURE, type Outcome } from "./handoff.ts";
 import type { Proposal } from "./research.ts";
 import type { Settled } from "./settled.ts";
@@ -18,7 +19,11 @@ export interface Ended {
   readonly title: string;
   readonly status: Status;
   readonly outcome: string;
+  /** O que o dono disse ao pedi-la, se foi ele. */
+  readonly words: string | null;
 }
+/** Como ficou um pedido dele. `alike`: já havia um parecido. `full`: hoje já seguiram os que podiam seguir sozinhos. */
+export interface Suggested { readonly improvement: Improvement; readonly alike?: true; readonly full?: true }
 /** Uma melhoria aprovada, e em que ponto está a entrega a quem a constrói. */
 export interface Delivery {
   readonly state: "waiting" | "sending" | "sent" | "failed";
@@ -29,6 +34,8 @@ export interface DeliveryNews extends Delivery {
   readonly number: number;
   readonly title: string;
   readonly sessionKey: string | null;
+  /** Foi o dono que a pediu. */
+  readonly asked: boolean;
   /** Quando se soube o resultado. */
   readonly at: Date;
 }
@@ -42,12 +49,18 @@ export interface News {
 
 const MAX_ATTEMPTS = 3;
 const ASKED_PER_DAY = 3;
+/** Quantos pedidos dele seguem num dia sem cartão. Cada um gasta do plano como uma conversa grande. */
+const ALONE_PER_DAY = 3;
+/** Ele pode responder "sim" logo, ou falar primeiro de outra coisa. */
+const OFFERS = 3;
 /** Enquanto uma pesquisa corre, outra não começa. Se o ASTRO parar a meio, recomeça depois disto. */
 const LEASE = "20 minutes";
 /** Um pedido que não acabou neste tempo ficou a meio, por exemplo porque o ASTRO reiniciou. */
 const SENDING = "5 minutes";
 /** De meia em meia hora, isto dá um dia. */
 const MAX_DELIVERIES = 48;
+/** O que se escreve numa melhoria pedida por ele, em vez do que a pesquisa diria. */
+const HERS = ["Foi o usuário que pediu.", "O que o usuário pediu, nas palavras dele, em ajustes_do_dono.", "Ainda por avaliar."] as const;
 const COLUMNS = "number, title, news, benefit, change, risk, sources, status, adjustments, asked, outcome";
 
 /** As próximas 10h de domingo, na hora local. */
@@ -92,43 +105,69 @@ export class Improvements {
   async #plan(now: Date): Promise<void> {
     await this.#pool.query(`insert into memory.improvement_plan (next_at) values (${NEXT_MORNING}) on conflict do nothing`, [this.#zone, now]);
     for (const { title, status, outcome } of this.#settled) {
-      // Só uma vez: se o dono a voltar a pedir depois disto, é um pedido novo.
+      // Só uma vez: se o dono a voltar a pedir depois disto, é um pedido novo, e só outro fim a fecha.
       await this.#pool.query(
-        `update memory.improvements set status = $2, outcome = $3, decided_at = coalesce(decided_at, $4)
-         where lower(title) = lower($1) and status in ('proposed', 'approved') and outcome is null`, [title, status, outcome, now]);
+        `update memory.improvements set status = $2, outcome = $3, outcome_told_at = null, decided_at = coalesce(decided_at, $4)
+         where lower(title) = lower($1) and status in ('proposed', 'approved') and outcome is distinct from $3`, [title, status, outcome, now]);
     }
   }
 
   /** As que acabaram sem o dono o saber ainda. */
   async untoldEnded(): Promise<{ readonly sessionKey: string | null; readonly ended: readonly Ended[] } | undefined> {
     const { rows } = await this.#pool.query<Ended & { sessionKey: string | null }>(
-      `select i.number, i.title, i.status, i.outcome, p.session_key as "sessionKey" from memory.improvements i cross join memory.improvement_plan p
+      `select i.number, i.title, i.status, i.outcome, case when i.asked then i.adjustments end as words, p.session_key as "sessionKey" from memory.improvements i cross join memory.improvement_plan p
        where i.outcome is not null and i.outcome_told_at is null order by i.number`);
     return rows.length === 0 ? undefined : { sessionKey: rows[0]!.sessionKey, ended: rows };
   }
 
   async toldEnded(numbers: readonly number[]): Promise<void> {
-    await this.#pool.query("update memory.improvements set outcome_told_at = now() where number = any($1)", [numbers]);
+    await this.#pool.query("update memory.improvements set outcome_told_at = now(), offers = case when asked and status = 'done' then $2::int else 0 end where number = any($1)", [numbers, OFFERS]);
+  }
+
+  /** O que ele pediu e já se pode fazer. Lembra-se em poucas mensagens, e só no dia em que se avisou. */
+  async ready(): Promise<ReadonlyArray<Pick<Ended, "number" | "title" | "words">>> {
+    return (await this.#pool.query(
+      `update memory.improvements set offers = offers - 1 where offers > 0 and outcome_told_at > now() - interval '1 day'
+       returning number, title, adjustments as words`)).rows;
+  }
+
+  /** Há alguma aprovada por entregar? */
+  async hasDelivery(now = new Date()): Promise<boolean> {
+    return (await this.#pool.query(
+      `select 1 from memory.improvements i where status = 'approved'
+         and not exists (select 1 from memory.improvement_handoffs h where h.number = i.number and (state in ('sent', 'failed') or state = 'waiting' and next_at > $1)) limit 1`, [now])).rowCount === 1;
   }
 
   /**
-   * Regista um pedido do próprio dono, com as palavras dele. Fica à espera de aprovação, como as outras.
-   * Se já existe com o mesmo título, devolve-a: uma que ele tinha recusado, ou que se pôs de parte, volta a ficar à espera.
+   * Regista um pedido do próprio dono, com as palavras dele. Com `alone`, segue já para quem constrói; sem isso, espera aprovação.
+   * Se já existe com o mesmo título, ou com um parecido e não é `different`, devolve essa. Uma que ele tinha recusado, ou que se pôs de parte, recomeça.
    */
-  async suggest(title: string, words: string): Promise<Improvement> {
+  async suggest(title: string, words: string, { alone = false, different = false } = {}, now = new Date()): Promise<Suggested> {
     return this.#inside(async (db) => {
       await db.query("lock table memory.improvements in share row exclusive mode");
-      const { rows: [known] } = await db.query<Improvement>(`select ${COLUMNS} from memory.improvements where lower(title) = lower($1)`, [title]);
-      if (known && known.status !== "rejected") return known;
-      if (known) {
-        return (await db.query<Improvement>(
-          `update memory.improvements set status = 'proposed', asked = true, adjustments = $2, decided_at = null where number = $1 returning ${COLUMNS}`, [known.number, words])).rows[0]!;
+      const { rows: all } = await db.query<Improvement>(`select ${COLUMNS} from memory.improvements order by number`);
+      const same = all.find((one) => one.title.toLowerCase() === title.toLowerCase());
+      const like = different ? undefined : all.find((one) => (one.status === "proposed" || one.status === "approved") && alike(one.title, title));
+      // Uma proposta que veio da Internet só segue com o cartão, mesmo que ele peça o mesmo.
+      if (same && same.status !== "rejected" && !(same.status === "proposed" && same.asked && alone)) return { improvement: same };
+      if (!same && like) return { improvement: like, alike: true };
+      const { rowCount: today } = await db.query(
+        "select 1 from memory.improvements where alone and (decided_at at time zone $1)::date = ($2::timestamptz at time zone $1)::date", [this.#zone, now]);
+      const full = alone && (today ?? 0) >= ALONE_PER_DAY;
+      const goes = alone && !full;
+      const decided = [goes ? "approved" : "proposed", goes ? now : null, goes];
+      const done = (improvement: Improvement): Suggested => ({ improvement, ...(full && { full }) });
+      if (same) {
+        await db.query("delete from memory.improvement_handoffs where number = $1", [same.number]);
+        return done((await db.query<Improvement>(
+          `update memory.improvements set asked = true, adjustments = $2, news = $3, benefit = $3, change = $4, risk = $5, sources = '[]', status = $6, decided_at = $7, alone = $8
+           where number = $1 returning ${COLUMNS}`, [same.number, words, ...HERS, ...decided])).rows[0]!);
       }
       const { rows: [run] } = await db.query<{ id: string }>("insert into memory.improvement_runs (told_at) values (now()) returning id");
-      return (await db.query<Improvement>(
-        `insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, asked, adjustments)
-         select coalesce(max(number), 0) + 1, $1, $2, $3, $3, $4, $5, '[]', true, $6 from memory.improvements returning ${COLUMNS}`,
-        [run!.id, title, "Foi o usuário que pediu.", "O que o usuário pediu, nas palavras dele, em ajustes_do_dono.", "Ainda por avaliar.", words])).rows[0]!;
+      return done((await db.query<Improvement>(
+        `insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, asked, adjustments, status, decided_at, alone)
+         select coalesce(max(number), 0) + 1, $1, $2, $3, $3, $4, $5, '[]', true, $6, $7, $8, $9 from memory.improvements returning ${COLUMNS}`,
+        [run!.id, title, ...HERS, words, ...decided])).rows[0]!);
     });
   }
 
@@ -255,7 +294,7 @@ export class Improvements {
 
   async untoldDelivery(): Promise<DeliveryNews | undefined> {
     return (await this.#pool.query<DeliveryNews>(
-      `select h.number, i.title, h.state, h.url, h.note, h.next_at as at, p.session_key as "sessionKey"
+      `select h.number, i.title, i.asked, h.state, h.url, h.note, h.next_at as at, p.session_key as "sessionKey"
        from memory.improvement_handoffs h join memory.improvements i using (number) cross join memory.improvement_plan p
        where h.state in ('sent', 'failed') and h.told_at is null order by h.number limit 1`)).rows[0];
   }

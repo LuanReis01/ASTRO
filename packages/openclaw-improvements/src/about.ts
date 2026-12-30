@@ -22,6 +22,7 @@ const TODAY = [
   "nota os pedidos que a pessoa repete e oferece uma rotina, uma tarefa agendada ou um procedimento",
   "estado do próprio ASTRO: \"relatório de sistemas\" respondido na hora, e aviso sozinho quando algo avaria (memória, voz, casa, rede, disco, cópias, Google) e quando volta",
   "escolha automática entre modelos gratuitos (Gemma na Cloudflare, ChatGPT) e o Claude Pro",
+  "quando lhe pedem algo que ainda não sabe fazer, envia o pedido ao Claude na nuvem, que escreve a função, e avisa quando ela chega",
   "três níveis de autorização, com PIN para apagar e para o que é crítico, lista de pedidos por autorizar, registro de ações e parada de emergência por voz, na página e na VM",
 ];
 

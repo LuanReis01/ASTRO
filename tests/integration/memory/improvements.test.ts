@@ -5,7 +5,7 @@ import { after, before, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { SETTLED } from "../../../packages/openclaw-improvements/src/settled.ts";
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
-import { answer, script, startFakeModel } from "../fake-model.ts";
+import { answer, rehearse, script, startFakeModel } from "../fake-model.ts";
 import { startFakeSearch } from "../fake-search.ts";
 import { SESSION, startFakeTask, TASK } from "../fake-task.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
@@ -120,16 +120,10 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
     assert.match(model.lastRequest(), /já viu a lista verdadeira/);
   });
 
-  test("um pedido dele para o ASTRO passar a fazer algo fica registado, sem cartão, e aprová-lo pede o sim", async () => {
-    const title = "Reconhecer a sua voz";
-    app.approvals.length = 0;
-    await app.say("pedido", script("Implemente também a opção reconhecimento por voz.", { tool: "astro_improvements", args: { action: "suggest", title } },
-      { tool: "astro_improvements", args: { action: "approve", number: 2, title } }));
-    assert.deepEqual((await db.pool.query("select number, title, status, split_part(adjustments, ' PASSOS:', 1) as adjustments from memory.improvements where asked")).rows,
-      [{ number: 2, title, status: "proposed", adjustments: "Implemente também a opção reconhecimento por voz." }]);
-    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-policy"]);
-    assert.match(app.approvals[0]!.description, /Reconhecer a sua voz/);
-    app.approvals.length = 0;
+  test("numa volta que leu texto de fora, o pedido fica à espera do sim dele", async () => {
+    const title = "Pagar as contas";
+    await app.say("fora", script("Lê e pagar as contas", { tool: "astro_improvements", args: { action: "list" } }, { tool: "astro_improvements", args: { action: "suggest", title } }));
+    assert.deepEqual((await db.pool.query("select status from memory.improvements where title = $1", [title])).rows, [{ status: "proposed" }]);
     await db.pool.query("delete from memory.improvements where asked");
   });
 
@@ -209,6 +203,57 @@ test("com o Claude ligado, a avaliação corre no modelo de raciocínio e sem fe
   } finally {
     await gw.stop();
     await Promise.all([claude.stop(), web.stop(), npm.stop()]);
+    await db.drop();
+  }
+});
+
+test("quando a função que ele pediu chega, o ASTRO avisa, e com um sim faz o que ele tinha pedido", { timeout: 120_000 }, async () => {
+  const [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
+  await db.pool.query("insert into memory.improvement_plan (next_at, session_key) values (now() + interval '1 day', 'agent:main:pronta')");
+  const { rows: [run] } = await db.pool.query("insert into memory.improvement_runs (told_at) values (now()) returning id");
+  await db.pool.query(`insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, status, decided_at, asked, adjustments, alone)
+    values (1, $1, $2, 'n', 'b', 'c', 'r', '[]', 'approved', now(), true, 'Mostre-me a câmera.', true)`, [run.id, SETTLED[0]!.title]);
+  const gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+  const app = await pair(gw, { answer: "deny" });
+  try {
+    await app.say("pronta", "Bom dia");
+    await eventually(gw, "avisar que já aprendeu", async () =>
+      /Já aprendi.*Mostre-me a câmera.*Quer que eu faça agora/s.test(JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:pronta", limit: 20 }))) || undefined);
+    await eventually(gw, "guardar que avisou", async () => (await db.pool.query("select 1 from memory.improvements where offers > 0")).rowCount || undefined);
+    await app.say("pronta", "Sim, por favor.");
+    assert.match(model.lastRequest(), /já estão prontas: .*Mostre-me a câmera.*cumpra já/s);
+  } finally {
+    app.close();
+    await gw.stop();
+    await model.stop();
+    await db.drop();
+  }
+});
+
+test("o que ele pede e o ASTRO ainda não sabe fazer segue sozinho para o Claude, com as palavras dele", { timeout: 150_000 }, async () => {
+  const [db, model, claude, cloud] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeClaude(), startFakeTask()]);
+  const config = accountsConfig(model.baseUrl, "claude", "cloudflare");
+  const gw = await startGateway({
+    plugin: true, env: cloud.env, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, accounts: { config, env: { PATH: claude.path, CLOUDFLARE_API_TOKEN: "x" } },
+  });
+  const app = await pair(gw, { answer: "deny" });
+  try {
+    const [title, words] = ["Mostrar a imagem da câmera", "Sincronize e mostre-me o que está passando na câmera."];
+    answer(words, { text: "Eu não tenho como mostrar imagens, senhor." });
+    rehearse("Você disse que não consegue", "ok.", { tool: "astro_improvements", args: { action: "suggest", title } });
+    await app.say("camera", words);
+    assert.match(gw.log(), /disse que não consegue, e pediu a função/);
+    assert.deepEqual((await db.pool.query("select title, status, adjustments, alone from memory.improvements")).rows, [{ title, status: "approved", adjustments: words, alone: true }]);
+    assert.equal(app.approvals.length, 0, "sem cartão");
+    assert.match(model.lastRequest(), /pode levar horas/);
+    await eventually(gw, "entregar o pedido", () => cloud.started.length === 1 || undefined);
+    assert.match(cloud.started[0]!, /"titulo": "Mostrar a imagem da câmera"[^]*mostre-me o que está passando[^]*"ao_acabar"/);
+    await eventually(gw, "contar a entrega", async () =>
+      JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:camera", limit: 20 })).includes("Costuma levar horas") || undefined);
+  } finally {
+    app.close();
+    await gw.stop();
+    await Promise.all([model.stop(), claude.stop(), cloud.stop()]);
     await db.drop();
   }
 });
