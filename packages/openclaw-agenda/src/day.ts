@@ -48,5 +48,5 @@ export function dayReply({ name, ahead }: DayAsked, reminders: readonly Coming[]
   if (left.length === 0) return `Você não tem ${all.length ? "mais nada" : "nada"} marcado para ${name.replace(/^n([oa]) /, "")}.${work}`;
   const shown = left.slice(0, MOST).map(({ at, title }) => `${at === undefined ? "o dia todo" : hour(at)}, ${clean(title)}`);
   const count = left.length > MOST ? `${left.length} coisas` : COUNT[left.length]!;
-  return `${capital(name)} você ${ahead === 0 && all.length > left.length ? "ainda " : ""}tem ${count}: ${shown.join("; ")}${left.length > MOST ? `; e mais ${left.length - MOST}` : ""}.${work}`;
+  return `${capital(name)} o senhor ${ahead === 0 && all.length > left.length ? "ainda " : ""}tem ${count}: ${shown.join("; ")}${left.length > MOST ? `; e mais ${left.length - MOST}` : ""}.${work}`;
 }

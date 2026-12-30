@@ -150,7 +150,7 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
     await app.say("direta", "O que eu tenho hoje?");
     assert.equal(model.requestCount(), asked);
     // O histórico grava-se um instante depois de a resposta acabar.
-    const reply = /Hoje você tem uma coisa: o dia todo, Reunião com o contador\./;
+    const reply = /Hoje o senhor tem uma coisa: o dia todo, Reunião com o contador\./;
     const history = async () => JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:direta", limit: 10 }));
     for (let i = 0; i < 50 && !reply.test(await history()); i++) await new Promise((ok) => setTimeout(ok, 100));
     assert.match(await history(), reply);

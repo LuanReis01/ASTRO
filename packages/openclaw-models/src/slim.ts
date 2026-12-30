@@ -20,9 +20,16 @@ export interface Request {
 const UNUSED = new Set([
   "Execution Bias", "Promised Work", "Workspace", "Workspace Files (injected)", "Tooling", "Tool Call Style", "Care", "OpenClaw Control",
   "Model Aliases", "Documentation", "Assistant Output Directives", "Control UI Embed", "Control UI Side Chat", "Messaging", "Collapsible Details",
+  // Nome e natureza, que o "Quem você é" já diz.
+  "Identidade",
 ]);
 /** O mesmo, no contexto que acompanha cada mensagem. */
 const UNUSED_CONTEXT = new Set(["Message Context", "Conversation Behavior"]);
+
+/** Só servem quando o contexto desta mensagem traz isto. */
+const ONLY_WITH: ReadonlyArray<readonly [section: string, mark: string]> = [["Hábitos", "Pedido que o usuário repete"]];
+/** Do OpenClaw, e o ASTRO chama os seus agentes por ferramentas próprias. */
+const NEVER = ["agents_list"];
 
 /** Quantas mensagens da pessoa contam para decidir que ferramentas vão. */
 const RECENT = 3;
@@ -146,13 +153,15 @@ export function slim<T extends Request>(sent: T, said: Said): T {
   const away: Group[] = names.has(OPEN) ? GROUPS.filter((group) => !open.has(group.name)) : [];
   // Sem a conta Google ou a casa ligadas, essas ferramentas nem existem: não há o que oferecer.
   const closed = away.filter((group) => group.tools.some((name) => names.has(name)));
-  const hidden = new Set(closed.flatMap((group) => group.tools));
+  const hidden = new Set([...NEVER, ...closed.flatMap((group) => group.tools)]);
   if (closed.length === 0) hidden.add(OPEN);
   // Só se oferecem os fechados: o modelo gastava uma volta a abrir o que já tinha à mão.
   const groups = { type: "array", minItems: 1, items: { type: "string", enum: closed.map((group) => group.name) } };
-  const titles = new Set([...UNUSED, ...away.flatMap((group) => group.sections)]);
   const current = request.messages.findLastIndex(carrier);
   const latest = request.messages.findLastIndex((message) => message.role === "user" && !carrier(message));
+  const now = [current, latest].map((at) => at < 0 ? "" : text(request.messages[at]!)).join("\n");
+  const idle = ONLY_WITH.filter(([, mark]) => !now.includes(mark)).map(([section]) => section);
+  const titles = new Set([...UNUSED, ...idle, ...away.flatMap((group) => group.sections)]);
 
   const messages = request.messages.flatMap((message, at) => {
     if (message.role !== "user") return [message];
