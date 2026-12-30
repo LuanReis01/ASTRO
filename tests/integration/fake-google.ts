@@ -66,10 +66,24 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
         created.push(event);
         return reply(200, event);
       }
+      const one = /^\/calendar\/v3\/calendars\/primary\/events\/(\w+)$/.exec(url.pathname)?.[1];
+      if (one) {
+        const from = [events, created].find((list) => list.some(({ id }) => id === one));
+        const at = from?.findIndex(({ id }) => id === one) ?? -1;
+        if (!from) return refuse(404, "notFound");
+        // Troca o evento inteiro, como o Google. Um cancelado continua a poder ler-se, e a voltar.
+        if (req.method === "PUT") {
+          const next = JSON.parse(raw) as Json;
+          const now = Number(from[at]!["sequence"] ?? 0);
+          if (Number(next["sequence"] ?? 0) < now) return refuse(400, "invalidSequence");
+          from[at] = { ...next, id: one, sequence: now + 1 };
+        }
+        return reply(200, from[at]!);
+      }
       if (/^\/calendar\/v3\/calendars\/[^/]+\/events$/.test(url.pathname)) {
         const [min, max] = ["timeMin", "timeMax"].map((name) => Date.parse(url.searchParams.get(name)!)) as [number, number];
         const startOf = (event: Json) => { const { date, dateTime } = event["start"] as { date?: string; dateTime?: string }; return Date.parse(dateTime ?? `${date}T00:00:00Z`); };
-        return reply(200, { items: [...events, ...created].filter((event) => startOf(event) >= min && startOf(event) < max) });
+        return reply(200, { items: [...events, ...created].filter((event) => event["status"] !== "cancelled" && startOf(event) >= min && startOf(event) < max) });
       }
       if (url.pathname === "/gmail/v1/users/me/messages") {
         // Das pesquisas do Gmail, só faz as que os avisos usam.
@@ -99,7 +113,7 @@ export async function startFakeGoogle({ port = 0, events = [], mails = [] }: { p
   return {
     url,
     env: { ASTRO_GOOGLE_FALSO: url, ASTRO_GOOGLE_ID: CLIENT.id, ASTRO_GOOGLE_SECRET: CLIENT.secret, ASTRO_GOOGLE_TOKEN: REFRESH },
-    created, asked,
+    created, asked, events,
     /** Os e-mails enviados, tal como saíram. */
     sent: () => sent.map(({ raw, threadId }) => ({ threadId, text: Buffer.from(raw, "base64url").toString() })),
     /** O acesso em uso deixa de servir, como ao fim de uma hora. */

@@ -30,7 +30,7 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   // Só repete, em palavras do próprio ASTRO, o que ele acabou de fazer.
   "astro_undo",
   // Quando o calendário traz texto de outras pessoas, é o próprio plugin do Google que regista a leitura.
-  "astro_calendar_list", "astro_calendar_create", "astro_mail_send",
+  "astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_send",
   // Só devolve o que a pessoa pediu para vigiar, e nunca o que os e-mails dizem.
   "astro_mail_watch",
   // Só devolvem o estado das lâmpadas e os nomes que o dono lhes deu.

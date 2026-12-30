@@ -61,6 +61,8 @@ export const RULES: Rules = {
   // O plugin do Google pede aprovação para criar um evento numa conversa que já leu conteúdo externo.
   astro_calendar_list: 1,
   astro_calendar_create: 1,
+  // Um engano no compromisso custa uma consulta. Dá para desfazer, por isso não pede o PIN.
+  astro_calendar_change: { actions: { update: 2, cancel: 2 } },
   astro_mail_search: 1,
   astro_mail_read: 1,
   astro_mail_send: 2,

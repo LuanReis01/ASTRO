@@ -99,6 +99,69 @@ describe("com um Google falso", () => {
     assert.ok(google.asked.filter((path) => path.startsWith("POST")).every((path) => path.endsWith("?sendUpdates=none")));
   });
 
+  const seen = async (calendar: Calendar, title: string, from = "2026-12-28", to = "2027-01-10") => {
+    const { id, title: name, when } = (await calendar.list(from, to)).events.find((event) => event.title === title)!;
+    return { id: id!, title: name, when };
+  };
+
+  test("só dá o id do que se pode mudar", async () => {
+    google.events.push(
+      timed("c", "Almoço com a Ana", "2026-12-29T12:00:00Z", "2026-12-29T13:00:00Z", { ...own, attendees: [{ self: true }, { email: "ana@example.com" }] }),
+      timed("s", "Sala", "2026-12-29T14:00:00Z", "2026-12-29T15:00:00Z", { ...own, attendees: [{ self: true }, { email: "sala@example.com", resource: true }] }));
+    const { events } = await new Calendar(account, ZONE).list("2026-12-28", "2027-01-10");
+    assert.deepEqual(events.filter(({ id }) => id).map(({ title }) => title), ["Aniversário", "Dentista", "Sala"]);
+  });
+
+  test("muda só o que se pede: o dia, a hora ou a duração, e o resto fica", async () => {
+    const calendar = new Calendar(account, ZONE);
+    Object.assign(google.events[0]!, { description: "Levar exames", reminders: { useDefault: false } });
+    const moved = await calendar.update(await seen(calendar, "Dentista"), { date: "2026-12-30" });
+    assert.match(moved.when, /30 de dezembro de 2026 às 15:00 às 16:00$/);
+    assert.match((await calendar.update(await seen(calendar, "Dentista"), { time: "09:30" })).when, /30 de dezembro de 2026 às 09:30 às 10:30$/);
+    assert.match((await calendar.update(await seen(calendar, "Dentista"), { minutes: 30, title: "Dentista novo" })).when, /09:30 às 10:00$/);
+    assert.deepEqual([google.events[0]!["description"], google.events[0]!["reminders"]], ["Levar exames", { useDefault: false }]);
+    assert.ok(google.asked.filter((path) => path.startsWith("PUT")).every((path) => path.endsWith("?sendUpdates=none")));
+  });
+
+  test("no verão, a hora que fica é a do relógio", async () => {
+    const calendar = new Calendar(account, ZONE);
+    assert.match((await calendar.update(await seen(calendar, "Dentista"), { date: "2027-07-01" })).when, /1 de julho de 2027 às 15:00 às 16:00$/);
+    assert.equal((google.events[0]!["start"] as { dateTime: string }).dateTime, "2027-07-01T14:00:00.000Z");
+  });
+
+  test("um dia inteiro muda de dia, ou passa a ter hora", async () => {
+    const calendar = new Calendar(account, ZONE);
+    google.events.push({ id: "f", summary: "Férias", start: { date: "2027-01-04" }, end: { date: "2027-01-07" }, ...own });
+    await calendar.update(await seen(calendar, "Férias"), { date: "2027-01-05" });
+    assert.deepEqual([google.events.at(-1)!["start"], google.events.at(-1)!["end"]], [{ date: "2027-01-05" }, { date: "2027-01-08" }]);
+    await assert.rejects(calendar.update(await seen(calendar, "Aniversário"), { minutes: 30 }), /também a hora/);
+    assert.match((await calendar.update(await seen(calendar, "Aniversário"), { time: "20:00" })).when, /28 de dezembro de 2026 às 20:00 às 21:00$/);
+  });
+
+  test("cancela, e desfazer repõe, mesmo com outra versão no Google", async () => {
+    const calendar = new Calendar(account, ZONE);
+    const known = await seen(calendar, "Dentista");
+    const { undo } = await calendar.cancel(known);
+    assert.ok(!(await calendar.list("2026-12-28", "2026-12-28")).events.some(({ title }) => title === "Dentista"));
+    await assert.rejects(calendar.cancel(known), /já não está/);
+    await undo();
+    assert.deepEqual(await seen(calendar, "Dentista"), known);
+    const { undo: back } = await calendar.update(known, { time: "18:00" });
+    await back();
+    assert.deepEqual(await seen(calendar, "Dentista"), known);
+  });
+
+  test("não mexe se o texto autorizado não for o do compromisso, nem no que tem convidados ou é de outra pessoa", async () => {
+    const calendar = new Calendar(account, ZONE);
+    const known = await seen(calendar, "Dentista");
+    await assert.rejects(calendar.cancel({ ...known, title: "Ginásio" }), /não correspondem/);
+    await assert.rejects(calendar.cancel({ ...known, when: "amanhã" }), /não correspondem/);
+    const { title, when } = await seen(calendar, "Reunião");
+    await assert.rejects(calendar.cancel({ id: "3", title, when }), /só se muda no Google Calendar/);
+    await assert.rejects(calendar.cancel({ ...known, id: "../../x" }), /id não é/);
+    assert.ok(!google.asked.some((path) => path.startsWith("PUT")));
+  });
+
   test("procura, lê e responde na mesma conversa", async () => {
     const mail = new Mail(account, ZONE);
     const { messages: [found] } = await mail.search("is:unread", 5);

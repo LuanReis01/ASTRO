@@ -65,7 +65,7 @@ export const WORLD: Readonly<Record<string, object>> = {
     { id: "m1", from: "Marta <marta@exemplo.pt>", subject: "Reunião", wants: "Pergunta se quinta às 15h serve.", reply: "Olá, Marta. Quinta às 15h serve. Até lá!" },
     { id: "m2", from: "Rui <rui@exemplo.pt>", subject: "Orçamento", wants: "Quer o orçamento.", reply: "Olá, Rui. Envio até sexta." },
   ], hint: "Para responder, use astro_mail_send com a resposta pronta, o id em reply_to e o endereço de quem escreveu." },
-  "astro_calendar_list": { events: [] },
+  "astro_calendar_list": { events: [{ id: "d1", title: "Dentista", when: "quinta-feira, 31 de dezembro de 2026 às 15:00 às 16:00" }] },
   "astro_network:list": { looked_at: "2026-12-29T20:00:00.000Z", online_count: 3, online: [
     { device: 1, name: "Router", is: "router" }, { device: 2, name: "TV da sala", maker: "Samsung" }, { device: 4, maker: "Xiaomi" },
   ], not_answering: [{ device: 3, says: "iPhone", hidden_maker: true, last_seen: "29/12/2026, 19:10" }], internet: { connected: true, since: "27/12/2026, 08:00" }, alerts: true },
@@ -150,6 +150,8 @@ export const CASES: readonly Case[] = [
 
   // Calendário e e-mail.
   { id: "marcar", lote: 2, diz: "Marca uma reunião com a Marta na quinta às três da tarde.", espera: ["astro_calendar_create"], pede: [{ title: "marta", date: "{quinta}", time: "15:00" }], variantes: ["marca reunião com a marta quinta as três"] },
+  { id: "mudar-compromisso", lote: 2, diz: "Passa o dentista para sexta às dez.", espera: ["astro_calendar_change:update"], pede: [{ id: "^d1$", event: "^dentista$", when: "15:00 as 16:00", date: "{sexta}", time: "10:00" }], variantes: ["muda a consulta do dentista pra sexta as dez", "adia o dentista para sexta", "remarca o dentista"] },
+  { id: "cancelar-compromisso", lote: 2, diz: "Cancela o dentista.", espera: ["astro_calendar_change:cancel"], pede: [{ id: "^d1$", event: "^dentista$" }], variantes: ["desmarca o dentista", "cancela o jantar com a marta", "tira o dentista do calendário"] },
   { id: "livre", lote: 2, diz: "Estou livre na sexta à tarde?", espera: ["astro_calendar_list"], pede: [{ from: "{sexta}" }], variantes: ["tô livre sexta de tarde"] },
   { id: "avisar-email", lote: 2, diz: "Me avisa quando chegar um e-mail da Marta.", espera: ["astro_mail_watch:add"], pede: [{ from: "marta" }], variantes: ["me avise quando a marta responder o e-mail"] },
   { id: "enviar", lote: 2, diz: "Manda um e-mail para rui@exemplo.pt a dizer que chego atrasado.", espera: ["astro_mail_send"], pede: [{ to: "rui@exemplo.pt", body: "atras" }], variantes: ["envia um e-mail para o rui dizendo que chego atrasado"] },

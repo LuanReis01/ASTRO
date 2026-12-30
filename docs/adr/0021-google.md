@@ -12,6 +12,7 @@ O plano previa o n8n para as ligações a outros serviços. Para o calendário e
 - **Quatro permissões, e nenhuma apaga e-mail:** ver e criar eventos, ver a lista de calendários, ler e-mail e enviar e-mail.
 - **Ler é de nível 1. Enviar é sempre de nível 2**, com aprovação de cada e-mail.
 - **A aprovação mostra o e-mail inteiro.** O OpenClaw corta o pedido aos 512 caracteres. A página pede o resto ao plugin de autorização, e só o aceita se começar pelo texto que já mostrava. O que sai é o que foi mostrado.
+- **Mudar e cancelar um evento é sempre de nível 2 (2026-12-30).** O pedido leva o título e a data que o calendário tem agora, e o plugin não mexe se já não forem esses: o que se autoriza é o que muda. Não pede o PIN porque "desfaz isso" o repõe durante uma hora ([decisão 35](0035-desfazer.md)). Só vale para eventos do calendário principal marcados pelo dono e sem convidados. Num evento que se repete, vale só para esse dia.
 - **Criar um evento não pergunta quando só o dono falou na conversa.** Se ela já leu conteúdo de fora, pergunta.
 - **O que outras pessoas escreveram é conteúdo externo:** todos os e-mails, e os eventos que não foi o dono a criar.
 - **Só o dono.** Um dispositivo com acesso limitado nem vê as ferramentas, e as tarefas agendadas também não. O resumo da manhã e as tarefas recebem apenas os eventos do dia.
@@ -23,7 +24,9 @@ O plano previa o n8n para as ligações a outros serviços. Para o calendário e
 
 - **O texto lido vai para a IA que estiver a responder** (OpenAI, Cloudflare ou Anthropic), fica no histórico da conversa e entra nas cópias de segurança cifradas.
 - **Depois de ler um e-mail, a pesquisa na Internet continua aberta.** Um e-mail malicioso podia tentar que o modelo pusesse dados numa pesquisa. As instruções proíbem-no, mas isso não é uma barreira.
-- **A permissão do calendário deixa mudar e apagar eventos.** O Google não tem uma só para criar. O plugin não tem nenhuma função que o faça.
-- **Não muda nem apaga eventos, não convida pessoas, não abre anexos e só escreve para endereços sem acentos.**
+- **A permissão do calendário deixa mudar e apagar eventos.** O Google não tem uma só para criar. No plugin, só `astro_calendar_change` e o desfazer o fazem.
+- **Não muda eventos com convidados, de outra pessoa ou de outro calendário, nem uma série inteira.**
+- **Por voz, mudar e cancelar autoriza-se no ecrã**, porque só os e-mails se autorizam a falar ([decisão 26](0026-autorizar-por-voz.md)).
+- **Não convida pessoas, não abre anexos e só escreve para endereços sem acentos.**
 - **O acesso acaba** se a palavra-passe do Google mudar ou se passar 6 meses sem uso. O ASTRO diz para ligar outra vez.
 - **Os testes usam um Google falso** com o plugin e o OpenClaw reais. O verdadeiro confirma-se na VM: `sudo astro google` só guarda as credenciais depois de o calendário e o Gmail responderem.
