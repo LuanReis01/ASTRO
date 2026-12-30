@@ -400,6 +400,14 @@ casa_sincronizar() {
   ! grep -qz '^ASTRO_HOME_ADMIN=' "/proc/$(systemctl show -p MainPID --value astro-gateway)/environ" &&
     [[ $(stat -c '%a %U' /run/astro-casa-contas.sock) == "600 astro" ]] && pronto
 }
+casa_codigo() {
+  # Só o código do Smart Life, e não o resto do ficheiro das contas, que tem senhas.
+  [[ $(cat /run/astro-casa-contas/codigo) == teste12 ]] || return 1
+  # Só o serviço das contas o lê, e não o Gateway.
+  ! runuser -u astro -- cat /run/astro-casa-contas/codigo 2>/dev/null || return 1
+  local pid; pid=$(systemctl show -p MainPID --value astro-casa-contas)
+  setpriv --reuid="$(stat -c %u "/proc/$pid")" --regid="$(stat -c %g "/proc/$pid")" --clear-groups cat /run/astro-casa-contas/codigo >/dev/null
+}
 casa_fechada() {
   local pid
   ss -Htln | awk '{print $4}' | grep ':8123$' | grep -vE '^127\.0\.0\.1:' && return 1
@@ -413,6 +421,7 @@ if [[ ${TESTE_CASA:-} == 1 ]]; then
   teste "casa: instala-se ao ligar a luz, e liga a Alexa" casa_ligar
   teste "casa: o ASTRO acende a luz" casa_acender
   teste "casa: o ASTRO sincroniza um aparelho novo sozinho" casa_sincronizar
+  teste "casa: o código do Smart Life fica só para o serviço que liga contas" casa_codigo
   teste "casa: corre sem privilégios e só se chega a ela de dentro da VM" casa_fechada
   teste "casa: recupera sozinha depois de uma queda" casa_queda
   echo "Memória da casa: $(systemctl show -p MemoryCurrent --value astro-casa | awk '{printf "%.0f MB", $1/1048576}')"

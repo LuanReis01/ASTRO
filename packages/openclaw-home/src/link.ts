@@ -27,11 +27,15 @@ export class Linker {
   readonly #accounts: Pick<Accounts, "scan" | "scanned" | "login" | "health" | "read" | "cancel">;
   readonly #draw: (data: string) => string[];
   readonly #log: (message: string) => void;
+  /** O código do Smart Life da última ligação que funcionou. Nunca sai daqui. */
+  readonly #saved: () => string | undefined;
+  #userCode: string | undefined;
 
-  constructor(accounts: Pick<Accounts, "scan" | "scanned" | "login" | "health" | "read" | "cancel">, draw = qrRows, log: (message: string) => void = console.error) {
+  constructor(accounts: Pick<Accounts, "scan" | "scanned" | "login" | "health" | "read" | "cancel">, draw = qrRows, log: (message: string) => void = console.error, saved: () => string | undefined = () => undefined) {
     this.#accounts = accounts;
     this.#draw = draw;
     this.#log = log;
+    this.#saved = saved;
   }
 
   get view(): LinkView | undefined { return this.#view; }
@@ -40,7 +44,9 @@ export class Linker {
     // Um passo a meio acaba primeiro: pode estar a gravar a conta.
     if (this.#view?.step === "working") return this.#view;
     this.stop();
-    return (this.#view = { account, step: account === "smartlife" ? "code" : "login" });
+    this.#view = { account, step: account === "smartlife" ? "code" : "login" };
+    const userCode = account === "smartlife" ? this.#userCode ?? this.#saved() : undefined;
+    return userCode === undefined ? this.#view : this.answer({ userCode })!;
   }
 
   stop(): void {
@@ -58,8 +64,10 @@ export class Linker {
       const { account, step } = now;
       if (step === "code") {
         if (!text("userCode")) throw new LinkProblem("Falta o código do usuário.");
+        this.#userCode = undefined;
         const { flow, qr } = await this.#accounts.scan(text("userCode"));
         this.#flow = flow;
+        this.#userCode = text("userCode");
         return { account, step: "scan", qr: this.#draw(qr) };
       }
       if (step === "scan") {

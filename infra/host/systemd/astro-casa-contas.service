@@ -6,6 +6,12 @@ After=astro-casa-contas.socket astro-casa.service
 [Service]
 # Arranca quando o ASTRO precisa. É o único serviço com o acesso que liga contas: o Gateway nunca o recebe.
 EnvironmentFile=/etc/astro/casa-admin.env
+# O Home Assistant já guarda o código do utilizador do Smart Life. Entrega-se aqui só esse código, para religar
+# a conta sem o voltar a pedir. O resto do ficheiro tem senhas, e este serviço não o lê.
+RuntimeDirectory=astro-casa-contas
+RuntimeDirectoryMode=0700
+Environment=ASTRO_HOME_CODE_FILE=/run/astro-casa-contas/codigo
+ExecStartPre=-+/bin/sh -c 'umask 022; exec /opt/astro/node/bin/node /opt/astro/packages/openclaw-home/dist/cli.js codigo /var/lib/astro-casa/.storage/core.config_entries >/run/astro-casa-contas/codigo'
 ExecStart=/opt/astro/node/bin/node /opt/astro/packages/openclaw-home/dist/cli.js servir
 Restart=on-failure
 RestartSec=5

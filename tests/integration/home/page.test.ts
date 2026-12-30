@@ -75,6 +75,23 @@ describe("ligar as contas da casa na página, sem terminal", { timeout: 300_000 
     await card().waitFor({ state: "detached" });
   });
 
+  test("Smart Life: religar usa o código guardado, mesmo depois de o serviço reiniciar, e só falta ler o QR", async () => {
+    // O Home Assistant demora uns segundos a gravar a conta no disco.
+    await new Promise((ok) => setTimeout(ok, 3_000));
+    accounts.stop();
+    accounts = house.accounts();
+    await new Promise((ok) => setTimeout(ok, 1_000));
+    house.forget();
+    await ask("Liga outra vez o Smart Life", "smartlife");
+    await card().getByRole("img", { name: /Código QR/ }).waitFor();
+    assert.deepEqual(house.asked().map(({ user_code }) => user_code), ["teste12"]);
+    assert.ok(!(await page.content()).includes("teste12") && !model.lastRequest().includes("teste12"));
+    await card().getByRole("button", { name: "Já confirmei" }).click();
+    await card().getByText("Encontrei: Luz do quarto").waitFor();
+    await card().getByRole("button", { name: "Fechar" }).click();
+    await card().waitFor({ state: "detached" });
+  });
+
   test("acende sem chamar o modelo, regista a decisão, e o modelo sabe-o na mensagem seguinte", async () => {
     const write = async (text: string) => {
       await page.getByLabel("Mensagem", { exact: true }).fill(text);

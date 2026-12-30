@@ -89,6 +89,30 @@ describe("aparelhos novos", () => {
     assert.equal(sent.length, 2);
   });
 
+  test("um aparelho conhecido que volta conta como o que a pessoa acabou de ligar, e só se avisa se ela o procurou", async () => {
+    const newcomers = start();
+    const off = { ...plug, state: "unavailable" };
+    present = [lamp, off];
+    await newcomers.watch(0);
+    // Pediu para procurar antes de a ligar à corrente.
+    assert.equal((await newcomers.welcome(true, MINUTE))?.back, undefined);
+    present = [lamp, plug];
+    const found = await newcomers.watch(2 * MINUTE);
+    assert.equal(newsOf(found!), "Tomada voltou a responder e já dá para usar comigo.");
+    // Pediu depois.
+    assert.deepEqual((await newcomers.welcome(true, 3 * MINUTE))?.back, ["Tomada"]);
+    // Ninguém perguntou: apagar e acender no interruptor da parede não dá avisos.
+    present = [lamp, off];
+    await newcomers.watch(40 * MINUTE);
+    present = [lamp, plug];
+    assert.equal(await newcomers.watch(45 * MINUTE), undefined);
+    // Uns segundos sem resposta é só a conta a ser relida.
+    present = [lamp, off];
+    await newcomers.watch(100 * MINUTE);
+    present = [lamp, plug];
+    assert.equal((await newcomers.welcome(true, 100 * MINUTE + 20_000))?.back, undefined);
+  });
+
   test("diz quando a Alexa não está ligada, não responde ou está travada", async () => {
     const newcomers = start();
     allowed = false;

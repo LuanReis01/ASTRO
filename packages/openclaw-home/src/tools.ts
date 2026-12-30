@@ -1,7 +1,7 @@
 import { consumeApproval, keepUndo } from "@astro/policy";
 import { ACCOUNTS, LABELS, type Account } from "./accounts.ts";
 import type { Send } from "./connection.ts";
-import { command, findDevice, readHome, restore, say, setDevice, UnknownDevice, type Appliance } from "./home.ts";
+import { command, findDevice, plain, readHome, restore, say, setDevice, UnknownDevice, type Appliance } from "./home.ts";
 import type { Welcome } from "./newcomers.ts";
 import type { Routine } from "./routines.ts";
 import type { Synced } from "./service.ts";
@@ -13,6 +13,8 @@ export interface ToolSession {
   readonly runId?: string | undefined;
   /** Lança se a chamada já não for válida. */
   readonly assertCurrent: () => void;
+  /** O que a pessoa disse neste pedido. */
+  readonly said?: () => string | undefined;
   /** Mexeu neste aparelho. */
   readonly touched?: (id: string) => void;
 }
@@ -20,6 +22,8 @@ export interface ToolSession {
 /** As contas que trazem os aparelhos. */
 export interface Sources {
   readonly sync: () => Promise<Synced>;
+  /** Que contas estão ligadas e a responder. */
+  readonly linked: () => Promise<Readonly<Record<Account, boolean>>>;
   /** Dá os aparelhos novos como conhecidos e manda a Alexa procurar os do Smart Life. */
   readonly welcome: () => Promise<Welcome | undefined>;
   /** Abre na página, nesta conversa, o quadro em que a pessoa liga a conta. */
@@ -58,6 +62,13 @@ const CHANGE = {
   temperature: { type: "number", description: "Ar-condicionado, em °C" },
   mode: text("Ar-condicionado: um dos modes da lista"),
 };
+
+/** "Liga outra vez o Smart Life", "troca a conta da Alexa": só assim se liga de novo uma conta que está a funcionar. */
+export function wantsRelink(said: string | undefined): boolean {
+  const text = plain(said ?? "");
+  return /smart ?life|alexa|amazon|conta(?!\p{L})/u.test(text)
+    && /relig|reconect|(?:lig|conect)\p{L}*(?!\p{L}).*(?:outra vez|de novo|novamente)|(?:outra|nova|troc\p{L}*|mud\p{L}*)(?: a| de| da)? conta(?!\p{L})/u.test(text);
+}
 
 /** Um nome que não existe não pode pôr as contas a sincronizar sem parar. */
 const SYNC_AGAIN_MS = 60_000;
@@ -122,12 +133,16 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
       }),
 
     tool("astro_home_sync", "Sincronizar aparelhos",
-      "Procura aparelhos novos nas contas ligadas, diz quais apareceram e manda a Alexa procurar também (alexa_search). Com link, abre na página o quadro em que a pessoa liga ou religa essa conta: só se ela pedir, ou aceitar.",
+      "Procura aparelhos novos nas contas ligadas, diz quais apareceram e manda a Alexa procurar também (alexa_search). Um aparelho novo procura-se sem link. Com link, abre na página o quadro para ligar uma conta que não está ligada.",
       object({ link: { type: "string", enum: ACCOUNTS, description: "smartlife ou alexa" } }, []),
       async (params) => {
         const account = params["link"] as Account | undefined;
         if (account !== undefined) {
           if (!ACCOUNTS.includes(account)) throw new Error("link é smartlife ou alexa.");
+        }
+        // Com a conta a funcionar, os aparelhos novos entram sem código nem QR: o que há a fazer é procurá-los.
+        const already = account !== undefined && !wantsRelink(session.said?.()) && (await sources.linked())[account];
+        if (account !== undefined && !already) {
           await sources.open(account);
           return { opened: LABELS[account], next: "A pessoa termina no quadro que apareceu nesta conversa, na página do ASTRO. Não peça senhas nem códigos na conversa." };
         }
@@ -136,7 +151,7 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         const welcome = await sources.welcome();
         const { appliances, echoes, others } = await home(readHome);
         return {
-          accounts, new: welcome?.devices.length ? welcome.devices.map(({ name }) => name) : fresh, alexa_search: welcome?.alexa ?? "failed", devices: appliances.map(({ name, kind, available }) => ({ name, kind, available })), alexas: echoes.map(({ name }) => name),
+          ...(already ? { already_linked: LABELS[account!] } : {}), accounts, new: welcome?.devices.length ? welcome.devices.map(({ name }) => name) : fresh, ...(welcome?.back ? { back_online: welcome.back } : {}), alexa_search: welcome?.alexa ?? "failed", devices: appliances.map(({ name, kind, available }) => ({ name, kind, available })), alexas: echoes.map(({ name }) => name),
           ...(others.length ? { cannot_control: others } : {}),
         };
       }),

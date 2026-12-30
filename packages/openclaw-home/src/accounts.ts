@@ -86,6 +86,13 @@ export class Accounts {
 
   read(): Promise<House> { return withHome(this.#url, this.#admin, (send: Send) => readHome(send)); }
 
+  /** Que contas estão ligadas e a responder agora, sem esperar por nenhuma. */
+  async linked(): Promise<Record<Account, boolean>> {
+    const entries = await this.#http<Entry[]>("GET", ENTRY);
+    const on = (account: Account) => entries.some(({ domain, state }) => domain === DOMAINS[account] && state === "loaded");
+    return { smartlife: on("smartlife"), alexa: on("alexa") };
+  }
+
   /** Espera que a conta acabe de carregar e diz como ficou. */
   async health(account: Account): Promise<Health> {
     for (const end = Date.now() + 45_000; ;) {
