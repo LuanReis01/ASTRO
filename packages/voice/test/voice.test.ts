@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { decode, InputError, RATE, split } from "../src/audio.ts";
-import { once as sayOnce, type Engine } from "../src/engine.ts";
+import { once as sayOnce, trimmed, type Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
 import { ask, open } from "../src/client.ts";
 import { createVoiceServer } from "../src/server.ts";
@@ -17,6 +17,15 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 
 test("áudio curto não é cortado", () => {
   assert.equal(split(new Float32Array(20 * RATE)).length, 1);
+});
+
+test("de uma frase curta fica só a fala, sempre com o mesmo silêncio à volta", () => {
+  const said = (before: number, speech: number, after: number) => Float32Array.from({ length: (before + speech + after) * RATE },
+    (_, i) => (i >= before * RATE && i < (before + speech) * RATE ? 0.3 : 0.002) * Math.sin(i / 3));
+  const lengths = [said(0.2, 1, 0.3), said(2, 1, 1.5)].map((audio) => trimmed(audio)!.length / RATE);
+  for (const length of lengths) assert.ok(length > 1.6 && length < 1.8, `${length} s`);
+  assert.equal(trimmed(said(1, 0.2, 1)), undefined);
+  assert.equal(trimmed(new Float32Array(RATE)), undefined);
 });
 
 test("áudio longo é cortado nas pausas, sem perder amostras", () => {
@@ -94,6 +103,7 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
       if (audio.length > 4) throw new Error("não deu");
       return audio.length > 3 ? Float32Array.of(0.5, -2) : undefined;
     },
+    shortprint: async (audio) => audio.length > 2 ? Float32Array.of(1, 3) : undefined,
     speak: async (text, format) => Buffer.from(`${format}:${text}`),
     async *stream(text, signal) {
       yield Buffer.from("começo ");
@@ -114,6 +124,8 @@ test("o serviço responde, e distingue um áudio estragado de uma falha interna"
   assert.deepEqual([text, new Float32Array(Uint8Array.from(Buffer.from(voice!, "base64")).buffer)], ["Olá, João.", Float32Array.of(0.5, -2)]);
   assert.deepEqual(await heard("abcde"), { text: "Olá, João." }, "sem se conhecer a voz, percebe-se na mesma");
   assert.deepEqual(logged.splice(0), ["comparar vozes: não deu"]);
+  assert.deepEqual(new Float32Array(Uint8Array.from(await ask(path, "/voz", Buffer.from("abc"))).buffer), Float32Array.of(1, 3));
+  assert.equal((await ask(path, "/voz", Buffer.from("a"))).length, 0, "uma fala curta demais não tem voz");
   assert.equal(String(await ask(path, "/falar?formato=ogg", Buffer.from("Não é"))), "ogg:Não é");
   assert.equal(String(await ask(path, "/falar?formato=corrente", Buffer.from("curto"))), "começo fim");
   const long = await open(path, "/falar?formato=corrente", Buffer.from("longo"));
@@ -158,6 +170,7 @@ test("quando a pessoa continua a falar, a gravação de há pouco deixa de se tr
     voice: "faber",
     transcribe: (_audio, _called, signal) => new Promise((_ok, fail) => signal!.addEventListener("abort", () => { leave(); fail(signal!.reason); })),
     voiceprint: async () => undefined,
+    shortprint: async () => undefined,
     speak: async () => Buffer.alloc(0),
     async *stream() {},
   };

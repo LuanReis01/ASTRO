@@ -1,9 +1,11 @@
+import { noteOutside } from "@astro/policy";
 import type { Pool } from "pg";
 
 /** Regista as conversas que já leram conteúdo externo, onde o agente pode estar a ser manipulado. */
 export function createExposure(pool: Pool) {
   return {
     async markExposed(sessionId: string): Promise<void> {
+      noteOutside(sessionId);
       await pool.query("insert into memory.exposed_sessions (session_id) values ($1) on conflict do nothing", [sessionId]);
     },
     async isExposed(sessionId: string): Promise<boolean> {

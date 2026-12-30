@@ -44,7 +44,7 @@ export function VoiceTraining({ store, training, onClose }: { store: Store; trai
             <p className="phrase">{PHRASES[state.index]!.text}</p>
             <p>{state.again ?? PHRASES[state.index]!.hint}</p>
           </div>
-          <Meter training={training} />
+          <Meter level={training.level} />
           <p className="quiet">{state.speaking ? "Ouvindo…" : "Pode falar"}</p>
           <div className="choices"><button onClick={() => training.stop()}>Parar</button></div>
         </>
@@ -71,14 +71,14 @@ function result({ before, now, total }: { before: number; now: number; total: nu
 }
 
 /** O volume da voz, para se ver que o microfone está a ouvir. */
-function Meter({ training }: { training: Training }) {
+export function Meter({ level }: { level: () => number }) {
   const bar = useRef<HTMLMeterElement>(null);
   useEffect(() => {
     let frame = requestAnimationFrame(function draw() {
-      if (bar.current) bar.current.value = training.level();
+      if (bar.current) bar.current.value = level();
       frame = requestAnimationFrame(draw);
     });
     return () => cancelAnimationFrame(frame);
-  }, [training]);
+  }, [level]);
   return <meter ref={bar} min={0} max={1} aria-label="Volume da voz" />;
 }

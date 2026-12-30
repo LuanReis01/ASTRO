@@ -132,10 +132,8 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await ask(yes, { action: "read", path: "Documentos\\Contas\\luz.txt" }), /42 euros\. ç ã/);
     assert.match(await ask(yes, { action: "read", path: "Documentos/antigo.txt" }), /Olá/);
     const reader = await connect(no);
-    const before = reader.approvals.length;
     await reader.say("exposta", script("Lê e guarda", act({ action: "read", path: "Documentos/antigo.txt" }), { tool: "astro_memory_save", args: { content: "Gosta de chá", kind: "preference", origin: "user" } }));
-    assert.equal(reader.approvals.at(-1)?.pluginId, "astro-memory");
-    assert.ok(reader.approvals.length > before);
+    assert.deepEqual((await db.pool.query("select source_type from memory.facts")).rows, [{ source_type: "external" }]);
   });
 
   test("não sai das pastas autorizadas", async () => {

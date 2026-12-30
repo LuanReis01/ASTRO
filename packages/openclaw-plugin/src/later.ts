@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { isTalk } from "@astro/policy";
 import { readJson, writeJson } from "./file.ts";
 
 /** Um pedido a que ninguém respondeu, à espera de decisão. */
@@ -33,7 +34,7 @@ export class LaterList {
   #read(): Saved {
     const { waiting = [], decided = [] } = readJson<Partial<Saved>>(this.#path) ?? {};
     const since = this.#now() - KEEP_MS;
-    return { waiting: waiting.filter(({ askedAt }) => askedAt > since), decided: decided.filter(({ at }) => at > since) };
+    return { waiting: waiting.filter(({ askedAt, sessionKey }) => askedAt > since && isTalk(sessionKey)), decided: decided.filter(({ at }) => at > since) };
   }
 
   all(): readonly Later[] { return this.#read().waiting; }

@@ -1,6 +1,6 @@
 # 4. Autorização decidida fora do modelo
 
-**Estado:** aceite (2026-12-26)
+**Estado:** aceite (2026-12-26) O que o dono acabou de pedir por palavras suas deixou de perguntar no nível 1, e o nível 2 também se autoriza por voz: [decisão 48](0048-eu-autorizo.md).
 
 ## Contexto
 

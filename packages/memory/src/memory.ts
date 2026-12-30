@@ -65,6 +65,8 @@ export interface Saved {
   readonly fact: Fact;
   /** false: guardado, mas por agora só aparece na pesquisa por texto. */
   readonly indexed: boolean;
+  /** false: já havia um facto ativo com o mesmo texto. */
+  readonly isNew: boolean;
 }
 
 export interface SearchReply {
@@ -121,7 +123,7 @@ function dedupeKey(content: string): Buffer {
 }
 
 /** Guarda o facto ou, se já existir ativo com o mesmo texto, fica com a origem mais forte. */
-async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
+async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<{ row: Row; isNew: boolean }> {
   const key = dedupeKey(fact.content);
   const source = [fact.source.type, fact.source.ref ?? null, fact.confidence];
   /** Sem prazo novo fica o que havia. Se esse já passou, dizê-lo outra vez mostra que voltou a valer. */
@@ -138,7 +140,7 @@ async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
        select id, coalesce($1, id), $2, $3, $4, $5, $6, $7, $8, $9::date from new returning *`,
       [previous?.lineage_id ?? null, previous?.id ?? null, fact.kind ?? previous?.kind ?? "fact",
         fact.content, key, ...source, until(previous?.valid_until)]);
-    return created!;
+    return { row: created!, isNew: true };
   }
 
   if (previous) {
@@ -146,17 +148,17 @@ async function save(db: PoolClient, fact: Clean, previous?: Row): Promise<Row> {
     await db.query("update memory.facts set lineage_id = $1 where lineage_id = $2",
       [existing.lineage_id, previous.lineage_id]);
   }
-  if (TRUST[fact.source.type] < TRUST[existing.source_type]) return existing;
+  if (TRUST[fact.source.type] < TRUST[existing.source_type]) return { row: existing, isNew: false };
   const valid = until(existing.valid_until);
   if (TRUST[fact.source.type] === TRUST[existing.source_type]) {
     const { rows: [same] } = await db.query<Row>("update memory.facts set valid_until = $2::date where id = $1 returning *", [existing.id, valid]);
-    return same!;
+    return { row: same!, isNew: false };
   }
   const { rows: [promoted] } = await db.query<Row>(
     `update memory.facts set kind = $2, source_type = $3, source_ref = $4, confidence = $5, valid_until = $6::date
      where id = $1 returning *`,
     [existing.id, fact.kind ?? existing.kind, ...source, valid]);
-  return promoted!;
+  return { row: promoted!, isNew: false };
 }
 
 export class Memory {
@@ -188,7 +190,7 @@ export class Memory {
   /** Substitui um facto ativo. A versão anterior fica no histórico e sai da pesquisa. */
   async correct(id: string, input: NewFact): Promise<Saved> {
     const fact = clean(input);
-    const row = await transaction(this.#pool, async (db) => {
+    const saved = await transaction(this.#pool, async (db) => {
       const { rows: [old] } = await db.query<Row>(
         "update memory.facts set superseded_at = clock_timestamp() where id = $1 and superseded_at is null returning *",
         [id]);
@@ -198,7 +200,16 @@ export class Memory {
       }
       return save(db, fact, old);
     });
-    return this.#indexed(row);
+    return this.#indexed(saved);
+  }
+
+  /** Desfaz o último passo: apaga esta versão, se ainda for a atual, e volta a valer a que ela corrigiu. */
+  async takeBack(id: string): Promise<boolean> {
+    return transaction(this.#pool, async (db) => {
+      const { rows: [gone] } = await db.query<Row>("delete from memory.facts where id = $1 and superseded_at is null returning *", [id]);
+      if (gone?.supersedes) await db.query("update memory.facts set superseded_at = null where id = $1", [gone.supersedes]);
+      return gone !== undefined;
+    });
   }
 
   /** Todas as versões do facto, da mais recente para a mais antiga. */
@@ -268,8 +279,8 @@ export class Memory {
     }
   }
 
-  async #indexed(row: Row): Promise<Saved> {
-    return { fact: toFact(row), indexed: await this.#index([row]) };
+  async #indexed({ row, isNew }: { row: Row; isNew: boolean }): Promise<Saved> {
+    return { fact: toFact(row), indexed: await this.#index([row]), isNew };
   }
 
   async #index(rows: Row[]): Promise<boolean> {

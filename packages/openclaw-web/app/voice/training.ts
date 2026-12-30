@@ -1,8 +1,8 @@
 import type { Store } from "../store.ts";
-import { STEP, STEP_SECONDS } from "./detector.ts";
 import { openMicrophone, reason } from "./microphone.ts";
 import { endings, MODEL, Speech, wakes, type Step } from "./personal.ts";
-import { loudness, toWavBase64 } from "./sound.ts";
+import { toWavBase64 } from "./sound.ts";
+import { inSteps, Take } from "./take.ts";
 import { MAYBE, SURE } from "./voice.ts";
 import { afterName, spelling } from "./words.ts";
 
@@ -41,17 +41,7 @@ export type TrainingState =
   | { readonly kind: "learning" }
   | { readonly kind: "done"; readonly before: number; readonly now: number; readonly total: number };
 
-const inSteps = (seconds: number) => Math.round(seconds / STEP_SECONDS);
-const VOICE = 0.5;
-/** Som de antes da fala: o modelo precisa de um segundo para ter a palavra inteira na janela. */
-const BEFORE = inSteps(1.6);
-const SILENCE = inSteps(0.7);
-const SHORTEST = inSteps(0.16);
 const LONGEST_NAME = inSteps(1.8);
-const LONGEST = inSteps(8);
-/** Tempo para ler a frase seguinte, sem apanhar o fim da anterior. */
-const REST = inSteps(0.4);
-const TOO_QUIET = 0.2;
 
 interface Recording {
   readonly phrase: Phrase;
@@ -71,11 +61,7 @@ export class Training {
   #session: AbortController | undefined;
   #speech: Promise<Speech> | undefined;
   #recordings: Recording[] = [];
-  #kept: Step[] = [];
-  #spoke = 0;
-  #silence = 0;
-  #rest = 0;
-  #level = 0;
+  readonly #take = new Take();
 
   constructor(store: Store) { this.#store = store; }
 
@@ -84,7 +70,7 @@ export class Training {
     this.#watchers.add(watcher);
     return () => { this.#watchers.delete(watcher); };
   };
-  readonly level = (): number => this.#level;
+  readonly level = (): number => this.#take.level;
 
   #set(state: TrainingState): void {
     this.#state = state;
@@ -96,8 +82,7 @@ export class Training {
     this.#session?.abort();
     this.#session = undefined;
     this.#recordings = [];
-    this.#kept = [];
-    this.#level = 0;
+    this.#take.clear();
     this.#set({ kind: "ready", ...(problem && { problem }) });
   }
 
@@ -128,10 +113,9 @@ export class Training {
   }
 
   #next(index: number, again?: string): void {
-    this.#spoke = this.#silence = this.#rest = 0;
     if (index < PHRASES.length) return this.#set({ kind: "saying", index, speaking: false, ...(again && { again }) });
     this.#session?.abort();
-    this.#level = 0;
+    this.#take.clear();
     this.#set({ kind: "learning" });
     void this.#learn();
   }
@@ -139,41 +123,18 @@ export class Training {
   #hear(step: Step): void {
     const state = this.#state;
     if (state.kind !== "saying") return;
-    this.#level = loudness(step.audio);
-    this.#kept.push(step);
-    const talking = step.heard.voice >= VOICE;
-    if (!state.speaking) {
-      if (this.#kept.length > BEFORE) this.#kept.shift();
-      this.#rest += 1;
-      if (talking && this.#rest > REST) {
-        this.#spoke = 1;
-        this.#silence = 0;
-        this.#set({ ...state, speaking: true });
-      }
-      return;
-    }
-    if (talking) {
-      this.#spoke += 1;
-      this.#silence = 0;
-    } else this.#silence += 1;
-    if (this.#silence >= SILENCE || this.#spoke >= LONGEST) this.#finish(state.index);
-  }
-
-  #finish(index: number): void {
+    const { index } = state;
+    const taken = this.#take.hear(step);
+    if (taken === "speaking") return this.#set({ ...state, speaking: true });
+    if (taken === "nothing") return this.#next(index);
+    if (!taken) return;
     const phrase = PHRASES[index]!;
-    const recording = this.#kept;
-    this.#kept = recording.slice(-BEFORE);
-    // Um estalido ou uma tosse: continua à espera, sem incomodar.
-    if (this.#spoke < SHORTEST) return this.#next(index);
-    if (phrase.alone && this.#spoke > LONGEST_NAME) return this.#next(index, "Diga só “ASTRO”, sem mais nada.");
-    if (Math.max(...recording.map(({ audio }) => loudness(audio))) < TOO_QUIET) {
-      return this.#next(index, "Ouvi muito baixo. Fale mais alto ou chegue mais perto.");
-    }
-    const audio = new Float32Array(recording.length * STEP);
-    recording.forEach((step, i) => audio.set(step.audio, i * STEP));
+    const { steps, audio, spoke, quiet } = taken;
+    if (phrase.alone && spoke > LONGEST_NAME) return this.#next(index, "Diga só “ASTRO”, sem mais nada.");
+    if (quiet) return this.#next(index, "Ouvi muito baixo. Fale mais alto ou chegue mais perto.");
     // A VM transcreve e não guarda. Se falhar, treina-se na mesma, sem saber como ela escreve o nome.
     const heard = this.#store.hear(toWavBase64(audio), crypto.randomUUID()).then(({ text }) => text, () => undefined);
-    this.#recordings.push({ phrase, steps: recording, heard });
+    this.#recordings.push({ phrase, steps, heard });
     this.#next(index + 1);
   }
 
@@ -202,7 +163,6 @@ export class Training {
       await this.#store.savePersonal({ model: MODEL, weights, names });
       if (session !== this.#session) return;
       this.#recordings = [];
-      this.#kept = [];
       this.#set({ kind: "done", before, now, total: judged.length });
     } catch (error) {
       console.error(error);

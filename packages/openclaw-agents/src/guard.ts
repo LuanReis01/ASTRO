@@ -1,4 +1,4 @@
-import { agentOf, ask, isFromOwner, recordApproval, type ApprovalRequest } from "@astro/policy";
+import { agentOf, ask, isFromOwner, ownerAsked, recordApproval, type ApprovalRequest } from "@astro/policy";
 import { MOST_IN_ALL } from "./ahead.ts";
 import type { Run } from "./runs.ts";
 
@@ -41,6 +41,13 @@ const block = (reason: string): GuardResult => ({ block: true, blockReason: `AST
 const changes = (toolName: string, params: Readonly<Record<string, unknown>>) =>
   toolName === PLAN || (toolName === TASKS && params["action"] !== "list") || (toolName === PROJECTS && params["action"] !== "list" && params["action"] !== "read");
 
+/** O que se escreve na lista ou no projeto. Pedir um plano entrega o pedido a um agente, e esse pergunta-se sempre. */
+const textsOf = (toolName: string, params: Readonly<Record<string, unknown>>): readonly unknown[] | undefined => {
+  if (toolName === PROJECTS) return ["name", "goal", "note"].flatMap((name) => params[name] ?? []);
+  if (toolName !== TASKS || !Array.isArray(params["tasks"])) return undefined;
+  return params["tasks"].flatMap((task: Record<string, unknown> | null) => ["title", "notes", "project"].flatMap((name) => task?.[name] || []));
+};
+
 export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, runOf: (sessionKey: string | undefined) => Run | undefined) {
   /** O que um agente faz dentro do trabalho que lhe foi entregue. */
   const inside = ({ toolName, runId, toolCallId, sessionKey }: GuardCall): GuardResult | undefined => {
@@ -64,7 +71,8 @@ export function createGuard(isExposed: (sessionId: string) => Promise<boolean>, 
       if (!TOOLS.includes(toolName)) return undefined;
       if (toolCallId === undefined || !isFromOwner(call)) return block("só um pedido do próprio usuário pode fazer isto.");
       if (!changes(toolName, params)) return undefined;
-      if (sessionId !== undefined && !(await isExposed(sessionId))) {
+      const texts = textsOf(toolName, params);
+      if (texts && ownerAsked({ sessionId, runId, texts }) || sessionId !== undefined && !(await isExposed(sessionId))) {
         recordApproval(runId, toolCallId);
         return undefined;
       }

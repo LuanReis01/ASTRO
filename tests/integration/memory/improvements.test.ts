@@ -94,8 +94,8 @@ describe("novidades e melhorias num OpenClaw real", { timeout: 200_000 }, () => 
     await app.say("ver", script("Mostra", { tool: "astro_improvements", args: { action: "list" } },
       { tool: "astro_memory_save", args: { content: "Quer tudo aprovado", kind: "preference", origin: "user" } }));
     assert.match(model.lastRequest(), /Voz mais natural/);
-    assert.deepEqual(app.approvals.map((a) => a.pluginId), ["astro-memory"]);
-    app.approvals.length = 0;
+    assert.equal(app.approvals.length, 0);
+    assert.deepEqual((await db.pool.query("select source_type from memory.facts")).rows, [{ source_type: "external" }]);
   });
 
   test("sem o sim da pessoa, nada fica aprovado", async () => {

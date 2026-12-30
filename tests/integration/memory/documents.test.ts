@@ -113,8 +113,8 @@ describe("PDFs e fotos num OpenClaw real", { timeout: 180_000 }, () => {
       { tool: "astro_agenda_create", args: { kind: "reminder", content: "Pagar", in_minutes: 5 } }), body.id);
     assert.match(model.lastRequest(), /a senha e 1234/);
     assert.deepEqual(app.approvals.slice(before).map((a) => a.title),
-      ["ASTRO: olhar para a tela do PC?", "ASTRO: guardar isto como dito por você?", "ASTRO: marcar isto na agenda?"]);
-    assert.equal((await db.pool.query("select 1 from memory.facts")).rowCount, 0);
+      ["ASTRO: olhar para a tela do PC?", "ASTRO: marcar isto na agenda?"]);
+    assert.deepEqual((await db.pool.query("select source_type from memory.facts")).rows, [{ source_type: "external" }]);
     const heard = (await db.pool.query<{ message: string }>("select message from memory.heard")).rows.map((row) => row.message).join("\n");
     assert.doesNotMatch(heard, /a senha e 1234|olha o ecra/, "a revisão da conversa não vê o documento");
   });

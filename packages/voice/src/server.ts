@@ -9,7 +9,7 @@ const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_PENDING = 8;
 const TYPES: Readonly<Record<Format, string>> = { wav: "audio/wav", mp3: "audio/mpeg", ogg: "audio/ogg" };
 
-/** Serviço local: /transcrever recebe áudio e devolve texto, com `chamada` se deve começar pelo nome do ASTRO, e com `voz` devolve em JSON o texto e como é a voz de quem falou; /falar recebe texto e devolve áudio, inteiro ou, com `formato=corrente`, à medida que é dito. */
+/** Serviço local: /transcrever recebe áudio e devolve texto, com `chamada` se deve começar pelo nome do ASTRO, e com `voz` devolve em JSON o texto e como é a voz de quem falou; /voz recebe uma frase curta e devolve só como é a voz, em números, ou nada se não chegar; /falar recebe texto e devolve áudio, inteiro ou, com `formato=corrente`, à medida que é dito. */
 export function createVoiceServer(engine: Engine, log: (message: string) => void = console.error): Server {
   let pending = 0;
   return createServer(async (req, res) => {
@@ -20,7 +20,7 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
 
     if (req.method === "GET" && url.pathname === "/estado") return text(200, engine.voice);
     const format = url.searchParams.get("formato") ?? "mp3";
-    if (req.method !== "POST" || !["/transcrever", "/falar"].includes(url.pathname)) return text(404, "Pedido desconhecido.");
+    if (req.method !== "POST" || !["/transcrever", "/voz", "/falar"].includes(url.pathname)) return text(404, "Pedido desconhecido.");
     const live = format === "corrente" && url.pathname === "/falar";
     if (!live && !isFormat(format)) return text(400, `Formato desconhecido: ${format}`);
     if (pending >= MAX_PENDING) return text(503, "Há demasiados pedidos de voz à espera.");
@@ -50,6 +50,10 @@ export function createVoiceServer(engine: Engine, log: (message: string) => void
         });
         const [heard, voice] = await Promise.all([words, print]);
         reply(200, "application/json", JSON.stringify({ text: heard, voice: voice && Buffer.from(voice.buffer, voice.byteOffset, voice.byteLength).toString("base64") }));
+      }
+      else if (url.pathname === "/voz") {
+        const voice = await engine.shortprint(body);
+        reply(200, "application/octet-stream", voice ? Buffer.from(voice.buffer, voice.byteOffset, voice.byteLength) : "");
       }
       else if (live) {
         for await (const part of engine.stream(body.toString("utf8"), gone.signal)) {

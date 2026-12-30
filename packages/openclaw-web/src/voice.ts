@@ -17,7 +17,7 @@ const MAX_TICKETS = 50;
 const EARLY_MS = 2_000;
 
 const NOTES: Readonly<Record<string, string>> = {
-  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "envio de um e-mail decidido por voz", recusou: "envio de um e-mail decidido por voz",
+  engano: "voz por cima da resposta", interrompeu: "voz por cima da resposta", ignorou: "som sem o nome, numa conversa aberta", "outra-voz": "som sem o nome, numa conversa aberta", "sem-nome": "pareceu o nome, e a transcrição não o tem", autorizou: "pedido decidido por voz", recusou: "pedido decidido por voz", "voz-estranha": "tentativa de autorizar por voz",
 };
 
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "

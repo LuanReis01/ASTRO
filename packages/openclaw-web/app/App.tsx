@@ -12,8 +12,10 @@ import { Panel, VIEWS, type View } from "./Panel.tsx";
 import { Safety } from "./Safety.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
+import type { Enrol } from "./voice/enrol.ts";
 import type { Training } from "./voice/training.ts";
 import type { Voice } from "./voice/voice.ts";
+import { VoiceConsent } from "./VoiceConsent.tsx";
 import { VoiceTraining } from "./VoiceTraining.tsx";
 import { when } from "./words.ts";
 
@@ -33,6 +35,7 @@ interface Parts {
   readonly store: Store;
   readonly voice: Voice;
   readonly training: Training;
+  readonly enrol: Enrol;
   readonly alerts: Alerts;
 }
 
@@ -61,8 +64,9 @@ function Refused({ reason }: { reason: string }) {
   );
 }
 
-function Talk({ store, voice, training, alerts, state }: Parts & { state: State }) {
-  const [lesson, setLesson] = useState(false);
+function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state: State }) {
+  /** Um ecrã em que se lê em voz alta, para ele aprender. */
+  const [lesson, setLesson] = useState<"name" | "consent">();
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   /** Memória, tarefas, casa ou estado, no lugar da conversa. */
@@ -91,7 +95,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
   };
 
   useEffect(() => {
-    alerts.onOpen = () => { setLesson(false); setSafetyOpen(false); show(true); };
+    alerts.onOpen = () => { setLesson(undefined); setSafetyOpen(false); show(true); };
     return () => { alerts.onOpen = undefined; };
   });
 
@@ -103,8 +107,9 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
     addEventListener("pagehide", resume);
     return () => { removeEventListener("pagehide", resume); resume(); };
   }, [lesson, voice]);
-  if (lesson) return <VoiceTraining store={store} training={training} onClose={() => setLesson(false)} />;
-  if (safetyOpen) return <Safety store={store} state={state} onClose={() => setSafetyOpen(false)} />;
+  if (lesson === "name") return <VoiceTraining store={store} training={training} onClose={() => setLesson(undefined)} />;
+  if (lesson) return <VoiceConsent store={store} enrol={enrol} onClose={() => setLesson(undefined)} />;
+  if (safetyOpen) return <Safety store={store} state={state} onVoice={() => setLesson("consent")} onClose={() => setSafetyOpen(false)} />;
 
   const banners = (
     <>
@@ -148,7 +153,7 @@ function Talk({ store, voice, training, alerts, state }: Parts & { state: State 
           ))}
         </div>
       )}>
-        <button className="teach" onClick={() => { setListOpen(false); setLesson(true); }}>Treinar a minha voz</button>
+        <button className="teach" onClick={() => { setListOpen(false); setLesson("name"); }}>Treinar a minha voz</button>
         <button className="wide-button" onClick={() => { setListOpen(false); setSafetyOpen(true); }}>Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
         {!safety?.stopped && <button className="halt" disabled={!online} onClick={() => { setListOpen(false); void store.stopAll(); }}>Parar tudo</button>}
         <AlertsSwitch alerts={alerts} online={online} />

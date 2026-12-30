@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
-  appendAudit, decide, describe, describeAll, grant, isBrakeEngaged, recordApproval, RULES, UNANSWERED, type ApprovalRequest, type Rules, type ToolCall,
+  appendAudit, decide, describe, describeAll, grant, hasBankData, isBrakeEngaged, isTalk, ownerAsked, recordApproval, RULES, UNANSWERED, type ApprovalRequest, type Rules, type ToolCall,
 } from "@astro/policy";
 import type { Later } from "./later.ts";
 
@@ -10,6 +10,7 @@ export interface GateCall extends ToolCall {
   readonly runId?: string | undefined;
   readonly toolCallId?: string | undefined;
   readonly sessionKey?: string | undefined;
+  readonly sessionId?: string | undefined;
   /** Diz se a pessoa, ou o próprio pedido, já desistiu. */
   readonly signal?: AbortSignal | undefined;
 }
@@ -32,6 +33,10 @@ const TITLE_MAX = 80;
 /** Entre o PIN certo e a autorização passa um instante. */
 const UNLOCKED_MS = 60_000;
 const SEEN_MAX = 200;
+
+/** Mudar um compromisso pergunta-se sempre, menos quando o dono o acabou de pedir por palavras suas: só mexe no que é dele, e desfaz-se. */
+const wasAsked = ({ toolName, params, runId, sessionId }: GateCall) => toolName === "astro_calendar_change" && params["action"] === "update"
+  && ownerAsked({ sessionId, runId, texts: ["new_title", "location", "notes"].flatMap((name) => params[name] || []), about: params["event"] });
 
 const block = (reason: string): GateResult => ({ block: true, blockReason: `ASTRO: ${reason}` });
 
@@ -73,8 +78,8 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
   const seen = new Map<string, Seen>();
 
   const see = ({ toolName, params, runId, toolCallId, sessionKey, agent, signal }: GateCall, level: 1 | 2 | 3) => {
-    // O que não vem de uma conversa do dono, como uma tarefa agendada, não fica para depois.
-    if (!runId || !toolCallId || !sessionKey || agent || sessionKey.includes(":subagent:")) return;
+    // O que não vem de uma conversa do dono, como uma tarefa agendada ou um teste no terminal, não fica para depois.
+    if (!runId || !toolCallId || !isTalk(sessionKey) || agent || sessionKey.includes(":subagent:")) return;
     seen.set(idOf(runId, toolCallId), { toolName, params: structuredClone(params), level, sessionKey, signal });
     if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value!);
   };
@@ -127,6 +132,10 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
 
     /** Corre antes de todos os outros hooks. Uma exceção aqui bloqueia a chamada. */
     evaluate(call: GateCall): GateResult | undefined {
+      if (hasBankData(call.params)) {
+        record(call, null, "deny", "Dados bancários.");
+        return block("esta ação leva o número de uma conta ou de um cartão, e o usuário não quer que você use os dados bancários dele. Não insista.");
+      }
       const decision = decide(call, rules, stopped());
       const { toolCallId, runId } = call;
       const from = decision.outcome !== "deny" && toolCallId ? takeGranted(call) : undefined;
@@ -139,6 +148,11 @@ export function createGate(dataDir: string, { rules = RULES, keep }: { rules?: R
       record(call, decision.level, decision.outcome, "reason" in decision ? decision.reason : undefined);
 
       if (decision.outcome === "deny") return block(decision.reason);
+      if (toolCallId && decision.level === 2 && wasAsked(call)) {
+        record(call, 2, "confirm:asked");
+        recordApproval(runId, toolCallId);
+        return undefined;
+      }
       see(call, decision.level);
       if (decision.outcome === "allow") return undefined;
 

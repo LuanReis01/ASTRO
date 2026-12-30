@@ -14,7 +14,7 @@ const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
   elsewhere: "Outra janela já está ouvindo",
 };
 
-const ASKS = "Diga “pode enviar” ou “cancela”";
+const ASKS = "Diga “eu autorizo” ou “eu recuso”";
 
 /** Nestes estados basta a luz: sozinho no ecrã, o eclipse não leva legenda. Quem usa leitor de ecrã ouve-a na mesma. */
 const CLEAR: ReadonlySet<Mode> = new Set(["waiting", "open", "hearing", "thinking", "speaking"]);

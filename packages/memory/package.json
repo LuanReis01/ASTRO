@@ -5,6 +5,7 @@
   "type": "module",
   "exports": { ".": "./src/index.ts", "./bridge": "./src/bridge.ts", "./exposure": "./src/exposure.ts", "./habits": "./src/habits.ts" },
   "dependencies": {
+    "@astro/policy": "workspace:*",
     "@huggingface/tokenizers": "0.3.0",
     "onnxruntime-node": "1.31.1",
     "pg": "8.23.1"

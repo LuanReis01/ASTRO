@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AGENT_TOOLS, consumeApproval, decide, RULES } from "@astro/policy";
+import { AGENT_TOOLS, beginTurn, consumeApproval, decide, RULES } from "@astro/policy";
 import { CODE, createGuard, DOCUMENT, PLAN, READ, RESEARCH, RUN, TASKS } from "../src/guard.ts";
 import { Seen } from "../src/links.ts";
 import type { Run } from "../src/runs.ts";
@@ -66,4 +66,14 @@ test("a política dá a cada agente só o que é dele", () => {
   assert.equal(outcome(CODE, "programacao", { action: "write" }), "deny");
   for (const name of ["web_search", "astro_memory_search", "astro_pc"]) assert.equal(outcome(name, "programacao", { action: "run" }), "deny", name);
   for (const name of ["astro_memory_search", "sessions_list", "astro_mail_send", RESEARCH]) assert.equal(outcome(name, "pesquisa"), "deny", name);
+});
+
+test("numa conversa que já leu conteúdo externo, o que ele pede agora para a lista faz-se logo", async () => {
+  const guard = setup(true);
+  beginTurn("s", "compras", "Crie uma lista de compras com Coca-Cola Zero.");
+  const add = (title: string) => guard.before(main(TASKS, { action: "add", tasks: [{ title }] }, { runId: "compras" }));
+  assert.equal(await add("Comprar Coca-Cola Zero"), undefined);
+  assert.equal(consumeApproval("compras", "t"), true);
+  assert.ok((await add("Enviar o relatório ao Zé"))?.requireApproval);
+  assert.ok((await guard.before(main(PLAN, { task: "Lista de compras" }, { runId: "compras" })))?.requireApproval);
 });

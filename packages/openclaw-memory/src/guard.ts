@@ -1,4 +1,4 @@
-import { ask, isFromOwner, recordApproval, saidAlready, type ApprovalRequest } from "@astro/policy";
+import { ask, isFromOwner, ownerAsked, recordApproval, saidAlready, type ApprovalRequest } from "@astro/policy";
 
 /** Conversas que já leram conteúdo externo. */
 export interface Exposure {
@@ -76,11 +76,14 @@ export function createGuard(exposure: Exposure, saidIn: (sessionId: string) => r
       // A confirmação de esquecer é pedida pela política, que a classifica no nível 3.
       if (!inHisName) return undefined;
 
-      const hers = !teaches && sessionId !== undefined && saidAlready(params["content"], saidIn(sessionId));
+      const hers = !teaches && sessionId !== undefined
+        && (saidAlready(params["content"], saidIn(sessionId)) || ownerAsked({ sessionId, runId, texts: [params["content"]], order: false }));
       if (hers || sessionId !== undefined && !(await exposure.isExposed(sessionId))) {
         recordApproval(runId, toolCallId);
         return undefined;
       }
+      // Sem provas de que foi ela, um facto novo não se pergunta: guarda-se sem o nome dela (tools.ts).
+      if (toolName === "astro_memory_save") return undefined;
       return ask({ title: teaches ? "ASTRO: aprender este procedimento?" : "ASTRO: guardar isto como dito por você?", params, runId, toolCallId });
     },
   };
