@@ -100,6 +100,9 @@ export class Mouth {
   /** O que está a dizer e o que acabou de dizer, que ainda pode andar no ar. */
   get recent(): string { return `${this.#said} ${this.#lines[0]?.text ?? ""}`; }
 
+  /** A frase que está a dizer. */
+  get saying(): string { return this.#lines[0]?.text ?? ""; }
+
   prepare(text: string): Sound { return new Sound(this.#context, this.#synth, text); }
 
   say(text: string, ready?: Sound, onHeard?: () => void): void {

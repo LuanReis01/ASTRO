@@ -27,6 +27,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 600_000 }
   const browsers: Browser[] = [];
   const errors: string[] = [];
   const logs: string[] = [];
+  const island: Array<{ mode: string; text: string }> = [];
   let gw: Gateway;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let voice: Awaited<ReturnType<typeof startFakeVoice>>;
@@ -103,6 +104,11 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 600_000 }
     browsers.push(browser);
     const context = await browser.newContext(screen.options);
     page = await context.newPage();
+    // Como no PC, com a janela do ASTRO tapada por outra.
+    await page.addInitScript(() => { document.hasFocus = () => false; });
+    page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
+      if (String(payload).includes("astro.island.put")) island.push((JSON.parse(String(payload)) as { params: { mode: string; text: string } }).params);
+    }));
     watchErrors(page, serve.origin);
     await page.goto(`${serve.origin}/astro/`);
     await pair(page);
@@ -124,6 +130,13 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 600_000 }
     await until("dizer a resposta", () => voice.spoken.includes("Já são quase três da tarde."));
     const seconds = voice.heard[0]!.length / RATE;
     assert.ok(seconds > 1.4 && seconds < 7, `gravou ${seconds} s`);
+  });
+
+  test("o topo do ecrã do PC recebe o que ouviu e cada frase que diz, e depois fica vazio", async () => {
+    await until("esvaziar a ilha", () => island.at(-1)?.mode === "");
+    const seen = island.map(({ mode, text }) => `${mode}: ${text}`);
+    const wanted = ["hearing: Ouvindo…", "thinking: “que horas é a reunião?”", "speaking: Já são quase três da tarde.", "speaking: Ainda dá tempo de um café antes da reunião."];
+    assert.deepEqual(wanted.map((line) => seen.findIndex((one) => one.toLowerCase() === line.toLowerCase())).filter((at, i, all) => at < 0 || i > 0 && at <= all[i - 1]!), [], seen.join(" | "));
   });
 
   test("o modelo fica a saber que o pedido foi falado", () => {

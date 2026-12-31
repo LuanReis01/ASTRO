@@ -289,4 +289,32 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     }
     assert.match(last, /on\\*":true/);
   });
+
+  test("a ilha: só o PC registado a lê, só a página do dono a escreve, e “esconde a ilha” cala-a", async () => {
+    // No Linux, a chave fica por cifrar.
+    const key = Buffer.from(/<SS N="Password">([0-9a-f]+)</.exec(readFileSync(join(base, "acesso.xml"), "utf8"))![1]!, "hex").toString("utf16le");
+    const look = async (v?: string, bearer = key) => {
+      const answer = await fetch(`http://127.0.0.1:${gw.port}/astro/pc/ilha`, { method: "POST", headers: { authorization: `Bearer ${bearer}` }, body: JSON.stringify({ v }) });
+      return { status: answer.status, view: answer.status === 200 ? await answer.json() as { v: string; mode: string; text: string } : undefined };
+    };
+    assert.equal((await look(undefined, "uma-chave-inventada-qualquer")).status, 401);
+    const owner = await connect(yes);
+    const before = (await look()).view!;
+    assert.equal(before.mode, "");
+    const waiting = look(before.v);
+    await owner.request("astro.island.put", { mode: "speaking", text: "Não chove." });
+    const { v, ...shown } = (await waiting).view!;
+    assert.deepEqual(shown, { mode: "speaking", text: "Não chove." });
+    await assert.rejects(owner.request("astro.island.put", { mode: "outro", text: "x" }));
+    const guest = await pair(gw, { limited: true });
+    try { await assert.rejects(guest.request("astro.island.put", { mode: "speaking", text: "x" }), /scope|admin/); } finally { guest.close(); }
+
+    assert.match(await ask(yes, { action: "island", on: false }), /island[^a-z]+false/);
+    const hidden = (await look(v)).view!;
+    assert.equal(hidden.mode, "");
+    await owner.request("astro.island.put", { mode: "speaking", text: "Não chove." });
+    assert.equal((await look()).view!.mode, "");
+    assert.doesNotMatch(gw.log(), /Não chove/);
+    assert.match(await ask(yes, { action: "island", on: true }), /island[^a-z]+true/);
+  });
 });

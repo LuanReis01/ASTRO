@@ -13,6 +13,7 @@ import { registerDoor } from "./door.ts";
 import { savable } from "./files.ts";
 import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
+import { Island, readShown } from "./island.ts";
 import { look, Network } from "./network.ts";
 import { createGuard, createNetworkTool, NETWORK } from "./network-tool.ts";
 import { createSteps } from "./steps.ts";
@@ -29,7 +30,8 @@ const KEY = Symbol.for("astro.pc.hub");
 const HEALTH = Symbol.for("astro.pc.health");
 const HOME = Symbol.for("astro.pc.network");
 const COPY = Symbol.for("astro.pc.copy");
-const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy };
+const ISLAND = Symbol.for("astro.pc.island");
+const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy; [ISLAND]?: Island };
 
 const findIn = (sessionKey: string | undefined): Find => (wanted, exact) => sessionKey === undefined ? undefined : findDocument(sessionKey, wanted, exact);
 
@@ -53,9 +55,10 @@ export default definePluginEntry({
     const health = (shared[HEALTH] ??= new Health(join(dataDir, "saude.json"), zone));
     const network = (shared[HOME] ??= new Network(join(dataDir, "rede.json"), zone));
     const copy = (shared[COPY] ??= new Copy(join(dataDir, "copia.json"), hub, () => askOwn().files()));
+    const island = (shared[ISLAND] ??= new Island(join(dataDir, "ilha.json")));
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
-    registerDoor(api, hub, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
+    registerDoor(api, hub, island, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
 
     // Só a página do dono. Ligá-la põe a memória em texto simples no PC, e por isso não vem ligada.
     api.registerGatewayMethod("astro.pc.copy.get", ({ respond }) => respond(true, copy.view), { scope: "operator.admin" });
@@ -65,12 +68,20 @@ export default definePluginEntry({
       respond(true, copy.view);
     }, { scope: "operator.admin" });
 
+    // O que a página do dono quer ver no topo do ecrã do PC. Não fica guardado nem no registo.
+    api.registerGatewayMethod("astro.island.put", ({ params, respond }) => {
+      const shown = readShown(params);
+      if (!shown) return respond(false, undefined, { code: "INVALID_REQUEST", message: "Pedido inválido." });
+      island.show(shown);
+      respond(true, {});
+    }, { scope: "operator.admin" });
+
     api.registerTool({
       contextVersion: 2,
       create({ senderIsOwner, sessionId, sessionKey, runId, assertInvocationCurrent }) {
         // Sem um PC registado, o modelo nem vê a ferramenta. Uma tarefa agendada não é o dono.
         if (hub.name === undefined || senderIsOwner !== true || sessionId === undefined) return null;
-        return createTool(hub, { runId, sessionKey, find: findIn(sessionKey), assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health);
+        return createTool(hub, { runId, sessionKey, find: findIn(sessionKey), assertCurrent: assertInvocationCurrent, expose: () => markExposed(sessionId) }, health, island);
       },
     }, { names: [TOOL] });
 

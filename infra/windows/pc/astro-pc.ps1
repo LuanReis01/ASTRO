@@ -5,6 +5,7 @@ autorizado.json, na sua pasta. Não abre portas, não precisa de administrador e
   .\astro-pc.ps1 -Instalar -Endereco https://astro.exemplo.ts.net/astro/
   .\astro-pc.ps1 -Autorizar      Escolhe numa janela as aplicações que o ASTRO pode abrir e fechar
   .\astro-pc.ps1 -RedeDeCasa     Diz ao ASTRO que a rede onde o PC está agora é a de casa, a única que ele vê
+  .\astro-pc.ps1 -VerIlha        Mostra, durante uns segundos, a ilha que aparece no topo do ecrã quando se fala com o ASTRO
   .\astro-pc.ps1 -Remover
 Guia: infra/windows/pc/agir-no-pc.md
 #>
@@ -15,6 +16,9 @@ param(
   [Parameter(Mandatory, ParameterSetName = 'Autorizar')][switch]$Autorizar,
   [Parameter(Mandatory, ParameterSetName = 'RedeDeCasa')][switch]$RedeDeCasa,
   [Parameter(Mandatory, ParameterSetName = 'Remover')][switch]$Remover,
+  [Parameter(Mandatory, ParameterSetName = 'VerIlha')][switch]$VerIlha,
+  # Uma pasta onde guardar o desenho de cada estado.
+  [Parameter(ParameterSetName = 'VerIlha')][string]$Imagens,
   [string]$Base = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) (Join-Path 'ASTRO' 'pc')),
   [string]$Arranque = [Environment]::GetFolderPath('Startup'),
   # Regista e deixa tudo pronto, sem o arranque automático e sem abrir o agente.
@@ -1166,6 +1170,212 @@ function Send-Pedido($Cliente, [string]$Url, $Corpo, [hashtable]$Cabecalhos) {
   } finally { $resposta.Dispose(); $pedido.Dispose() }
 }
 
+# --- A ilha no topo do ecrã ---------------------------------------------------
+
+function New-Ilha {
+  Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
+  if (-not ('Astro.Topo' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System; using System.Runtime.InteropServices;
+namespace Astro {
+  public static class Topo {
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr z, int x, int y, int l, int a, uint f);
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int e);
+    // Os cliques passam através dela (0x20), não aparece no Alt+Tab (0x80) e nunca fica com o foco (0x08000000).
+    public static void Soltar(IntPtr h) { SetWindowLong(h, -20, GetWindowLong(h, -20) | 0x20 | 0x80 | 0x08000000); }
+    public static bool Solta(IntPtr h) { return (GetWindowLong(h, -20) & 0x080000A0) == 0x080000A0; }
+    public static void Subir(IntPtr h) { SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0013); }
+    // Um jogo em ecrã completo exclusivo ou uma apresentação.
+    public static bool Ocupado() { int e; return SHQueryUserNotificationState(out e) == 0 && (e == 3 || e == 4); }
+  }
+}
+'@
+  }
+  $janela = [Windows.Markup.XamlReader]::Parse(@'
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  Title="ASTRO na tela" WindowStyle="None" AllowsTransparency="True" Background="Transparent" Topmost="True" ShowInTaskbar="False"
+  ShowActivated="False" Focusable="False" IsHitTestVisible="False" ResizeMode="NoResize" SizeToContent="WidthAndHeight" Left="0" Top="-1000">
+  <Grid x:Name="Tudo" Opacity="0">
+    <Border Margin="28,12,28,32" CornerRadius="32" Background="#070506">
+      <Border.Effect><DropShadowEffect BlurRadius="24" ShadowDepth="5" Direction="270" Opacity="0.5" Color="Black"/></Border.Effect>
+    </Border>
+    <Border Margin="28,12,28,32" CornerRadius="32" Background="#070506" BorderBrush="#2A2220" BorderThickness="1" Padding="7,6,26,6" MinHeight="64">
+      <StackPanel Orientation="Horizontal">
+        <Image x:Name="Eclipse" Width="50" Height="50" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality">
+          <Image.Clip><EllipseGeometry Center="25,25" RadiusX="25" RadiusY="25"/></Image.Clip>
+          <Image.RenderTransform><TransformGroup><ScaleTransform x:Name="Escala"/><RotateTransform x:Name="Volta"/></TransformGroup></Image.RenderTransform>
+        </Image>
+        <TextBlock x:Name="Texto" Margin="13,0,0,1" VerticalAlignment="Center" MaxWidth="400" MaxHeight="42" LineHeight="21" LineStackingStrategy="BlockLineHeight"
+          FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="15" Foreground="#F6F1EE" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+    </Border>
+  </Grid>
+</Window>
+'@)
+  $imagem = New-Object Windows.Media.Imaging.BitmapImage
+  $imagem.BeginInit()
+  $imagem.CacheOption = 'OnLoad'
+  $imagem.StreamSource = New-Object IO.MemoryStream (, [Convert]::FromBase64String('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'))
+  $imagem.EndInit()
+  $janela.FindName('Eclipse').Source = $imagem
+  $punho = (New-Object Windows.Interop.WindowInteropHelper $janela).EnsureHandle()
+  [Astro.Topo]::Soltar($punho)
+  # Ao centro, em cima, no monitor principal. A largura muda com o texto.
+  $janela.add_SizeChanged({
+      $area = [Windows.SystemParameters]::WorkArea
+      $this.Left = $area.Left + ($area.Width - $this.ActualWidth) / 2
+      $this.Top = $area.Top
+    })
+  @{ Janela = $janela; Punho = $punho; Tudo = $janela.FindName('Tudo'); Eclipse = $janela.FindName('Eclipse'); Texto = $janela.FindName('Texto')
+    Escala = $janela.FindName('Escala'); Volta = $janela.FindName('Volta'); Modo = ''; Esconder = $null; Fechar = $null }
+}
+
+function New-Movimento([double]$De, [double]$Ate, [int]$Ms, [switch]$Vaivem, [switch]$Sempre) {
+  $um = New-Object Windows.Media.Animation.DoubleAnimation $De, $Ate, ([Windows.Duration][TimeSpan]::FromMilliseconds($Ms))
+  $um.AutoReverse = [bool]$Vaivem
+  if ($Sempre) { $um.RepeatBehavior = [Windows.Media.Animation.RepeatBehavior]::Forever }
+  $um
+}
+
+function Set-Ilha($Ilha, [string]$Modo, [string]$Texto) {
+  $agora = [DateTime]::UtcNow
+  if (-not $Modo -or [Astro.Topo]::Ocupado()) {
+    # A resposta fica o tempo de se acabar de ler.
+    if ($Ilha.Modo -and -not $Ilha.Esconder) { $Ilha.Esconder = $agora.AddMilliseconds($(if ($Modo) { 0 } elseif ($Ilha.Modo -ceq 'speaking') { 3000 } else { 400 })) }
+    return
+  }
+  $Ilha.Esconder = $null
+  $Ilha.Texto.Text = $Texto
+  $Ilha.Texto.Opacity = $(if ($Modo -ceq 'thinking') { 0.72 } else { 1 })
+  if ($Modo -ceq $Ilha.Modo) { return }
+  $fundo = [Windows.UIElement]::OpacityProperty
+  if (-not $Ilha.Modo) {
+    $Ilha.Fechar = $null
+    $Ilha.Janela.Show()
+    [Astro.Topo]::Subir($Ilha.Punho)
+    $Ilha.Tudo.BeginAnimation($fundo, (New-Movimento $Ilha.Tudo.Opacity 1 180))
+  }
+  $Ilha.Modo = $Modo
+  $tamanho = switch -CaseSensitive ($Modo) { 'speaking' { New-Movimento 1 1.1 420 -Vaivem -Sempre } 'hearing' { New-Movimento 1 1.05 900 -Vaivem -Sempre } default { $null } }
+  $Ilha.Escala.BeginAnimation([Windows.Media.ScaleTransform]::ScaleXProperty, $tamanho)
+  $Ilha.Escala.BeginAnimation([Windows.Media.ScaleTransform]::ScaleYProperty, $tamanho)
+  $Ilha.Volta.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $(if ($Modo -ceq 'thinking') { New-Movimento 0 360 2200 -Sempre }))
+  $Ilha.Eclipse.BeginAnimation($fundo, $(if ($Modo -ceq 'asks') { New-Movimento 1 0.55 700 -Vaivem -Sempre }))
+}
+
+# O que depende do tempo: apagar-se devagar e, depois, sair do ecrã.
+function Update-Ilha($Ilha) {
+  $agora = [DateTime]::UtcNow
+  if ($Ilha.Esconder -and $agora -ge $Ilha.Esconder) {
+    $Ilha.Esconder = $null; $Ilha.Modo = ''; $Ilha.Fechar = $agora.AddMilliseconds(300)
+    $Ilha.Tudo.BeginAnimation([Windows.UIElement]::OpacityProperty, (New-Movimento 1 0 250))
+  } elseif ($Ilha.Fechar -and $agora -ge $Ilha.Fechar) {
+    $Ilha.Fechar = $null
+    foreach ($p in 'ScaleX', 'ScaleY') { $Ilha.Escala.BeginAnimation([Windows.Media.ScaleTransform]::"$($p)Property", $null) }
+    $Ilha.Volta.BeginAnimation([Windows.Media.RotateTransform]::AngleProperty, $null)
+    $Ilha.Janela.Hide()
+  }
+}
+
+# Pergunta ao ASTRO o que mostrar. A resposta só vem quando muda, ou ao fim de 25 segundos.
+function Step-Ilha($E) {
+  Update-Ilha $E.Ilha
+  if ($E.Pedido) {
+    if (-not $E.Pedido.IsCompleted) { return }
+    $pedido = $E.Pedido; $E.Pedido = $null
+    try {
+      $resposta = $pedido.GetAwaiter().GetResult()
+      try {
+        if ([int]$resposta.StatusCode -ne 200) { throw "O ASTRO respondeu $([int]$resposta.StatusCode)." }
+        $veio = [Text.Encoding]::UTF8.GetString($resposta.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()) | ConvertFrom-Json
+      } finally { $resposta.Dispose() }
+      $E.V = [string]$veio.v; $E.Falhas = 0
+      Set-Ilha $E.Ilha ([string]$veio.mode) ([string]$veio.text)
+    } catch {
+      # Sem rede, com o ASTRO a reiniciar ou por atualizar.
+      $E.Falhas = [math]::Min(5, $E.Falhas + 1)
+      $E.Quando = [DateTime]::UtcNow.AddSeconds([math]::Min(60, [math]::Pow(2, $E.Falhas + 1)))
+      Set-Ilha $E.Ilha '' ''
+    }
+  }
+  if ([DateTime]::UtcNow -lt $E.Quando) { return }
+  $novo = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Post), "$($E.Endereco)pc/ilha"
+  foreach ($nome in $E.Cabecalhos.Keys) { $null = $novo.Headers.TryAddWithoutValidation($nome, $E.Cabecalhos[$nome]) }
+  $novo.Content = New-Object Net.Http.StringContent (ConvertTo-Json @{ v = $E.V } -Compress)
+  $E.Pedido = $E.Cliente.SendAsync($novo)
+}
+
+function Watch-Ilha([string]$Endereco, [hashtable]$Cabecalhos) {
+  $global:AstroIlha = @{ Ilha = New-Ilha; Cliente = New-Cliente; Endereco = $Endereco; Cabecalhos = $Cabecalhos; V = ''; Pedido = $null; Falhas = 0; Quando = [DateTime]::MinValue }
+  $relogio = New-Object Windows.Threading.DispatcherTimer
+  $relogio.Interval = [TimeSpan]::FromMilliseconds(80)
+  $relogio.add_Tick({ Step-Ilha $global:AstroIlha })
+  $relogio.Start()
+  [Windows.Threading.Dispatcher]::Run()
+}
+
+# Num fio à parte: o agente cumpre uma ordem de cada vez, e a ilha não pode esperar por ele.
+function Open-Ilha([string]$Endereco, [hashtable]$Cabecalhos) {
+  $espaco = [Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
+  $espaco.ApartmentState = 'STA'; $espaco.ThreadOptions = 'ReuseThread'
+  $espaco.Open()
+  $quem = [PowerShell]::Create()
+  $quem.Runspace = $espaco
+  $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http`n"
+  foreach ($nome in 'New-Cliente', 'New-Ilha', 'New-Movimento', 'Set-Ilha', 'Update-Ilha', 'Step-Ilha', 'Watch-Ilha') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
+  $null = $quem.AddScript("param(`$Endereco, `$Cabecalhos)`n$guiao`nWatch-Ilha `$Endereco `$Cabecalhos").AddArgument($Endereco).AddArgument($Cabecalhos)
+  @{ Quem = $quem; Vez = $quem.BeginInvoke() }
+}
+
+function Wait-Ilha($Ilha, [int]$Ms) {
+  $quadro = New-Object Windows.Threading.DispatcherFrame
+  $fim = [DateTime]::UtcNow.AddMilliseconds($Ms)
+  $relogio = New-Object Windows.Threading.DispatcherTimer
+  $relogio.Interval = [TimeSpan]::FromMilliseconds(40)
+  $global:AstroEspera = @{ Ilha = $Ilha; Quadro = $quadro; Fim = $fim }
+  $relogio.add_Tick({ Update-Ilha $global:AstroEspera.Ilha; if ([DateTime]::UtcNow -ge $global:AstroEspera.Fim) { $this.Stop(); $global:AstroEspera.Quadro.Continue = $false } })
+  $relogio.Start()
+  [Windows.Threading.Dispatcher]::PushFrame($quadro)
+}
+
+# Mostra a ilha em cada estado, sem falar com o ASTRO. Com -Imagens, guarda o que desenhou e diz as medidas.
+function Show-Ilha([string]$Pasta) {
+  $ilha = New-Ilha
+  $casos = @(
+    @('hearing', 'Ouvindo…'), @('thinking', '“O que eu tenho hoje?”'), @('speaking', 'O senhor tem dentista às 15h. Amanhã o dia está livre.'),
+    @('asks', 'Diga “eu autorizo” ou “eu recuso”'),
+    @('speaking', 'Uma frase comprida, daquelas que não cabem em duas linhas, tem de acabar em reticências, em vez de tapar metade da tela a quem está trabalhando no computador.')
+  )
+  $medidas = @(foreach ($i in 0..($casos.Count - 1)) {
+      Set-Ilha $ilha $casos[$i][0] $casos[$i][1]
+      Wait-Ilha $ilha $(if ($Pasta) { 500 } else { 2500 })
+      $area = [Windows.SystemParameters]::WorkArea; $j = $ilha.Janela
+      $canto = $null
+      if ($Pasta) {
+        $foto = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($j.ActualWidth * 2)), ([int]($j.ActualHeight * 2)), 192, 192, ([Windows.Media.PixelFormats]::Pbgra32)
+        $foto.Render($ilha.Tudo)
+        # Onde estaria o canto da imagem, fora da cápsula: só pode haver sombra.
+        $cor = New-Object byte[] 4
+        $foto.CopyPixels((New-Object Windows.Int32Rect 73, 39, 1, 1), $cor, 4, 0)
+        $canto = $cor[3]
+        $png = New-Object Windows.Media.Imaging.PngBitmapEncoder
+        $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($foto))
+        $ficheiro = [IO.File]::Create((Join-Path $Pasta "ilha-$($i + 1)-$($casos[$i][0]).png"))
+        try { $png.Save($ficheiro) } finally { $ficheiro.Dispose() }
+      }
+      [ordered]@{
+        modo = $casos[$i][0]; visivel = $j.IsVisible; ativa = $j.IsActive; solta = [Astro.Topo]::Solta($ilha.Punho); largura = [math]::Round($j.ActualWidth); altura = [math]::Round($j.ActualHeight)
+        topo = $j.Top - $area.Top; canto = $canto; desvio = [math]::Round(($j.Left + $j.ActualWidth / 2) - ($area.Left + $area.Width / 2), 1)
+      }
+    })
+  Set-Ilha $ilha '' ''
+  Wait-Ilha $ilha 3600
+  ConvertTo-Json @{ estados = [object[]]$medidas; escondida = -not $ilha.Janela.IsVisible } -Depth 4 -Compress
+  $ilha.Janela.Close()
+}
+
 function Start-Agente {
   $novo = $false
   $unico = New-Object Threading.Mutex $true, "ASTRO.PC.$(($Base -replace '[^\w]', '_'))", ([ref]$novo)
@@ -1177,8 +1387,15 @@ function Start-Agente {
   $cliente = New-Cliente
   Write-Registo 'Agente aberto.'
   $espera = 0; $resposta = $null
+  # Sem a ilha, o agente faz o resto na mesma.
+  $ilha = if ($NoWindows) { try { Open-Ilha $endereco $cabecalhos } catch { Write-Registo "Não consegui abrir a ilha: $($_.Exception.GetBaseException().Message)" } }
   try {
     while ($true) {
+      if ($ilha -and $ilha.Vez.IsCompleted) {
+        $razao = try { $null = $ilha.Quem.EndInvoke($ilha.Vez); 'acabou' } catch { $_.Exception.GetBaseException().Message }
+        Write-Registo "A ilha fechou-se: $razao"
+        $ilha = $null
+      }
       try {
         $sair = $null -ne $script:Depois
         $veio = Send-Pedido $cliente "$($endereco)pc/esperar" @{ answer = $resposta; leaving = $sair } $cabecalhos
@@ -1367,6 +1584,12 @@ if ($RedeDeCasa) {
   $texto = if (Set-Casa) { 'Pronto. O ASTRO passa a ver os aparelhos desta rede, e só desta.' } else { 'Não encontrei o router. Confirma que o PC está ligado à rede de casa.' }
   if ($SemJanela) { Write-Host $texto; return }
   $null = (New-Object -ComObject WScript.Shell).Popup($texto, 0, 'ASTRO', 64)
+  return
+}
+
+if ($VerIlha) {
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Show-Ilha $Imagens
   return
 }
 

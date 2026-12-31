@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { sameOwner } from "@astro/openclaw-web/owner";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { Answer, Hub } from "./hub.ts";
+import type { Island } from "./island.ts";
 
 const MAX_BODY = 1_000_000;
 const PER_MINUTE = 10;
@@ -28,7 +29,7 @@ function answerOf(value: unknown): Answer | undefined {
  * Por onde o agente do Windows fala com o ASTRO. É sempre o PC a ligar para fora, por isso nada
  * escuta no PC. `registar` só serve aparelhos da conta Tailscale do dono; o resto pede a chave dada ali.
  */
-export function registerDoor(api: OpenClawPluginApi, hub: Hub, path: string, socket: string): void {
+export function registerDoor(api: OpenClawPluginApi, hub: Hub, island: Island, path: string, socket: string): void {
   let window = 0;
   let count = 0;
   const route = (name: string, handle: (req: IncomingMessage, res: ServerResponse) => Promise<{ status: number; body?: object | undefined }>) =>
@@ -83,5 +84,14 @@ export function registerDoor(api: OpenClawPluginApi, hub: Hub, path: string, soc
     res.once("close", () => gone.abort());
     const order = await hub.next(answer, gone.signal);
     return order ? { status: 200, body: order } : { status: 204 };
+  });
+
+  // À parte das ordens: uma tarefa demorada não pode atrasar o que se vê no ecrã.
+  route("ilha", async (req, res) => {
+    if (!known(req)) return { status: 401 };
+    const { v } = await read(req);
+    const gone = new AbortController();
+    res.once("close", () => gone.abort());
+    return { status: 200, body: await island.next(v, gone.signal) };
   });
 }
