@@ -286,6 +286,28 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await shot(pc.page, "pc-documentos");
   });
 
+  test("uma mensagem de WhatsApp fica pronta na página, com a conversa aberta ou fechada, e é a pessoa que a envia", async () => {
+    const card = (page: Page) => page.getByRole("region", { name: "Mensagem para Ana" }).filter({ visible: true });
+    const text = "Oi, Ana! Chego às 8h & levo o vinho.";
+    await write(pc.page, script("Manda uma mensagem à Ana", { tool: "astro_message", args: { text, name: "Ana", phone: "+351 912 345 678" } }));
+    await card(pc.page).waitFor();
+    await idle(pc.page);
+    await card(pc.page).getByText(text).waitFor();
+    await card(pc.page).getByText("+351912345678, por enviar").waitFor();
+    const link = card(pc.page).getByRole("link", { name: "Abrir no WhatsApp" });
+    assert.equal(await link.getAttribute("href"), `https://wa.me/351912345678?text=${encodeURIComponent(text)}`);
+    assert.equal(await link.getAttribute("target"), "_blank");
+    await shot(pc.page, "pc-mensagem");
+    const { page } = iphone;
+    await card(page).waitFor();
+    await closeTalk(page);
+    await card(page).getByRole("link", { name: "Abrir no WhatsApp" }).waitFor();
+    await shot(page, "iphone-mensagem");
+    await card(page).getByRole("button", { name: "Fechar", exact: true }).click();
+    assert.equal(await card(page).count(), 0);
+    await openTalk(page);
+  });
+
   test("um documento feito pelo ASTRO vê-se e baixa-se no PC, e partilha-se no iPhone", async () => {
     const card = (page: Page) => page.getByRole("region", { name: "Documento: Despesas de dezembro.xlsx" });
     const content = "| Dia | O quê | Valor |\n|---|---|---|\n| 02/12/2026 | Supermercado | 84,35 € |\n| 05/12/2026 | Renda | 750 € |\n| 20/12/2026 | Telemóvel | 15,99 € |\n| | **Total** | **=SUM()** |";

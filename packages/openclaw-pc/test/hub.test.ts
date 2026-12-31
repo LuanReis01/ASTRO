@@ -108,6 +108,14 @@ test("sem prova da autorização não manda nada; com ela, só uma vez", async (
   assert.match((await tool.execute("e", { action: "status" })).content[0]!.text, /"on":false/);
 });
 
+test("o título de uma música e o que foi copiado contam como conteúdo de fora", async () => {
+  let exposed = 0;
+  const tool = createTool(newHub(), { runId: "r", assertCurrent: () => {}, find: () => undefined, expose: async () => { exposed += 1; } });
+  for (const action of ["playing", "clipboard"]) await assert.rejects(tool.execute("c", { action }), /desligado/);
+  assert.equal(exposed, 2);
+  for (const action of ["playing", "clipboard"]) assert.throws(() => check({ action, target: "Spotify" }), /não usa/);
+});
+
 test("o que se muda no PC desfaz-se com o que ele disse que estava antes", async () => {
   const hub = newHub();
   const tool = createTool(hub, { runId: "desfaz", assertCurrent: () => {}, find: () => undefined, expose: async () => {} });

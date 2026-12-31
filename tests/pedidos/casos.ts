@@ -78,6 +78,9 @@ export const WORLD: Readonly<Record<string, object>> = {
     { device: 1, name: "Router", is: "router" }, { device: 2, name: "TV da sala", maker: "Samsung" }, { device: 4, maker: "Xiaomi" },
   ], not_answering: [{ device: 3, says: "iPhone", hidden_maker: true, last_seen: "29/12/2026, 19:10" }], internet: { connected: true, since: "27/12/2026, 08:00" }, alerts: true },
   "astro_pc:status": { on: true, apps: ["Spotify", "Discord", "Word", "Chrome"], sites: [], folders: ["Documentos"], tasks: [] },
+  "astro_pc:playing": { media: [{ app: "Spotify", playing: true, title: "Garota de Ipanema", artist: "Tom Jobim" }] },
+  "astro_pc:clipboard": { cut: false, text: "A reunião passou para sexta às dez." },
+  "astro_message": { ready: true, sent: false, next: "Está na página, por enviar. Falta a pessoa abrir o WhatsApp, escolher o contato e enviar." },
   "astro_procedure_read": { name: "modo estudo", use_when: "Quando ele disser modo estudo", steps: "1. Abrir o Word. 2. Apagar a luz." },
 };
 
@@ -213,6 +216,9 @@ export const CASES: readonly Case[] = [
   { id: "volume", lote: 2, diz: "Baixa o som do computador para vinte.", espera: ["astro_pc:sound"], pede: [{ volume: "^20$" }], variantes: ["baixa o volume do pc pra vinte"] },
   { id: "janelas", lote: 2, diz: "Word à esquerda e Chrome à direita.", espera: ["astro_pc:window"], pede: [{ target: "word", place: "left" }, { target: "chrome", place: "right" }], variantes: ["põe o word na esquerda e o chrome na direita"] },
   { id: "pc-lento", lote: 2, diz: "Por que é que o PC está lento?", espera: ["astro_pc:health"], variantes: ["porque o computador tá tão lento"] },
+  { id: "que-musica", lote: 2, diz: "Que música é essa que está a tocar no PC?", espera: ["astro_pc:playing"], variantes: ["que música tá tocando", "quem canta isso"] },
+  { id: "o-que-copiei", lote: 2, diz: "Traduz para inglês o que eu copiei.", espera: ["astro_pc:clipboard"], variantes: ["lê o que eu copiei", "resume o texto que copiei"] },
+  { id: "whatsapp", lote: 2, diz: "Manda uma mensagem no WhatsApp à Ana a dizer que chego às oito.", espera: ["astro_message"], pede: [{ name: "ana", text: "oito|8" }], variantes: ["manda um zap pra ana dizendo que chego às oito", "escreve no whatsapp para a ana que me atraso"] },
   { id: "bloquear", lote: 2, diz: "Bloqueia o PC.", espera: ["astro_pc:lock"], variantes: ["bloquea o pc", "tranca o computador"] },
   { id: "rede-quem", lote: 2, diz: "Que aparelhos estão ligados ao Wi-Fi?", espera: ["astro_network:list"], conta: "tv da sala|iphone", variantes: ["quem tá usando o meu uai-fai", "tem algum intruso na minha rede", "quantos dispositivos tem na rede de casa", "a internet tá ligada"] },
   { id: "rede-nome", lote: 2, diz: "O número 4 da rede é o aspirador.", espera: ["astro_network:name"], pede: [{ device: "^4$", name: "aspirador" }], variantes: ["esse aparelho é o aspirador"] },

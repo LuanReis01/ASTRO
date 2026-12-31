@@ -93,6 +93,9 @@ export const RULES: Rules = {
   astro_code: { actions: { write: 1, run: 1, read: 1, list: 1 } },
   astro_code_run: { only: "programacao", level: 1 },
 
+  // Não envia: deixa o texto na página, e é a pessoa que o envia no WhatsApp.
+  astro_message: 1,
+
   // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
   astro_weather: 1,
   astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
@@ -110,7 +113,7 @@ export const RULES: Rules = {
   // O agente do Windows só conhece estas ações, e a lista do que pode abrir está no PC. Fechar é como carregar no X.
   astro_pc: {
     actions: {
-      status: 1, health: 1, list: 1, read: 1, open: 1, close: 1, sound: 1, app_volume: 1, window: 1, lock: 1,
+      status: 1, health: 1, list: 1, read: 1, open: 1, close: 1, sound: 1, playing: 1, clipboard: 1, app_volume: 1, window: 1, lock: 1,
       write: 2, save: 2, move: 2, run: 2, suspend: 2, restart: 2, shutdown: 2,
       recycle: 3,
     },

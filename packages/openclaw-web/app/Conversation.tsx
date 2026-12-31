@@ -4,8 +4,9 @@ import { Sent } from "./Documents.tsx";
 import type { Doc } from "./files.ts";
 import { HomeLinkCard } from "./HomeLink.tsx";
 import { Mark } from "./Logo.tsx";
-import { byTurn } from "./made-by.ts";
+import { byTurn, draftsByTurn } from "./made-by.ts";
 import { Made } from "./Made.tsx";
+import { Message as Unsent } from "./Message.tsx";
 import { Rich } from "./Rich.tsx";
 import type { State, Store } from "./store.ts";
 import type { Entry } from "./transcript.ts";
@@ -15,13 +16,14 @@ const NEAR_END = 80;
 
 /** Sem `cards`, os pedidos à pessoa estão a ser mostrados noutro sítio. */
 export function Conversation({ store, state, cards }: { store: Store; state: State; cards: boolean }) {
-  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, homeLink, safety } = state;
+  const { entries, outgoing, run, approvals, loading, older, problem, current, link, documents, drafts, homeLink, safety } = state;
   const sent = useMemo(() => {
     const bySend = new Map<string, Doc[]>();
     for (const doc of documents) if (doc.sendId) bySend.set(doc.sendId, [...bySend.get(doc.sendId) ?? [], doc]);
     return bySend;
   }, [documents]);
   const made = useMemo(() => byTurn(entries, documents), [entries, documents]);
+  const unsent = useMemo(() => draftsByTurn(entries, drafts), [entries, drafts]);
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const lastTop = useRef(0);
@@ -86,6 +88,7 @@ export function Conversation({ store, state, cards }: { store: Store; state: Sta
             <Fragment key={entry.id}>
               <Message entry={entry} store={store} docs={entry.sendId === undefined ? undefined : sent.get(entry.sendId)} />
               {made.get(entry.id)?.map((doc) => <Made key={doc.id} store={store} doc={doc} />)}
+              {unsent.get(entry.id)?.map((draft) => <Unsent key={draft.id} draft={draft} />)}
             </Fragment>
           ))}
           {outgoing.map(({ id, text, docs, failed }) => (

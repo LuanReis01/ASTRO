@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Doc } from "./files.ts";
-import { byTurn } from "./made-by.ts";
+import { byTurn, draftsByTurn } from "./made-by.ts";
+import { Message } from "./Message.tsx";
 import { Rich } from "./Rich.tsx";
 import type { State, Store } from "./store.ts";
 
@@ -82,11 +83,18 @@ export function Made({ store, doc, onClose }: { store: Store; doc: Doc; onClose?
   );
 }
 
-/** Quem falou sem abrir a conversa também recebe o documento. */
-export function FreshlyMade({ store, state: { entries, documents } }: { store: Store; state: State }) {
+/** Quem falou sem abrir a conversa também recebe o documento ou a mensagem por enviar. */
+export function FreshlyMade({ store, state: { entries, documents, drafts } }: { store: Store; state: State }) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const last = entries.at(-1);
   const docs = (last ? byTurn(entries, documents).get(last.id) ?? [] : []).filter(({ id, made }) => !closed.has(id) && Date.now() - made!.at < FRESH_MS);
-  if (!docs.length) return null;
-  return <div className="needs">{docs.map((doc) => <Made key={doc.id} store={store} doc={doc} onClose={() => setClosed(new Set([...closed, doc.id]))} />)}</div>;
+  const messages = (last ? draftsByTurn(entries, drafts).get(last.id) ?? [] : []).filter(({ id, at }) => !closed.has(id) && Date.now() - at < FRESH_MS);
+  if (!docs.length && !messages.length) return null;
+  const close = (id: string) => setClosed(new Set([...closed, id]));
+  return (
+    <div className="needs">
+      {docs.map((doc) => <Made key={doc.id} store={store} doc={doc} onClose={() => close(doc.id)} />)}
+      {messages.map((draft) => <Message key={draft.id} draft={draft} onClose={() => close(draft.id)} />)}
+    </div>
+  );
 }

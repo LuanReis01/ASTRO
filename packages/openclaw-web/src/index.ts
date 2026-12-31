@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { registerAuthorizer } from "./authorizer.ts";
 import { registerEntry } from "./entry.ts";
+import { registerMessages } from "./message.ts";
 import { createPages } from "./pages.ts";
 import { registerPersonal } from "./personal.ts";
 import { registerVoice } from "./voice.ts";
@@ -21,6 +22,7 @@ export default definePluginEntry({
     // Sem Tailscale nesta máquina, a página continua a ligar-se por código.
     registerEntry(api, "/astro/entrar", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
     registerPersonal(api);
+    registerMessages(api);
     const socket = process.env["ASTRO_VOICE_SOCKET"];
     if (socket) {
       registerVoice(api, "/astro/voz", socket);

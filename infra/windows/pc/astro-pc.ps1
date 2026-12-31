@@ -912,6 +912,59 @@ function Invoke-Som($P) {
   [ordered]@{ volume = [Astro.Som]::Ler(); before = $antes }
 }
 
+# Uma chamada do Windows que só responde mais tarde. O PowerShell não sabe esperar por elas sozinho.
+function Wait-Resposta($Pedido, [type]$Tipo) {
+  $esperar = [WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
+  } | Select-Object -First 1
+  $tarefa = $esperar.MakeGenericMethod($Tipo).Invoke($null, @($Pedido))
+  if (-not $tarefa.Wait(5000)) { throw 'O Windows não respondeu a tempo.' }
+  $tarefa.Result
+}
+
+# O mesmo que o Windows mostra ao lado do volume. Não usa contas: é a própria aplicação que diz o que toca.
+function Invoke-ATocar {
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Add-Type -AssemblyName System.Runtime.WindowsRuntime
+  $gestores = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager, Windows.Media.Control, ContentType = WindowsRuntime]
+  $dados = [Windows.Media.Control.GlobalSystemMediaTransportControlsSessionMediaProperties, Windows.Media.Control, ContentType = WindowsRuntime]
+  $gestor = Wait-Resposta ($gestores::RequestAsync()) $gestores
+  $curto = { param($Texto) $limpo = "$Texto".Trim(); if ($limpo.Length -gt 200) { $limpo.Substring(0, 200) } else { $limpo } }
+  $falha = $null
+  $tudo = @(foreach ($sessao in $gestor.GetSessions()) {
+    # Uma aplicação pode fechar-se a meio: ficam as outras.
+    try {
+      $estado = "$($sessao.GetPlaybackInfo().PlaybackStatus)"
+      if ($estado -cnotin 'Playing', 'Paused') { continue }
+      $faixa = Wait-Resposta ($sessao.TryGetMediaPropertiesAsync()) $dados
+      # "Spotify.exe", ou "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify" se vier da Store.
+      $uma = [ordered]@{ app = (& $curto (($sessao.SourceAppUserModelId -replace '^.*!', '') -replace '\.exe$', '')); playing = $estado -ceq 'Playing'; title = & $curto $faixa.Title }
+      if ($faixa.Artist) { $uma.artist = & $curto $faixa.Artist }
+      if ($uma.title) { [pscustomobject]$uma }
+    } catch { $falha = $_ }
+  })
+  if ($falha -and -not $tudo.Count) { throw $falha }
+  [ordered]@{ media = [object[]]@($tudo | Sort-Object playing -Descending | Select-Object -First 5) }
+}
+
+# O que a pessoa copiou, só quando ela pede. Os gestores de senhas marcam o que copiam, e isso não sai do PC.
+function Invoke-Copiado {
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Add-Type -AssemblyName System.Windows.Forms
+  $dados = [Windows.Forms.Clipboard]::GetDataObject()
+  if (-not $dados -or -not @($dados.GetFormats()).Count) { throw 'Não há nada copiado.' }
+  $historia = $dados.GetData('CanIncludeInClipboardHistory')
+  $escondido = $historia -is [IO.MemoryStream] -and $historia.Length -ge 4 -and [BitConverter]::ToInt32($historia.ToArray(), 0) -eq 0
+  if ($escondido -or $dados.GetDataPresent('ExcludeClipboardContentFromMonitorProcessing') -or $dados.GetDataPresent('Clipboard Viewer Ignore')) {
+    throw 'O programa de onde isso foi copiado marcou como secreto. Não leio.'
+  }
+  $texto = "$($dados.GetData([Windows.Forms.DataFormats]::UnicodeText))"
+  if (-not $texto.Trim()) { throw 'O que está copiado não é texto.' }
+  $cortado = $texto.Length -gt $MAX_TEXTO
+  if ($cortado) { $texto = $texto.Substring(0, $MAX_TEXTO) }
+  [ordered]@{ cut = $cortado; text = $texto }
+}
+
 function New-PastaDe([string]$Caminho) {
   $pasta = Split-Path -Parent $Caminho
   if (-not (Test-Path -LiteralPath $pasta)) { [IO.Directory]::CreateDirectory($pasta) | Out-Null }
@@ -1075,6 +1128,8 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'open' { Invoke-Abrir $P; break }
     'close' { Invoke-Fechar $P; break }
     'sound' { Invoke-Som $P; break }
+    'playing' { Invoke-ATocar; break }
+    'clipboard' { Invoke-Copiado; break }
     'window' { Invoke-Janela $P; break }
     'app_volume' { Invoke-SomDe $P; break }
     'lock' { Initialize-Janelas; if (-not [Astro.Janelas]::LockWorkStation()) { throw 'O Windows não bloqueou a tela.' }; [ordered]@{ locked = $true }; break }

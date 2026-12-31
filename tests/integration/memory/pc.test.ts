@@ -269,6 +269,10 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(model.lastRequest().split("PASSOS:").at(-1)!, /Só no Windows/);
   });
 
+  test("a música e o que foi copiado só se veem no Windows, sem pedir autorização", async () => {
+    for (const action of ["playing", "clipboard"]) assert.match(await ask(no, { action }), /Só no Windows/);
+  });
+
   test("a Reciclagem é de nível 3", async () => {
     await ask(yes, { action: "recycle", path: "Documentos/antigo.txt" });
     assert.ok(existsSync(join(docs, "antigo.txt")));
