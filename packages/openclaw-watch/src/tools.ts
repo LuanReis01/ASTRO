@@ -1,5 +1,6 @@
 import { consumeApproval, keepUndo } from "@astro/policy";
 import type { HomeStore } from "./home.ts";
+import type { Rates } from "./currency.ts";
 import { choose, newsTitles, newsUrl, readFeed, SOURCES } from "./feed.ts";
 import { newsNow, type News } from "./news.ts";
 import { readPage, type Page } from "./page.ts";
@@ -9,7 +10,8 @@ import { describe, findPlace, LONGEST_FORECAST, readForecast, type Forecast, typ
 export const WEATHER = "astro_weather";
 export const WATCH = "astro_watch";
 export const NEWS = "astro_news";
-export const TOOLS = [WEATHER, WATCH, NEWS];
+export const CURRENCY = "astro_currency";
+export const TOOLS = [WEATHER, WATCH, NEWS, CURRENCY];
 
 export interface ToolSession {
   readonly sessionKey: string;
@@ -48,6 +50,30 @@ export function createWeatherTool(get: Get, home: HomeStore, keep: (forecast: Fo
       else if (!saved) seen(forecast);
       const changed = [isHome && `Guardado: ${place.name} é a cidade da pessoa.`, alerts !== undefined && `Avisos do tempo ${alerts ? "ligados" : "desligados"}.`].filter(Boolean);
       return answer([...changed, describe(forecast, Math.min(Math.max(Math.trunc(days), 1), LONGEST_FORECAST))].join("\n"));
+    },
+  };
+}
+
+/** As contas faz o código: o modelo gratuito engana-se. */
+export function createCurrencyTool(rates: Rates, { assertCurrent }: Pick<ToolSession, "assertCurrent">) {
+  const code = (value: unknown) => {
+    const wanted = String(value ?? "").trim().toUpperCase();
+    if (!/^[A-Z]{3,5}$/.test(wanted)) throw new Error("A moeda é um código, como USD, EUR ou BRL.");
+    return wanted;
+  };
+  return {
+    name: CURRENCY, label: "Câmbio", catalogMode: "direct-only" as const,
+    description: "Cotação de uma moeda noutra, com a conta feita. É o câmbio de referência do dia: diga de que dia é, e que o banco cobra um pouco mais se a pessoa for trocar dinheiro.",
+    parameters: {
+      type: "object", additionalProperties: false, required: ["from", "to"],
+      properties: { from: text("Código da moeda: USD"), to: text("Código da moeda em que quer o valor: EUR"), amount: { type: "number", exclusiveMinimum: 0, description: "Quanto converter. Omita para 1" } },
+    },
+    async execute(_id: string, params: unknown, signal?: AbortSignal) {
+      assertCurrent();
+      const { from, to, amount = 1 } = params as { from?: unknown; to?: unknown; amount?: unknown };
+      if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) throw new Error("amount tem de ser maior que zero.");
+      const { rate, date, ...pair } = await rates(code(from), code(to), signal);
+      return answer({ amount, ...pair, value: Number((amount * rate).toPrecision(8)), rate, date, source: "frankfurter.dev" });
     },
   };
 }

@@ -17,6 +17,7 @@ import type { Training } from "./voice/training.ts";
 import type { Voice } from "./voice/voice.ts";
 import { VoiceConsent } from "./VoiceConsent.tsx";
 import { VoiceTraining } from "./VoiceTraining.tsx";
+import { Timers } from "./Timers.tsx";
 import { when } from "./words.ts";
 
 /** Guardado só nesta janela: ao recarregar fica como estava, e uma janela nova abre só com o ASTRO. */
@@ -183,6 +184,7 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
       )}
       <section className="stage" aria-label="ASTRO">
         {!open && banners}
+        <Timers store={store} state={state} />
         <VoiceBar voice={voice} alone={!open} />
         {!open && <FreshlyMade store={store} state={state} />}
         {!open && needs}

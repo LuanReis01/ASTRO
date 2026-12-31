@@ -10,6 +10,7 @@ O que sai da VM, para quem e porquê. Tudo é gratuito ou já faz parte do Claud
 | Google Calendar e Gmail | Os compromissos e os e-mails que se autorizam, com os anexos | É a conta do dono | [21](adr/0021-google.md) |
 | Parallel | O texto de cada pesquisa. Pode guardá-lo e usá-lo para melhorar o serviço | Pesquisar na Internet | [17](adr/0017-pesquisa-na-internet.md) |
 | Google Notícias | Os temas seguidos ou pedidos | Notícias | [33](adr/0033-noticias.md) |
+| Frankfurter | Os códigos das duas moedas. O valor a converter não sai | Cotações | [63](adr/0063-cambio-e-temporizadores.md) |
 | Open-Meteo | O nome da cidade e as coordenadas dela, nunca as da pessoa | Previsão do tempo | [29](adr/0029-tempo-e-vigias.md) |
 | Sites que se vigiam ou leem | Um pedido vindo do endereço da VM | Preços, páginas e pesquisas longas | [29](adr/0029-tempo-e-vigias.md), [25](adr/0025-agentes.md) |
 | Tuya (Smart Life) | As ordens aos aparelhos. Dela vêm também os estados e a imagem das câmaras | Luz, tomadas e câmaras | [22](adr/0022-casa.md), [55](adr/0055-cameras.md) |

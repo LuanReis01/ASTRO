@@ -8,7 +8,7 @@ import { script, startFakeModel } from "../fake-model.ts";
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair as pairClient, type Paired } from "../paired.ts";
-import { IPHONE, PC, type Screen, openTalk } from "./browser.ts";
+import { closeTalk, IPHONE, PC, type Screen, openTalk } from "./browser.ts";
 
 const SHOTS = process.env["ASTRO_SHOTS"];
 const PIN = "570264";
@@ -280,6 +280,45 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal(await card.count(), 1);
     await card.getByRole("button", { name: "Recusar" }).click();
     await card.waitFor({ state: "detached" });
+  });
+
+  test("um temporizador vê-se a contar no ecrã principal, e cancela-se ali com um segundo toque", async () => {
+    await pc.getByRole("button", { name: "Fechar Estado" }).click();
+    await closeTalk(pc);
+    const ask = async (what: string, in_minutes: number) => {
+      const from = await pairClient(gw);
+      try { await from.say("casa", script(`Temporizador: ${what}`, { tool: "astro_agenda_create", args: { kind: "reminder", content: what, in_minutes } })); } finally { from.close(); }
+    };
+    await ask("Tirar a massa do fogo", 10);
+    await ask("Virar o frango que está no forno há muito tempo", 45);
+    const timer = (what: string) => pc.locator(".timers li", { hasText: what });
+    await timer("Tirar a massa").getByText(/^(?:9:\d\d|10:00)$/).waitFor();
+    const before = await timer("Tirar a massa").getByRole("timer").innerText();
+    await pc.waitForTimeout(2100);
+    assert.notEqual(await timer("Tirar a massa").getByRole("timer").innerText(), before);
+    // O dentista é só em 2036.
+    assert.equal(await pc.locator(".timers li").count(), 2);
+    await shot(pc, "pc-temporizadores");
+    const small = await open(IPHONE);
+    await closeTalk(small);
+    await small.locator(".timers li").nth(1).waitFor();
+    // Nada fica por cima do botão das conversas nem sai do ecrã.
+    const button = (await small.getByRole("button", { name: "Conversas", exact: true }).boundingBox())!;
+    for (const one of await small.locator(".timers li").all()) {
+      const box = (await one.boundingBox())!;
+      assert.ok(box.x >= 0 && box.x + box.width <= small.viewportSize()!.width);
+      assert.ok(box.y >= button.y + button.height || box.x >= button.x + button.width);
+    }
+    await shot(small, "iphone-temporizadores");
+    await small.context().close();
+
+    await pc.getByRole("button", { name: "Cancelar: Tirar a massa do fogo" }).click();
+    await pc.locator(".timers").getByRole("button", { name: "Não" }).click();
+    await timer("Tirar a massa").waitFor();
+    await pc.getByRole("button", { name: "Cancelar: Tirar a massa do fogo" }).click();
+    await pc.locator(".timers").getByRole("button", { name: "Sim" }).click();
+    await timer("Tirar a massa").waitFor({ state: "detached" });
+    await timer("Virar o frango").waitFor();
   });
 
   test("a página só faz o que os botões fazem, parado não faz nada, e um acesso limitado nem lê", async () => {

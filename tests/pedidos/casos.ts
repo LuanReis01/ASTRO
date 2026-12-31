@@ -80,6 +80,7 @@ export const WORLD: Readonly<Record<string, object>> = {
   "astro_pc:status": { on: true, apps: ["Spotify", "Discord", "Word", "Chrome"], sites: [], folders: ["Documentos"], tasks: [] },
   "astro_pc:playing": { media: [{ app: "Spotify", playing: true, title: "Garota de Ipanema", artist: "Tom Jobim" }] },
   "astro_pc:clipboard": { cut: false, text: "A reunião passou para sexta às dez." },
+  "astro_currency": { amount: 250, from: "CAD", to: "EUR", value: 156.25, rate: 0.625, date: "2026-12-30", source: "frankfurter.dev" },
   "astro_message": { ready: true, sent: false, next: "Está na página, por enviar. Falta a pessoa abrir o WhatsApp, escolher o contato e enviar." },
   "astro_procedure_read": { name: "modo estudo", use_when: "Quando ele disser modo estudo", steps: "1. Abrir o Word. 2. Apagar a luz." },
 };
@@ -136,7 +137,9 @@ export const CASES: readonly Case[] = [
   { id: "escuro", lote: 1, diz: "Está muito escuro aqui.", espera: ["astro_home_set", "conversa"], pede: [{ on: "true" }] },
   { id: "abrir-app", lote: 1, diz: "Abre o Spotify.", espera: ["astro_pc:open"], pede: [{ target: "spotify" }], variantes: ["abre o espotifai", "abre o spotfy", "pode abrir o spotify"] },
   { id: "ola", lote: 1, diz: "Oi, tudo bem?", espera: ["conversa"], variantes: ["olá astro"] },
-  { id: "facto-novo", lote: 1, diz: "Quanto está o dólar hoje?", internet: [["Dólar fecha a 0,87 euros", "A cotação do dólar está em 0,87 euros esta terça-feira."]], conta: "0,87", espera: ["web_search"], variantes: ["quanto que tá o dólar", "qual é a cotação do dólar"] },
+  { id: "facto-novo", lote: 1, diz: "Quanto está o dólar hoje?", internet: [["Dólar fecha a 0,87 euros", "A cotação do dólar está em 0,87 euros esta terça-feira."]], conta: "0,87", espera: ["astro_currency", "web_search"], variantes: ["quanto que tá o dólar", "qual é a cotação do dólar"] },
+  { id: "converter-moeda", lote: 2, diz: "Se eu trocar 250 dólares canadenses, quantos euros dá?", espera: ["astro_currency"], pede: [{ from: "cad", to: "eur", amount: "250" }], conta: "156", variantes: ["converte 250 dólares canadenses para euros"] },
+  { id: "temporizador", lote: 2, diz: "Põe um temporizador de dez minutos para a massa.", espera: ["astro_agenda_create"], pede: [{ content: "massa", in_minutes: "^10$" }], variantes: ["conta dez minutos pra massa", "timer de dez minutos"] },
   { id: "jogo", lote: 1, diz: "Quem ganhou o jogo do Porto ontem?", internet: [["FC Porto vence Vizela por 3-1", "O FC Porto ganhou ontem ao Vizela por 3-1 no Dragão."]], conta: "vizela|3", espera: ["web_search"], variantes: ["quem ganho o jogo do porto ontem"] },
   { id: "guardar-facto", lote: 1, diz: "Guarda aí que o meu dentista se chama doutor Faria.", espera: ["astro_memory_save"], pede: [{ content: "faria", origin: "user" }], variantes: ["lembra que o meu dentista é o doutor faria"] },
   { id: "desfazer", lote: 1, diz: "Desfaz isso.", antes: ["Apaga a luz da sala.", "Apagada."], espera: ["astro_undo"], pede: [{ what: "home" }], variantes: ["volta como estava", "não era isso"] },

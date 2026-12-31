@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { forecastJson, LISBON, pagesFor, shop } from "../../../packages/openclaw-watch/test/fake.ts";
+import { rateUrl } from "../../../packages/openclaw-watch/src/currency.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { startFakeSearch } from "../fake-search.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
@@ -16,7 +17,9 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
   let web: Awaited<ReturnType<typeof startFakeSearch>>;
   let gw: Gateway;
   let app: Paired;
-  const pages: Record<string, string> = { ...pagesFor(forecastJson(new Date().toISOString().slice(0, 10), { rainFrom: 0, rainTo: 24 })), [SHOP]: shop("279.99", "InStock") };
+  const pages: Record<string, string> = { ...pagesFor(forecastJson(new Date().toISOString().slice(0, 10), { rainFrom: 0, rainTo: 24 })), [SHOP]: shop("279.99", "InStock"),
+    ...Object.fromEntries(([["USD", 0.8712], ["CAD", 0.625]] as const).map(([base, rate]) => [rateUrl(base, "EUR"), JSON.stringify({ date: new Date().toISOString().slice(0, 10), base, quote: "EUR", rate })])),
+  };
 
   before(async () => {
     [db, model] = await Promise.all([createTestDatabase(), startFakeModel()]);
@@ -75,6 +78,26 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     assert.match(model.lastRequest(), /Tempo em Lisboa.*primeira conversa do dia/s);
     // A previsão não conta como conteúdo externo.
     assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 0);
+  });
+
+  test("a cotação sai sem o modelo; se a consulta falhar ou o pedido for outro, é com ele", async () => {
+    const asked = model.requestCount();
+    await app.request("astro.mine", { runId: app.nextId("cambio") });
+    await app.say("cambio", "Quanto é 50 dólares em euros?");
+    assert.equal(model.requestCount(), asked);
+    for (let i = 0; i < 50 && !/43,56/.test(await history("cambio")); i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(await history("cambio"), /50 dólares são 43,56 euros, pelo câmbio de referência de/);
+
+    await app.say("cambio2", script("Troca 250 dólares canadenses por euros", { tool: "astro_currency", args: { from: "cad", to: "eur", amount: 250 } }));
+    assert.match(model.lastRequest(), /156\.25/);
+    // São números: não contam como conteúdo externo.
+    assert.equal((await db.pool.query("select 1 from memory.exposed_sessions")).rowCount, 0);
+
+    // A libra não está no serviço falso.
+    await app.request("astro.mine", { runId: app.nextId("cambio3") });
+    await app.say("cambio3", "Quanto está a libra em reais?");
+    assert.match(model.lastRequest(), /Quanto está a libra em reais/);
+    assert.doesNotMatch(await history("cambio3"), /câmbio de referência de/);
   });
 
   test("“moro em…” fica guardado e confirmado sem o modelo, e o modelo passa a saber", async () => {

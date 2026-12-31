@@ -98,6 +98,8 @@ export const RULES: Rules = {
 
   // Só sai a cidade. O plugin da vigia pede aprovação para uma página que a pessoa não escreveu, ou depois de conteúdo externo.
   astro_weather: 1,
+  // Só saem os códigos das duas moedas.
+  astro_currency: 1,
   astro_watch: { actions: { list: 1, add: 1, remove: 1 } },
   astro_news: { actions: { list: 1, read: 1, follow: 1, unfollow: 1 }, omitted: "read" },
 
