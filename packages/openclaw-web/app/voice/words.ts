@@ -71,7 +71,7 @@ export const isCertain = (heard: string, own: readonly string[] = []): boolean =
 
 const HUSH = new Set([
   "para", "pare", "parar", "para ai", "pode parar", "chega", "silencio", "quieto", "cala", "cala a boca", "cancela", "cancelar", "deixa", "deixa pra la",
-  "para de falar", "para por favor", "chega por favor", "ja chega", "espera", "espere", "espera ai", "espera um pouco", "um momento", "calma",
+  "para de falar", "para por favor", "chega por favor", "ja chega", "espera", "espere", "espera ai", "espera um pouco", "um momento", "calma", "esquece", "esquece isso", "deixa isso",
 ]);
 /** Pedidos para se calar, que não precisam do modelo. */
 export const isHush = (request: string): boolean => HUSH.has(tokens(request).join(" "));
@@ -79,6 +79,10 @@ export const isHush = (request: string): boolean => HUSH.has(tokens(request).joi
 const ENOUGH = new Set(["para", "pare", "parar", "para ai", "pode parar", "chega", "ja chega", "chega por favor", "para por favor", "silencio", "quieto"]);
 /** Com o ASTRO já calado e sem nada a fazer, "para" só pode ser a conversa. "Espera" não é. */
 export const isEnough = (request: string): boolean => ENOUGH.has(tokens(request).join(" "));
+
+const FIXES = /^(?:nao(?! (?:esque|deix|se esque))|alias|quer dizer|quero dizer|digo|na verdade|ou melhor|corrigindo|desculpa|so(?! (?:mais )?uma)|tambem|mas|ou|em vez|(?:com|sem)(?! (?:que|quem|qual|quant|licenca)))\b/u;
+/** Corrige ou acrescenta o que se acabou de pedir, em vez de pedir outra coisa: "só até 200 euros", "não, em libras". */
+export const fixes = (request: string): boolean => FIXES.test(flatten(request));
 
 const STOP_ALL = /^(?:astro )?(?:(?:para|pare|parar|pode parar|interrompe|interrompa) (?:com )?tudo|paratudo|(?:(?:faz|faca|aciona|acione|ativa|ative|puxa|puxe) )?(?:a |o )?(?:parada|freio|travao) de emergencia)(?: (?:agora|ja|agora mesmo|imediatamente|por favor|astro))*$/u;
 /** A paragem de emergência. "Desliga tudo" fica de fora: é das luzes. */

@@ -22,14 +22,17 @@ const isRow = (value: unknown): value is Row => typeof value === "object" && val
 /** Blocos internos do agente, que não são parte da resposta. */
 const HIDDEN_BLOCKS = new Set(["toolCall", "toolResult", "tool_use", "tool_result", "thinking", "reasoning"]);
 
+/** Instruções de entrega do OpenClaw. Depois de uma resposta interrompida, o fim da seguinte pode trazer só isto. */
+const DELIVERY = /\[\[(?:reply_to(?:_current|:[^\]\n]*)|audio_as_voice)\]\]\s*/g;
+
 export function readText(message: unknown): string {
   if (!isRow(message)) return "";
   const { content } = message;
-  if (typeof content === "string") return content;
+  if (typeof content === "string") return content.replace(DELIVERY, "");
   if (!Array.isArray(content)) return "";
   return content
     .flatMap((block) => (isRow(block) && block["type"] === "text" && typeof block["text"] === "string" ? [block["text"]] : []))
-    .join("\n\n");
+    .join("\n\n").replace(DELIVERY, "");
 }
 
 /** O Gateway junta às respostas avisos seus, em inglês, com o mesmo formato. Podem chegar antes da resposta verdadeira. */

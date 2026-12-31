@@ -10,7 +10,7 @@ import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type Scene, type TurnEvent } from "./turn.ts";
 import { isCut, titleOf } from "../words.ts";
-import { afterName, isBye, isCertain, isEcho, isEnough, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
+import { afterName, fixes, isBye, isCertain, isEcho, isEnough, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
@@ -40,6 +40,10 @@ interface Asked {
   /** Quando a pessoa se calou, e quando o pedido seguiu. */
   readonly silent: number;
   readonly sent: number;
+  /** Responde o Claude, que pode demorar: enquanto pensa, ouve-se outra pergunta sem o nome, e esta não se perde. */
+  long: boolean;
+  /** Entretanto falou-se de outra coisa. O que vai chegando guarda-se aqui e diz-se na primeira pausa. */
+  later: string[] | undefined;
 }
 
 /** O último pedido falado. */
@@ -130,6 +134,8 @@ const CLOSED = [660, 440];
 
 /** Acabou-se cedo de ouvir e a pessoa continuou ("... às dez"): até aqui, o que disser ainda é ouvido, sem o nome. */
 const GOES_ON_MS = 1_500;
+/** Vezes que se pergunta se quem responde é o Claude. */
+const LONG_TRIES = 4;
 /** Um pedido espera pelo anterior, que ainda se está a transcrever, mas não para sempre. */
 const IN_ORDER_MS = 5_000;
 
@@ -168,6 +174,8 @@ export class Voice {
   /** O pedido falado que está a ser respondido. */
   #asked: Asked | undefined;
   #last: Said | undefined;
+  /** O pedido demorado que ficou a ser respondido enquanto se fala de outra coisa. */
+  #slow: { readonly asked: Asked; readonly said: Said | undefined } | undefined;
   /** Quando começou o que se está a ouvir. */
   #began: number | undefined;
   #offer: Offer | undefined;
@@ -201,7 +209,7 @@ export class Voice {
   /** O que se está a ouvir começou por cima da fala do ASTRO, e tem também a voz dele. */
   #mixed: boolean | undefined;
   /** Avisos à espera de silêncio, e os que já chegaram: cada um vem por dois caminhos. */
-  #announcements: string[] = [];
+  #announcements: Array<readonly string[]> = [];
   readonly #told = new Set<string>();
   /** Desde quando a conversa está em silêncio, e quando se falou pela última vez. */
   #openSince = 0;
@@ -334,6 +342,7 @@ export class Voice {
     this.#session?.abort();
     this.#session = undefined;
     this.#yield = undefined;
+    this.#slow = undefined;
     this.#forget();
     this.#mouth?.quiet();
     this.#mouth = undefined;
@@ -464,7 +473,7 @@ export class Voice {
       }
       this.#chat = this.#store.get().current;
       this.#chime();
-      this.#mouth?.say(this.#announcements.shift()!);
+      for (const line of this.#announcements.shift()!) this.#mouth?.say(line);
       return;
     }
     // A conversa fica aberta até a mandarem acabar. Uma decisão por tomar, ou um nome sem pedido, é que não esperam para sempre.
@@ -501,7 +510,7 @@ export class Voice {
     // Entre duas frases não há som, mas ele ainda está a falar.
     if (this.#mouth?.busy || this.#asked?.answered && !this.#offer) return "speaking";
     // Um ruído que ainda se está a transcrever não pode tapar a pergunta que vem logo a seguir.
-    return this.#talking && (!this.#asked || this.#awaits() || !this.#offer && performance.now() - this.#asked.sent < GOES_ON_MS) ? "open" : undefined;
+    return this.#talking && (!this.#asked || this.#awaits() || !this.#offer && (this.#asked.long || performance.now() - this.#asked.sent < GOES_ON_MS)) ? "open" : undefined;
   }
 
   #hear({ audio, heard }: Step): void {
@@ -662,6 +671,8 @@ export class Voice {
     // Antes de tudo o resto: não espera pelo modelo nem pela resposta a um pedido.
     if (isStopAll(wanted)) {
       this.#mouth?.quiet();
+      this.#slow = undefined;
+      this.#announcements = [];
       this.#forget();
       this.#endConversation();
       this.#sayReady(await this.#store.stopAll() ? STOPPED : NOT_STOPPED);
@@ -680,39 +691,101 @@ export class Voice {
     }
     // Ainda está a pensar na resposta: perguntar por ela não a deita fora.
     if (this.#asked && !this.#asked.answered && !this.#offer && asksProgress(wanted)) {
-      this.#mouth?.say(stillAt(performance.now() - this.#asked.sent));
+      this.#mouth?.say(stillAt(performance.now() - (this.#slow?.asked ?? this.#asked).sent));
       return this.#settle();
     }
     // Sem o nome, só conta uma resposta ao pedido: uma conversa ao lado não o pode deitar fora.
     if (this.#offer && called === undefined) return this.#settle();
     const talking = this.#mouth?.busy === true;
     this.#mouth?.quiet();
-    this.#forget();
-    const running = this.#store.get().run !== undefined;
-    if (running) await this.#store.stop();
-    this.#until = undefined;
+    const current = this.#asked;
+    const thinking = current !== undefined && !current.answered && !this.#offer;
+    // "Só até 200 euros" é sobre o que se está a responder, e recomeça-o. Outra pergunta não.
+    const fixing = thinking && current.long && fixes(wanted);
     // Só fez uma pausa: o que disse antes ainda não teve resposta que se ouvisse, e não se pode perder.
-    const paused = free && called === undefined && this.#last && !this.#last.heard && began - this.#last.sent < GOES_ON_MS ? { text: this.#last.whole, after: this.#last.id } : undefined;
+    const goesOn = free && called === undefined && this.#last !== undefined && !this.#last.heard && began - this.#last.sent < GOES_ON_MS;
+    const bye = isBye(wanted);
+    const ends = !bye && (isHush(wanted) || isEnough(wanted) || asksToDrop(wanted));
+    if (thinking && current.long && !this.#slow && !fixing && !goesOn && !ends) {
+      this.#slow = { asked: current, said: this.#last };
+      current.later ??= [];
+    }
+    const slow = this.#slow;
+    const pondering = slow !== undefined || thinking;
+    this.#forget();
+    const running = this.#store.get().run !== undefined || slow !== undefined;
+    if (slow && !ends) {
+      if (current && current !== slow.asked) await this.#store.halt(current.id);
+    } else {
+      this.#slow = undefined;
+      if (current) await this.#store.halt(current.id);
+      else if (running) await this.#store.stop();
+      if (slow && slow.asked !== current) await this.#store.halt(slow.asked.id);
+    }
+    this.#until = undefined;
+    const paused = this.#last && (fixing || goesOn) ? { text: this.#last.whole, after: this.#last.id } : undefined;
     this.#last = undefined;
-    if (isBye(wanted) || isEnough(wanted) && !talking && !running) {
+    if (bye || isEnough(wanted) && !talking && !running) {
       this.#endConversation();
       this.#sayReady(BYE);
+      // Despedir-se não deita fora a resposta que ainda vem.
+      this.#back();
       return this.#settle();
     }
     if (named) this.#voice = level;
     this.#talking = true;
     // A meio de uma resposta, "para com isso" é com ela, e não com o que ficou em segundo plano.
-    if (isHush(wanted) || talking && asksToDrop(wanted)) return this.#settle();
+    if (isHush(wanted) || (talking || pondering) && asksToDrop(wanted)) return this.#settle();
 
-    this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
+    this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now(), long: false, later: undefined };
+    const asked = this.#asked;
     this.#last = { id, whole: paused === undefined ? wanted : `${paused.text} ${wanted}`, sent: this.#asked.sent, heard: false };
     this.#chat = this.#store.get().current;
     this.#settle();
     if (this.#session) void this.#prepare(this.#session.signal);
-    if (await this.#store.send(wanted, id, paused)) return;
+    let sent = slow ? await this.#store.sendBeside(wanted, id, slow.said?.whole ?? "", paused) : await this.#store.send(wanted, id, paused);
+    if (sent === undefined && this.#asked === asked) {
+      // Sem outra conversa, vale o pedido mais recente, como numa resposta curta.
+      this.#slow = undefined;
+      if (slow) await this.#store.halt(slow.asked.id);
+      sent = await this.#store.send(wanted, id, paused);
+    }
+    if (sent) return void this.#lengthen(asked);
     if (this.#asked?.id !== id) return;
     this.#forget();
+    this.#back();
     this.#set({ problem: "Não consegui enviar o pedido. Ele está na conversa, para tentar de novo." });
+    this.#settle();
+  }
+
+  /** Só o Gateway sabe quem responde, e só depois de o escolher. */
+  async #lengthen(asked: Asked): Promise<void> {
+    for (let i = 0; i < LONG_TRIES; i++) {
+      await new Promise((ok) => setTimeout(ok, GOES_ON_MS));
+      if (this.#asked !== asked || asked.answered) return;
+      if (!await this.#store.isLong(asked.id)) continue;
+      asked.long = true;
+      return;
+    }
+  }
+
+  /** Acabou o que se perguntou entretanto: volta a esperar pelo pedido demorado. */
+  #back(): void {
+    const slow = this.#slow;
+    if (!slow || this.#asked) return;
+    this.#slow = undefined;
+    this.#asked = slow.asked;
+    this.#last = slow.said;
+    if (this.#waiting().length) void this.#ask();
+  }
+
+  /** Guarda o que chega para a primeira pausa, e então diz-se tudo de seguida, uma vez. */
+  #keep(asked: Asked, sentences: readonly string[], done: boolean): void {
+    asked.later!.push(...sentences);
+    if (!done) return;
+    if (asked.later!.length) this.#announcements.push(asked.later!);
+    if (this.#slow?.asked === asked) this.#slow = undefined;
+    if (this.#asked === asked) this.#asked = undefined;
     this.#settle();
   }
 
@@ -725,7 +798,7 @@ export class Voice {
   /** O que espera por autorização: o deste pedido falado ou, com `all`, também o resto. */
   #waiting(all = this.#reviewing): readonly Request[] {
     const { approvals, current, safety } = this.#store.get();
-    const mine = (one: Approval) => one.chat === current && one.run !== undefined && one.run === this.#asked?.id;
+    const mine = (one: Approval) => (one.chat === current || this.#store.isAside(one.chat)) && one.run !== undefined && one.run === this.#asked?.id;
     const now = approvals.filter((one) => !one.answering && !TEST.test(one.chat ?? "") && (all || mine(one)));
     return [
       ...now.filter(mine), ...now.filter((one) => !mine(one)),
@@ -865,7 +938,7 @@ export class Voice {
     if (mode === "off" || mode === "elsewhere" || id !== undefined && this.#told.has(id)) return;
     if (id !== undefined) this.#told.add(id);
     if (this.#told.size > MOST_TOLD) this.#told.delete(this.#told.values().next().value!);
-    this.#announcements.push(text);
+    this.#announcements.push([text]);
     this.#settle();
   }
 
@@ -884,9 +957,12 @@ export class Voice {
   }
 
   #reply({ id, text, done, problem, needsApproval }: Reply): void {
-    const asked = this.#asked;
+    const slow = this.#slow?.asked;
+    // Fica para quando se voltar a ele.
+    if (slow && needsApproval?.run === slow.id) return;
+    const asked = slow && id === slow.id ? slow : this.#asked;
     if (!asked || (id !== undefined && asked.id !== id)) return;
-    clearTimeout(this.#pausing);
+    if (asked !== slow) clearTimeout(this.#pausing);
     if (needsApproval) {
       if (TEST.test(needsApproval.chat ?? "")) return;
       // De um agente, ou de outra conversa: fica no ecrã.
@@ -894,6 +970,9 @@ export class Voice {
       return void (this.#offer || this.#ask());
     }
     const sentences = text === undefined ? done ? asked.sentences.end() : [] : done ? asked.sentences.finish(text) : asked.sentences.push(text);
+    // Alguém está a falar por cima do silêncio dele: a resposta espera que acabe.
+    if (asked.long && (this.#turn.listening || this.#transcribing)) asked.later ??= [];
+    if (asked.later) return this.#keep(asked, problem ? [...sentences, problem] : sentences, done === true);
     if (!done) this.#pausing = setTimeout(() => { if (this.#asked === asked) this.#speak(asked, asked.sentences.pause()); }, PAUSE_MS);
     if (problem) sentences.push(problem);
     this.#speak(asked, sentences, done);
@@ -919,7 +998,10 @@ export class Voice {
       this.#chime(CLOSED);
     }
     for (const [i, sentence] of sentences.entries()) this.#mouth?.say(sentence, undefined, i ? undefined : first);
-    if (done) this.#asked = undefined;
+    if (done) {
+      this.#asked = undefined;
+      this.#back();
+    }
     this.#settle();
   }
 

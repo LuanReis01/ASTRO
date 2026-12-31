@@ -21,7 +21,7 @@ O dono quer falar com o ASTRO como o El Gato fala com o Claude: pede uma coisa d
 ## Limitações
 
 - Com a conversa aberta, tudo o que a pessoa disser perto do microfone é transcrito na VM e pode chegar ao modelo, até três vezes seguidas. Quem não quiser isso diz "chega".
-- Uma resposta demorada do próprio Claude, sem agente, não passa para segundo plano. "Como vai isso?" tem resposta, mas um pedido novo ainda a substitui.
+- Uma resposta demorada do próprio Claude, sem agente, não passa para segundo plano: ver a [decisão 65](0065-perguntar-ao-lado.md).
 - Uma correção a um pedido curto deita fora o que o agente já tinha feito.
 - Voltar a uma versão anterior com um pedido por acabar faz essa versão tratá-lo como uma pesquisa.
 - Os testes usam o OpenClaw real com modelos e voz simulados. Falta ouvir na VM se o Gemma anuncia o trabalho numa frase só.

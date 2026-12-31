@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isNotice, liveText, mergeTail, toEntries, type Entry } from "../app/transcript.ts";
+import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "../app/transcript.ts";
 import { details, when } from "../app/words.ts";
 
 const row = (seq: number, over: object = {}) =>
@@ -98,4 +98,9 @@ test("o aviso de que respondeu outro modelo não é a resposta", () => {
   assert.ok(isNotice(notice));
   assert.ok(!isNotice({ role: "assistant", content: [{ type: "text", text: "Acesa." }] }));
   assert.ok(!isNotice(undefined));
+});
+
+test("as instruções de entrega do OpenClaw não se mostram nem se dizem", () => {
+  assert.equal(readText({ content: [{ type: "text", text: "[[reply_to:027b640d-c283]]" }] }), "");
+  assert.equal(readText({ content: "[[reply_to_current]] Olá [1] [[nota]]" }), "Olá [1] [[nota]]");
 });

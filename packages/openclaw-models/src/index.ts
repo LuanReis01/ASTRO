@@ -1,6 +1,6 @@
 import { bringsDocuments } from "@astro/openclaw-documents/bridge";
 import { offerSigns } from "@astro/openclaw-watch/signs";
-import { agentOf, isTalk, personSaid } from "@astro/policy";
+import { agentOf, isTalk, markLong, personSaid } from "@astro/policy";
 import { onInternalDiagnosticEvent, waitForDiagnosticEventsDrained, type DiagnosticEventPayload } from "openclaw/plugin-sdk/diagnostic-runtime";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { BACKGROUND, offerPlan } from "./bridge.ts";
@@ -112,7 +112,10 @@ export default definePluginEntry({
       // Um trabalho entregue a um agente é sempre dos difíceis, seja qual for o texto.
       if (agentOf(sessionKey) !== undefined) return router.complex;
       const hard = router.route(sessionKey ?? "", event.prompt, bringsDocuments(context.runId));
-      if (hard) return hard;
+      if (hard) {
+        if (context.runId) markLong(context.runId);
+        return hard;
+      }
       const words = personSaid(event, context);
       // Só as palavras da pessoa: um aviso ou uma tarefa marcada não gastam o Pro.
       if (isTalk(sessionKey) && stumbles(words) && pro.resting().length === 0 && plan.paused()?.reason !== "paying") {
@@ -121,7 +124,10 @@ export default definePluginEntry({
         api.logger.info(`astro-models: pergunta das que o gratuito erra, ${allowed ? "foi" : "não foi"} para o Pro (${used} de ${limit} hoje)`);
         // Aqui há reservas, ao contrário dos trabalhos difíceis: sem o Pro, respondia o gratuito.
         if (allowed) {
-          if (context.runId) handover.asked(context.runId, sessionKey, words);
+          if (context.runId) {
+            handover.asked(context.runId, sessionKey, words);
+            markLong(context.runId);
+          }
           return routeTo(complex, chain.able());
         }
       }
