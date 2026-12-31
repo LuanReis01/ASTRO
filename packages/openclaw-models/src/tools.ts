@@ -34,6 +34,13 @@ export const GROUPS: readonly Group[] = [
     sections: ["Calendário e e-mail"],
   },
   {
+    name: "whatsapp",
+    about: "deixar uma mensagem de WhatsApp pronta para a pessoa enviar",
+    tools: ["astro_message"],
+    words: words("whats", "uats", "zap(?![a-z])", "wpp", "mensage", "sms", "recado"),
+    sections: ["Mensagens de WhatsApp"],
+  },
+  {
     name: "agenda",
     about: "ver e cancelar os lembretes e tarefas já marcados",
     tools: ["astro_agenda_list", "astro_agenda_cancel"],

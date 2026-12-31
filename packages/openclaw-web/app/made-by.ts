@@ -1,11 +1,11 @@
-/** Onde aparece cada documento que o ASTRO fez. Não depende do navegador. */
+/** Onde aparece o que o ASTRO fez: documentos e mensagens por enviar. Não depende do navegador. */
+import type { Draft } from "./drafts.ts";
 import type { Doc } from "./files.ts";
 import type { Entry } from "./transcript.ts";
 
-/** Os documentos feitos em cada resposta, presos à última mensagem dela. */
-export function byTurn(entries: readonly Entry[], documents: readonly Doc[]): Map<string, Doc[]> {
-  const made = documents.filter((doc) => doc.made);
-  const found = new Map<string, Doc[]>();
+/** O que foi feito em cada resposta, preso à última mensagem dela. */
+function atTheEnd<T>(entries: readonly Entry[], made: readonly T[], runOf: (one: T) => string | undefined): Map<string, T[]> {
+  const found = new Map<string, T[]>();
   if (!made.length || !entries.length) return found;
   /** A última mensagem de cada resposta. */
   const ends = new Map<string, string>();
@@ -14,9 +14,13 @@ export function byTurn(entries: readonly Entry[], documents: readonly Doc[]): Ma
     if (entry.role === "user") turn = entry.sendId;
     if (turn !== undefined) ends.set(turn, entry.id);
   }
-  for (const doc of made) {
-    const end = ends.get(doc.made!.runId ?? "");
-    if (end !== undefined) found.set(end, [...found.get(end) ?? [], doc]);
+  for (const one of made) {
+    const end = ends.get(runOf(one) ?? "");
+    if (end !== undefined) found.set(end, [...found.get(end) ?? [], one]);
   }
   return found;
 }
+
+export const byTurn = (entries: readonly Entry[], documents: readonly Doc[]): Map<string, Doc[]> =>
+  atTheEnd(entries, documents.filter((doc) => doc.made), (doc) => doc.made!.runId);
+export const draftsByTurn = (entries: readonly Entry[], drafts: readonly Draft[]): Map<string, Draft[]> => atTheEnd(entries, drafts, (draft) => draft.runId);

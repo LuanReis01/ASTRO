@@ -16,6 +16,7 @@ const TODAY = [
   "ler PDFs, fotos, Word e planilhas enviados na página, e fazer documentos Word, Excel e PDF",
   "casa: luzes, tomadas e outros aparelhos do Smart Life, colunas Alexa, aparelhos novos encontrados sozinhos, também pela Alexa, rotinas por nome ou à hora marcada, que também abrem aplicações, arrumam janelas e acertam o volume no PC (\"modo trabalho\"), e imagem de agora das câmeras do Smart Life na página",
   "diário do que fez e avisou, pedido por voz (\"o que você fez enquanto eu dormia?\") ou visto na página",
+  "mensagem de WhatsApp escrita e pronta na página, que a pessoa abre e envia; enviar sozinho fica de fora, porque o WhatsApp bloqueia contas por isso",
   "ver a tela do PC a pedido, sem clicar nem escrever",
   "agir no PC com Windows, sem clicar nem escrever nas aplicações: abrir, fechar e arrumar janelas, volume, procurar e mover arquivos, ler de lá PDF, Word, Excel e fotos, guardar lá os documentos que faz, tarefas autorizadas e saúde do PC", "dizer que música ou vídeo está tocando no PC, e ler, resumir ou traduzir o texto que a pessoa copiou",
   "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, anexos lidos e enviados, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",

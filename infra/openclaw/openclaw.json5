@@ -7,6 +7,8 @@
     ownership: "explicit",
     defaults: {
       workspace: "/opt/astro/agents/astro", skipBootstrap: true, userTimezone: "Europe/Lisbon",
+      // Sem isto, o OpenClaw corta o AGENTS.md aos 20 000 caracteres, e perdem-se regras sem ninguém dar por isso.
+      bootstrapMaxChars: 40000,
       // Com vários agentes, é este que responde quando ninguém diz qual.
       systemAgent: { agentId: "main" },
     },
@@ -111,6 +113,7 @@
       "astro_pc",
       "astro_network",
       "astro_improvements",
+      "astro_message",
       "astro_weather",
       "astro_watch",
       "astro_news",

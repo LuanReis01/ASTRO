@@ -8,6 +8,7 @@ import { isNotice, liveText, mergeTail, readText, toEntries, type Entry } from "
 import { MODEL, SIZE, type Personal } from "./voice/personal.ts";
 import { isStopAll } from "./voice/words.ts";
 import { isPhone } from "./phone.ts";
+import type { Draft } from "./drafts.ts";
 import { needsPlace, place } from "./where.ts";
 import { continues, FAILURE, FAILURES, isCut, refusal, type Refusal } from "./words.ts";
 
@@ -99,6 +100,8 @@ export interface State {
   readonly approvals: readonly Approval[];
   /** Os documentos desta conversa. */
   readonly documents: readonly Doc[];
+  /** As mensagens que o ASTRO deixou prontas nesta conversa. */
+  readonly drafts: readonly Draft[];
   /** Os que vão com a próxima mensagem, escrita ou falada. */
   readonly attached: readonly Attached[];
   /** Uma conta de aparelhos de casa que se está a ligar nesta conversa. */
@@ -216,7 +219,7 @@ const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")
 export class Store {
   #state: State = {
     link: { kind: "starting" }, chats: [], current: undefined, loading: true, entries: [], older: undefined,
-    outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], attached: [],
+    outgoing: [], run: undefined, problem: undefined, approvals: [], documents: [], drafts: [], attached: [],
     homeLink: undefined, personal: undefined, safety: undefined,
   };
   readonly #watchers = new Set<() => void>();
@@ -352,7 +355,7 @@ export class Store {
     const previous = this.#state.current;
     this.#reading += 1;
     this.#stream = undefined;
-    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], homeLink: undefined, run: undefined, problem: undefined });
+    this.#set({ current: key, loading: key !== undefined, entries: [], older: undefined, outgoing: [], documents: [], drafts: [], homeLink: undefined, run: undefined, problem: undefined });
     if (previous && previous !== key) this.#connection.request("sessions.messages.unsubscribe", { key: previous }).catch(() => {});
     if (key) void this.#follow(key);
   }
@@ -430,7 +433,13 @@ export class Store {
     });
   }
 
+  async #readDrafts(key: string): Promise<void> {
+    const found = await this.#connection.request<{ drafts: Draft[] }>("astro.messages.list", { sessionKey: key }).catch(() => undefined);
+    if (found && this.#state.current === key && JSON.stringify(found.drafts) !== JSON.stringify(this.#state.drafts)) this.#set({ drafts: found.drafts });
+  }
+
   async #readDocuments(key: string, tries = EARLY_TRIES): Promise<void> {
+    if (tries === EARLY_TRIES) void this.#readDrafts(key);
     // Sem isto, a conversa lê-se na mesma, sem os nomes dos ficheiros.
     const found = await this.#connection.request<{ documents: Doc[] }>("astro.documents.list", { sessionKey: key }).catch(() => undefined);
     if (!found && tries > 1 && this.#state.current === key) setTimeout(() => void this.#readDocuments(key, tries - 1), EARLY_RETRY_MS);

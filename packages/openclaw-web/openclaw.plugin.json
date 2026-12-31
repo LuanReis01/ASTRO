@@ -3,6 +3,7 @@
   "name": "ASTRO Web",
   "description": "Publica a página de conversa do ASTRO em /astro/",
   "categories": ["other"],
+  "contracts": { "tools": ["astro_message"] },
   "activation": { "onStartup": true },
   "configSchema": { "type": "object", "additionalProperties": false, "properties": {} }
 }

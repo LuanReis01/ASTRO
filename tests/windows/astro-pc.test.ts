@@ -104,6 +104,8 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     assert.ok(!existsSync(join(docs, "astro-teste-reciclar.txt")));
     const names = powershell("-Command", "(New-Object -ComObject Shell.Application).NameSpace(10).Items() | ForEach-Object { $_.Name }");
     assert.match(names, /astro-teste-reciclar/);
+    // Só o ficheiro deste teste sai da Reciclagem: o conteúdo ($R) e a ficha ($I).
+    powershell("-Command", "(New-Object -ComObject Shell.Application).NameSpace(10).Items() | Where-Object { $_.Name -like 'astro-teste-reciclar*' } | ForEach-Object { $um = $_.Path; if ((Split-Path $um -Leaf) -like '$R*.txt') { Remove-Item -LiteralPath $um, (Join-Path (Split-Path $um) ((Split-Path $um -Leaf) -replace '^\\$R', '$I')) } }");
   });
   test("corre uma tarefa e diz quando ela falha", async () => {
     assert.equal((await act("run", { target: "dizer ola" }))["output"], "olá da tarefa");
@@ -204,8 +206,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     for (const { mac, ip } of seen.devices) assert.ok(/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/.test(mac!) && /^[\d.]+$/.test(ip!), JSON.stringify(seen));
     const network = new Network(join(home, "rede.json"), "Europe/Lisbon");
     assert.ok(network.learn(seen));
-    // Para se comparar à mão com os aparelhos que há em casa.
-    console.log(`${Date.now() - started} ms`, JSON.stringify({ ...network.list(), internet: network.internet }));
+    console.log(`${Date.now() - started} ms, ${seen.devices.length} aparelhos`);
     writeFileSync(file, JSON.stringify(list));
   });
   test("arruma as Transferências sem substituir nada nem mexer no que é recente", () => {

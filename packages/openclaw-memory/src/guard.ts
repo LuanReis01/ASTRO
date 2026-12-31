@@ -47,6 +47,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_news",
   // Só list traz texto escrito a partir de páginas, e a própria ferramenta regista a leitura.
   "astro_improvements",
+  // Só diz que a mensagem ficou na página.
+  "astro_message",
   // Só devolve o nome do ficheiro e os números das contas.
   "astro_document_write",
   // Listar e ler ficheiros regista-se no próprio plugin do PC.
