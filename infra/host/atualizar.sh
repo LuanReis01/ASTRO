@@ -88,7 +88,7 @@ atualizar_voltar() { # atualizar_voltar PASTA ADMIN
     cp -a "$1/$pasta" "$DADOS/$pasta" || return 1
   done
   cp -a "$1/etc/." "$CFG/" || return 1
-  SUDO_USER=$2 ASTRO_SEM_COPIA=1 "$ATUALIZACOES/instalado/astro/infra/host/instalar.sh" && systemctl is-active --quiet astro-gateway
+  SUDO_USER=$2 ASTRO_SEM_COPIA=1 ASTRO_VOLTAR=1 "$ATUALIZACOES/instalado/astro/infra/host/instalar.sh" && systemctl is-active --quiet astro-gateway
 }
 
 atualizar_contar() { # atualizar_contar RESULTADO VERSAO

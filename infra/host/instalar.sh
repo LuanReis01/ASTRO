@@ -8,6 +8,9 @@ ORIGEM=$PACOTE/infra/host
 ADMIN=${SUDO_USER:-ubuntu}
 CFG=/etc/astro
 DADOS=/var/lib/astro
+# Uma atualização que falhou está a voltar a esta versão: o que é de fora ainda cá está. Ir outra vez à rede
+# só servia para a volta falhar também, com o ASTRO parado.
+VOLTAR=${ASTRO_VOLTAR:-}
 umask 022
 export DEBIAN_FRONTEND=noninteractive
 
@@ -46,6 +49,10 @@ verificar_maquina() {
 
 instalar_sistema() {
   passo "Pacotes e atualizações do Ubuntu"
+  if [[ $VOLTAR == 1 ]]; then
+    echo "Ficam os que cá estão."
+    return
+  fi
   apt_get update -q
   apt_get -qy -o Dpkg::Options::=--force-confold upgrade
   apt_get -qy install --no-install-recommends acl age ca-certificates curl ffmpeg gpg jq logrotate nftables openssh-server postgresql-16 postgresql-16-pgvector python3 unattended-upgrades xz-utils
@@ -84,6 +91,10 @@ criar_utilizador_e_pastas() {
 
 instalar_tailscale() {
   passo "Tailscale"
+  if [[ $VOLTAR == 1 ]]; then
+    echo "Fica o que cá está."
+    return
+  fi
   if [[ ${ASTRO_SEM_TAILSCALE:-} == 1 ]]; then
     echo "Ignorado a pedido (só para testes)."
     return
@@ -108,6 +119,11 @@ instalar_node() {
     return
   fi
   local tmp nome=node-v$NODE_VERSAO-linux-$NODE_ARCH
+  if [[ $VOLTAR == 1 && -x /opt/astro/$nome/bin/node ]]; then
+    echo "Volta o que estava antes."
+    ln -sfn "$nome" /opt/astro/node
+    return
+  fi
   tmp=$(mktemp -d)
   curl -fsSL --retry 3 -o "$tmp/node.tar.xz" "https://nodejs.org/dist/v$NODE_VERSAO/$nome.tar.xz"
   echo "$NODE_SHA256  $tmp/node.tar.xz" | sha256sum -c --quiet || erro "O ficheiro do Node.js não corresponde ao esperado."
