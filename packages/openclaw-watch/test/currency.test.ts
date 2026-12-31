@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createRates, currencyAsk, currencyReply, rateUrl, readRate } from "../src/currency.ts";
+import { asksRate, createRates, currencyAsk, currencyReply, rateUrl, readRate } from "../src/currency.ts";
 
 const NOW = Date.parse("2026-12-31T10:00:00Z");
 const body = (extra: object = {}) => JSON.stringify({ date: "2026-12-30", base: "USD", quote: "EUR", rate: 0.8712, ...extra });
@@ -29,6 +29,11 @@ test("diz o valor e de quando é", () => {
   assert.equal(say({ amount: 1 }), "1 dólar é 0,87 euros, pelo câmbio de referência de ontem.");
   assert.equal(currencyReply({ from: "EUR", to: ["USD", "BRL"] }, [{ from: "EUR", to: "USD", rate: 1.148, date: "2026-12-31" }, { from: "EUR", to: "BRL", rate: 6.2, date: "2026-12-28" }], "Europe/Lisbon", NOW),
     "O euro está em 1,15 dólares e 6,2 reais, pelo câmbio de referência de 28 de dezembro.");
+});
+
+test("pelo valor de uma moeda não se pesquisa na internet, mesmo quando fica para o modelo", () => {
+  for (const said of ["Quanto está o dólar?", "Quanto está o dólar canadense?", "Qual é a cotação do dólar hoje?", "ASTRO, quanto vale um euro em ienes?", "Cotação da coroa sueca"]) assert.equal(asksRate(said), true, said);
+  for (const said of ["Quanto está o ouro?", "Quanto está o Real Madrid?", "Quanto estava o dólar em 2020?", "Qual a cotação do dólar de ontem?", "Quanto custa um iPhone em dólares?", "Pesquise a cotação do dólar", "Quanto está o bitcoin?"]) assert.equal(asksRate(said), false, said);
 });
 
 test("recusa um câmbio trocado, velho ou sem valor, e não repete a consulta", async () => {

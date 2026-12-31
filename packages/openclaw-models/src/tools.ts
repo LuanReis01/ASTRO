@@ -142,7 +142,7 @@ export const GROUPS: readonly Group[] = [
     name: "cambio",
     about: "cotação e conversão de moedas",
     tools: ["astro_currency"],
-    words: words("cotac", "cambio", "dolar", "libra", "iene", "franco", "bitcoin", "moeda", "convert", "(?:em|para|pra) (?:reais|euros)"),
+    words: words("cotac", "cambio", "dolar", "libra", "iene", "franco", "bitcoin", "moeda", "convert", "(?:esta|ta|vale) (?:o|um) (?:euro|real)(?![a-z])", "(?:em|para|pra) (?:reais|euros)"),
     sections: [],
   },
   {
