@@ -1,4 +1,4 @@
-# 59. Uma conversa que não para à espera do trabalho
+# 60. Uma conversa que não para à espera do trabalho
 
 **Estado:** aceite (2026-12-30). Muda o fim da conversa da [decisão 11](0011-palavra-astro.md) e a hora dos avisos da [decisão 13](0013-avisos.md). Usa a fila da [decisão 50](0050-trabalhos-longos.md).
 

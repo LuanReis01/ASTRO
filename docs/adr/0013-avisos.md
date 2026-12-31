@@ -15,7 +15,7 @@ Um lembrete que só se vê com a página aberta serve de pouco. O OpenClaw tem a
 - **Só um dispositivo aprovado recebe.** Isso confirma-se em cada envio, e retirar um na VM corta-lhe também os avisos.
 - **A chave e as inscrições ficam no PostgreSQL**, e por isso sobrevivem à mudança de VM. A chave nunca sai de lá.
 - **O aviso não substitui a mensagem.** Primeiro escreve-se na conversa, e só depois se avisa. Se o aviso falhar, o lembrete continua lá.
-- **Uma página que esteja a ouvir a palavra ASTRO diz o aviso em voz alta**, na primeira pausa da conversa ([decisão 59](0059-conversa-que-nao-para.md)).
+- **Uma página que esteja a ouvir a palavra ASTRO diz o aviso em voz alta**, na primeira pausa da conversa ([decisão 60](0060-conversa-que-nao-para.md)).
 
 ## Limitações
 
