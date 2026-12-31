@@ -652,13 +652,22 @@ atualizar_outra() {
 }
 teste "atualizações: um pedido para outra versão não faz nada" atualizar_outra
 systemctl reset-failed astro-atualizar 2>/dev/null
+# O serviço não herda as variáveis deste teste.
+if [[ ${ASTRO_SEM_TAILSCALE:-} == 1 ]]; then
+  mkdir -p /run/systemd/system/astro-atualizar.service.d
+  printf '[Service]\nEnvironment=ASTRO_SEM_TAILSCALE=1\n' >/run/systemd/system/astro-atualizar.service.d/teste.conf
+  systemctl daemon-reload
+fi
 atualizar_bem() {
   pedir bbbbbbbbbbbb
   esperar 900 atualizar_acabou "bbbbbbbbbbbb instalada" || { resultado; journalctl -u astro-atualizar -n 40 --no-pager; return 1; }
   [[ $(</opt/astro/VERSAO) == bbbbbbbbbbbb && $(</var/lib/astro-atualizar/instalado/astro/VERSAO) == bbbbbbbbbbbb && ! -e /var/lib/astro-atualizar/ponto && ! -e $avisos/pronta.json ]] && pronto && recordar
 }
 teste "atualizações: com o sim, instala e continua a saber tudo" atualizar_bem
-estragar() { # muda a base de dados e a configuração, e depois não arranca
+sem_rede=/etc/apt/apt.conf.d/99sem-rede
+estragar() { # muda a base de dados e a configuração, fica sem rede a meio, e depois não arranca
+  sed -i "s|^instalar_node\$|printf 'Acquire::http::Proxy \"http://127.0.0.1:9\";\\\\nAPT::Update::Error-Mode \"any\";\\\\n' >$sem_rede\\n&|" infra/host/instalar.sh
+  grep -q "sem-rede" infra/host/instalar.sh || return 1
   echo 'create table memory.sobra (x int); delete from memory.facts;' >packages/openclaw-memory/migrations/9999_estraga.sql
   echo 'throw new Error("estragado");' >packages/openclaw-plugin/dist/index.js
 }
@@ -667,7 +676,10 @@ atualizar_mal() {
   antes=$(sha256sum /etc/astro/gateway.env /etc/astro/openclaw/base.json5)
   construir eeeeeeeeeeee estragar && astro atualizar procurar || return 1
   pedir eeeeeeeeeeee
-  esperar 1500 atualizar_acabou "eeeeeeeeeeee falhou" || { resultado; journalctl -u astro-atualizar -n 60 --no-pager; return 1; }
+  esperar 1500 atualizar_acabou "eeeeeeeeeeee falhou" || { rm -f "$sem_rede"; false; } || { resultado; journalctl -u astro-atualizar -n 60 --no-pager; return 1; }
+  # Sem rede de verdade: foi assim que voltou à anterior.
+  [[ -e $sem_rede ]] && ! apt-get update -q >/dev/null 2>&1 || { echo "a rede não faltou"; return 1; }
+  rm -f "$sem_rede"
   journalctl -u astro-atualizar --no-pager | grep -F "9999_estraga" || echo "aviso: a migração estragada não aparece no registo"
   [[ $(</opt/astro/VERSAO) == bbbbbbbbbbbb && $antes == "$(sha256sum /etc/astro/gateway.env /etc/astro/openclaw/base.json5)" && ! -e /var/lib/astro-atualizar/ponto ]] || return 1
   [[ -z $(cd / && runuser -u astro -- psql -qAtX -d astro -c "select to_regclass('memory.sobra')") ]] || { echo "a migração ficou"; return 1; }

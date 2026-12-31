@@ -25,7 +25,7 @@ O dono escolheu a 30 de dezembro **um sim por cada atualização**. Recusadas: i
 2. Quando uma versão está pronta para o dono, junta-se uma mudança a `infra/host/novidades.json`, que diz por palavras simples o que muda. Só isso faz o GitHub construir o pacote no `main` e prová-lo em x86_64 e ARM64.
 3. A VM procura de meia em meia hora ([guia](../../infra/melhorias/atualizar.md)). Só aceita o pacote de uma corrida do `main` em que tudo passou, com a soma que o GitHub indica, e mais novo do que o instalado.
 4. O ASTRO conta o que muda. Instalar é de nível 2, e a autorização leva o nome e a versão exata.
-5. Antes de mudar, o root guarda a memória, a configuração e as conversas. Se a versão nova não arrancar com a política ativa, repõe tudo e o pacote anterior, e não volta a oferecer essa versão.
+5. Antes de mudar, o root guarda a memória, a configuração e as conversas. Se a versão nova não arrancar com a política ativa, repõe tudo e o pacote anterior, e não volta a oferecer essa versão. A volta não precisa de rede: usa o que já está na máquina. Antes, se a rede faltasse a meio, a volta também falhava e o ASTRO ficava parado.
 
 - **O código do GitHub só lê o que o Actions produz**, é do root, e o ASTRO não o vê.
 - **O ASTRO não instala nada:** deixa um pedido, e o root só o cumpre se for a versão que ele próprio descarregou e confirmou. Um ASTRO enganado conseguiria, no pior caso, instalar uma versão já revista.
