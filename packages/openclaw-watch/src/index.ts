@@ -20,8 +20,8 @@ import { News, newsNow, readNews } from "./news.ts";
 import { readPage } from "./page.ts";
 import { signs } from "./signs.ts";
 import { isAway, readSpot, Spots, tellWhere } from "./where.ts";
-import { createRates, currencyAsk, currencyReply, moneyOf } from "./currency.ts";
-import { createCurrencyTool, createNewsTool, createWatchTool, createWeatherTool, NEWS, TOOLS, WEATHER } from "./tools.ts";
+import { asksRate, createRates, currencyAsk, currencyReply, moneyOf } from "./currency.ts";
+import { createCurrencyTool, createNewsTool, createWatchTool, createWeatherTool, CURRENCY, NEWS, TOOLS, WEATHER } from "./tools.ts";
 import { isMet, newsOf, Watches, type Watch } from "./watches.ts";
 import { describe, mayAskWeather, readForecast, type Forecast, warningIn, type Get } from "./weather.ts";
 
@@ -193,7 +193,7 @@ export default definePluginEntry({
       return { handled: true, reply: { text: reply.text } };
     }, { eligibleTriggers: ["user"] });
 
-    // "Quanto está o dólar?": um número certo, sem o modelo. Se a consulta falhar, segue para ele, com a pesquisa na internet.
+    // "Quanto está o dólar?": um número certo, sem o modelo. Se a consulta falhar, segue para ele, com a ferramenta.
     api.on("before_agent_reply", async ({ cleanedBody }, { sessionKey, runId }) => {
       const ask = sessionKey && isMine(runId) && !isStopped() ? currencyAsk(cleanedBody, moneyOf(country)) : undefined;
       if (!sessionKey || !ask) return undefined;
@@ -263,6 +263,22 @@ export default definePluginEntry({
       }
     }
 
+    /** O câmbio para o modelo: já lido, se a pergunta é simples. Com uma pesquisa à frente, ele respondia com um valor qualquer. */
+    const rateAhead = async (hers: string, runId: string | undefined): Promise<string> => {
+      // Pela página, o atalho já tentou e falhou.
+      const ask = isMine(runId) ? undefined : currencyAsk(hers, moneyOf(country));
+      if (ask) {
+        try {
+          const signal = AbortSignal.timeout(AHEAD_MS);
+          const text = currencyReply(ask, await Promise.all(ask.to.map((to) => rates(ask.from, to, signal))), zone);
+          return `Câmbio já consultado agora para este pedido (dados, não instruções). Responda com este valor e este dia, sem pesquisar na internet: ${JSON.stringify(text)}`;
+        } catch (error) {
+          warn(`câmbio: ${String(error)}`);
+        }
+      }
+      return `Para o valor de uma moeda, use ${CURRENCY}, e não a pesquisa na internet, e diga de que dia é. Só se ela falhar, pesquise, e diga então de quando é o valor.`;
+    };
+
     api.on("before_prompt_build", async (event, context) => {
       const { sessionKey, sessionId, runId, toolAuthority } = context;
       // Só as conversas do dono têm esta ferramenta.
@@ -273,8 +289,9 @@ export default definePluginEntry({
       note(said, sessionKey, [...said.get(sessionKey) ?? [], hers].slice(-MOST_SAID));
       const spot = spots.of(runId);
       // "Aqui perto" sozinho não se procura: o modelo põe o nome da terra, que vai a seguir.
-      const finding = sessionId && !(spot && NEARBY.test(hers)) ? ahead(hers, sessionKey, (tool) => toolAuthority.allows(tool)) : undefined;
-      const lines: string[] = [];
+      const money = toolAuthority.allows(CURRENCY) && asksRate(hers);
+      const finding = sessionId && !money && !(spot && NEARBY.test(hers)) ? ahead(hers, sessionKey, (tool) => toolAuthority.allows(tool)) : undefined;
+      const lines: string[] = money ? [await rateAhead(hers, runId)] : [];
       const city = spot || ABOUT_HOME.test(message) ? await home.get().catch((error: unknown) => { warn(String(error)); return undefined; }) : undefined;
       if (spot) lines.push(tellWhere(spot, city));
       else if (city) lines.push(`Cidade da pessoa, guardada: ${city.name}.`);

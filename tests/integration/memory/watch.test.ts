@@ -97,7 +97,13 @@ describe("OpenClaw real com o tempo e as vigias", { timeout: 180_000 }, () => {
     await app.request("astro.mine", { runId: app.nextId("cambio3") });
     await app.say("cambio3", "Quanto está a libra em reais?");
     assert.match(model.lastRequest(), /Quanto está a libra em reais/);
+    assert.match(model.lastRequest(), /Para o valor de uma moeda, use astro_currency/);
     assert.doesNotMatch(await history("cambio3"), /câmbio de referência de/);
+
+    // Fora da página é com o modelo, que recebe o valor e o dia, e não uma pesquisa.
+    await app.say("cambio4", "Quanto está o dólar?");
+    assert.match(model.lastRequest(), /Câmbio já consultado agora.*0,87 euros, pelo câmbio de referência de/);
+    assert.doesNotMatch(model.lastRequest(), /Pesquisa na internet, já feita/);
   });
 
   test("“moro em…” fica guardado e confirmado sem o modelo, e o modelo passa a saber", async () => {

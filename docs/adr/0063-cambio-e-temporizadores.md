@@ -9,7 +9,7 @@
 ## Decisão
 
 - **O câmbio vem da Frankfurter,** gratuita, sem conta nem chave. São taxas de referência, quase sempre uma por dia. Só saem os códigos das moedas.
-- **As perguntas simples respondem-se sem o modelo,** com a conta feita pelo código. As outras têm a ferramenta `astro_currency`. Se a consulta falhar, o pedido segue para o modelo, que pesquisa na internet.
+- **As perguntas simples respondem-se sem o modelo,** com a conta feita pelo código. As outras têm a ferramenta `astro_currency`. Se o pedido não vier da página ou a consulta falhar, segue para o modelo com o valor já lido ou com a indicação de usar a ferramenta. Só se ela falhar é que pesquisa na internet, e diz de quando é o valor.
 - **A resposta diz de que dia é o câmbio.** Uma taxa com mais de 10 dias, de outras moedas ou sem valor é recusada.
 - **Sem outra moeda no pedido, usa-se a do país da pessoa,** pelo fuso horário do ASTRO.
 - **Um temporizador é um lembrete.** A página mostra a contar os que acontecem uma vez e faltam menos de 60 minutos, no máximo três. Cancelar pede um segundo toque.

@@ -60,12 +60,23 @@ function amountOf(said: string): number | undefined {
   return Number.isFinite(value) && value > 0 && value < 1e12 ? value : undefined;
 }
 
+/** Também as moedas e as formas que ficam para o modelo. O câmbio de outro dia não: a ferramenta só tem o último. */
+const VALUE = new RegExp(`${START}(?:(?:a )?quanto (?:que |e que )?(?:esta|ta|vale) (?:[oa] |uma? |1 )?|(?:(?:me )?(?:diz|diga|fala) |qual (?:e )?)?a? ?(?:cotacao|cambio) d[oae] )(?:${COINS.map(({ said }) => said).join("|")}|francos?|pesos?|coroas?|(?:y|i)uans?|rublos?|rupias?|wons?|zlotys?|kwanzas?|meticais|metical)(?![a-z])(?! (?:madrid|sociedad|betis))`);
+const OTHER_DAY = /\b(?:(?:19|20)\d\d|ontem|anteontem|semana|mes|ano|vai|previsao)\b/;
+const flat = (message: string) => message.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Pergunta por uma moeda: a resposta vem da ferramenta do câmbio, e não de uma pesquisa, que traz valores sem data. */
+export function asksRate(message: string): boolean {
+  const said = flat(message);
+  return said.length <= 200 && VALUE.test(said) && !OTHER_DAY.test(said);
+}
+
 export interface CurrencyAsk { readonly from: string; readonly to: readonly string[]; readonly amount?: number }
 
 /** Só as perguntas simples. O resto é com o modelo, que tem a ferramenta. `home` é a moeda de onde a pessoa vive. */
 export function currencyAsk(message: string, home: string | undefined): CurrencyAsk | undefined {
   if (message.length > 120) return undefined;
-  const said = message.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const said = flat(message);
   const counted = AMOUNT.exec(said);
   if (counted) {
     const [amount, from, to] = [amountOf(counted[1]!), codeOf(counted[2]), codeOf(counted[3])];
