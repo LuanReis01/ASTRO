@@ -28,7 +28,7 @@ Três botões em **Memória**, na página. O modelo não tem como carregar neles
 ## Limitações
 
 - **As cópias de segurança cifradas ainda têm tudo**, até as 14 mais recentes serem outras (cerca de duas semanas). As que o dono guardou fora da VM só ele as apaga.
-- Ficam os nomes dos aparelhos da rede, as contas ligadas, o PIN e a lista de melhorias do ASTRO.
+- Ficam os nomes dos aparelhos da rede, as contas ligadas, o PIN e as melhorias que o ASTRO encontrou sozinho. As que a pessoa pediu, e o que disse sobre as outras, levam-se na exportação e apagam-se.
 - Se a conta ChatGPT estiver ligada, é preciso entrar nela outra vez depois de apagar tudo.
 - Apagar tira os ficheiros do disco, mas não os sobrescreve.
 - A exportação leva até 200 MB de documentos e diz quais ficaram de fora.

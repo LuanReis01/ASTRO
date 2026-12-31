@@ -98,13 +98,14 @@ atualizar_contar() { # atualizar_contar RESULTADO VERSAO
 # O dono já autorizou esta versão. Se ela não ficar a funcionar, volta à anterior, com os dados de antes.
 atualizar_instalar() {
   local pedida versao admin ponto=$ATUALIZACOES/ponto livre
+  # Antes de comparar: uma procura a meio ainda podia trocar o pacote por outro que o dono não autorizou.
+  exec 9>"$ATUALIZACOES/tranca"
+  flock 9
   # Quem escreve o pedido é o Gateway: só vale se for a versão que o root descarregou e confirmou.
   pedida=$(timeout 5 head -c 64 "$AVISOS/pedido" 2>/dev/null | tr -dc 0-9a-f || true)
   rm -f "$AVISOS/pedido"
   versao=$(cat "$ATUALIZACOES/novo/astro/VERSAO" 2>/dev/null || true)
   [[ -n $versao && $pedida == "$versao" ]] || erro "O pedido não corresponde à versão pronta. Nada foi alterado."
-  exec 9>"$ATUALIZACOES/tranca"
-  flock 9
   admin=$(awk '$1 == "AllowUsers" {print $2}' /etc/ssh/sshd_config.d/00-astro.conf)
   livre=$(df --output=avail -B1M "$ATUALIZACOES" | tail -1)
   if [[ -e $TRAVAO || ! -x $ATUALIZACOES/instalado/astro/infra/host/instalar.sh || -z $admin ]] || ((livre < 6000)); then

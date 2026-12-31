@@ -1,5 +1,5 @@
 /** Autorizar em voz alta: o que se lê antes, e o que conta como resposta. Ver docs/adr/0026-autorizar-por-voz.md e 0048-eu-autorizo.md. */
-import { APPROVALS, details } from "../words.ts";
+import { details, titleOf } from "../words.ts";
 import { flatten, Sentences } from "./words.ts";
 
 export const MAIL = "astro_mail_send";
@@ -18,9 +18,6 @@ const sayLinks = (text: string) => text.replaceAll("](", "] (").replace(/https?:
 /** Quem se aproxima do fim destas palavras não ouve nenhuma que decida: o som das colunas volta pelo microfone. */
 const ASK = "Você autoriza ou recusa este pedido?";
 
-/** O que se pede, numa pergunta curta. */
-export const titleOf = (toolName: string | null): string | undefined => APPROVALS[toolName ?? ""];
-
 /** O pedido inteiro, em frases. Sem nada, não se consegue ler todo em voz alta, e só se autoriza no ecrã. */
 export function readAloud(toolName: string | null, description: string): string[] | undefined {
   return toolName === MAIL ? readMail(description) : readOther(toolName, description);
@@ -31,7 +28,7 @@ const sayValue = (value: string) => value === "true" ? "sim" : value === "false"
   : sayLinks(value).replace(DATE, (_, year: string, month: string, day: string, time?: string) => `${day}/${month}/${year}${time ? ` às ${time}` : ""}`);
 
 function readOther(toolName: string | null, description: string): string[] | undefined {
-  const title = titleOf(toolName);
+  const title = titleOf(toolName, description);
   if (!title) return undefined;
   const parts = details(description);
   // Um pedido cortado, ou com uma lista por traduzir, não se percebe de ouvido.

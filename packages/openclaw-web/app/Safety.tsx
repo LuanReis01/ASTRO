@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Details } from "./Approvals.tsx";
 import { PinField, PinForm } from "./PinForm.tsx";
 import type { Later, State, Store } from "./store.ts";
-import { APPROVALS, when } from "./words.ts";
+import { titleOf, when } from "./words.ts";
 
 const DONE = "Pronto, feito.";
 
@@ -75,7 +75,7 @@ function LaterCard({ store, request, pin, online, onDecided }: {
   const [problem, setProblem] = useState<string>();
   return (
     <section className="approval" aria-labelledby={`${id}-title`}>
-      <h3 id={`${id}-title`}>{APPROVALS[toolName] ?? `Autorizar ${toolName}?`}</h3>
+      <h3 id={`${id}-title`}>{titleOf(toolName, description) ?? `Autorizar ${toolName}?`}</h3>
       <Details description={description} />
       <p className="quiet">Pedido {when(askedAt)} · Ferramenta: {toolName}</p>
       {level === 3

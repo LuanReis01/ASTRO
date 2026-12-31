@@ -2,14 +2,14 @@ import { asksProgress, asksToDrop } from "@astro/policy/asks";
 import { isHidden, isPhone } from "../phone.ts";
 import type { Approval, Later, Reply, Store, Transcript } from "../store.ts";
 import { Caller } from "./caller.ts";
-import { asksPending, decision, isVerdict, readAloud, titleOf } from "./consent.ts";
+import { asksPending, decision, isVerdict, readAloud } from "./consent.ts";
 import { ENDED, HANGING, joinParts, patience, PAUSED } from "./finished.ts";
 import { openMicrophone, reason, type Microphone } from "./microphone.ts";
 import { Mouth, type Sound } from "./mouth.ts";
 import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type Scene, type TurnEvent } from "./turn.ts";
-import { isCut } from "../words.ts";
+import { isCut, titleOf } from "../words.ts";
 import { afterName, isBye, isCertain, isEcho, isEnough, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
 
 export type Mode =
@@ -770,7 +770,7 @@ export class Voice {
     const lines = offer.level === 3 ? undefined : readAloud(offer.toolName, offer.description);
     if (!lines || !known) {
       offer.why = offer.level === 3 ? NEEDS_PIN : lines ? NEEDS_VOICE : NEEDS_APPROVAL;
-      const title = titleOf(offer.toolName);
+      const title = titleOf(offer.toolName, offer.description);
       if (title) mouth.say(title);
       this.#sayReady(offer.why);
       this.#skipped.add(id);

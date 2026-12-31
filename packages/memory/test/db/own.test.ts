@@ -22,6 +22,12 @@ describe("os dados da pessoa", () => {
       await db.pool.query(`insert into memory.researches (title, task, minutes, session_key, status, ended_at, report)
         values ($1, 'x', 5, 's', 'done', '2026-12-30T12:00:00Z', 'Vê ![](http://mau.example/x.png) e <img src=x> por 3 < 4')`, [title]);
     }
+    await db.pool.query("insert into memory.improvement_runs default values");
+    await db.pool.query(`insert into memory.improvements (number, run_id, title, news, benefit, change, risk, sources, status, decided_at, asked, adjustments)
+      select n, id, title, 'x', 'x', 'x', 'x', '[]', status, case when status = 'approved' then now() end, asked, words from memory.improvement_runs,
+        (values (1, 'Ler as contas da clínica', 'approved', true, 'quero que leias as contas da clínica'), (2, 'Voz nova', 'approved', false, 'mas mais grave, como a do meu avô'),
+          (3, 'Mapa novo', 'proposed', false, null)) as v (n, title, status, asked, words)`);
+    await db.pool.query("insert into memory.improvement_handoffs (number, state, next_at) values (1, 'waiting', now())");
     await db.pool.query("insert into memory.push_key (public_key, private_key) values ('publica', 'privada')");
   });
   after(() => db.drop());
@@ -76,7 +82,10 @@ describe("os dados da pessoa", () => {
     const all = await readOwn(db.pool);
     assert.equal(all["facts"]!.length, 4 + 1 + 90, "também a versão corrigida");
     assert.doesNotMatch(JSON.stringify(all), /privada|dedupe_key/);
+    assert.deepEqual(all["improvements"]!.map((one) => (one as { words: string }).words), ["quero que leias as contas da clínica", "mas mais grave, como a do meu avô"]);
     await eraseOwn(db.pool);
+    const { rows } = await db.pool.query("select title, adjustments from memory.improvements order by number");
+    assert.deepEqual(rows, [{ title: "Voz nova", adjustments: null }, { title: "Mapa novo", adjustments: null }], "o que ela pediu por palavras suas também se apaga");
     assert.deepEqual(Object.values(await readOwn(db.pool)).flat(), []);
     assert.equal((await db.pool.query("select 1 from memory.embeddings")).rowCount, 0);
     assert.equal((await db.pool.query("select 1 from memory.push_key")).rowCount, 1, "os avisos continuam a chegar");
