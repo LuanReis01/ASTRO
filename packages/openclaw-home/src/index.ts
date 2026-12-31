@@ -8,7 +8,7 @@ import { takePicture } from "./camera.ts";
 import { HOME_URL, withHome } from "./connection.ts";
 import { Door } from "./door.ts";
 import { createGuard } from "./guard.ts";
-import { findDevice, findRoutine, press, readHome } from "./home.ts";
+import { findDevice, findRoutine, press, readHome, type Appliance } from "./home.ts";
 import { AccountsClient } from "./service.ts";
 import { Newcomers, newsOf } from "./newcomers.ts";
 import { keyOf, Routines, type Routine } from "./routines.ts";
@@ -71,10 +71,17 @@ export default definePluginEntry({
     const habits = new Habits(pool, zone);
     /** Com `runId`, foi a pessoa que a pediu, e pode mandar desfazer. À hora marcada, "isso" não é a rotina. */
     const perform = async ({ name, steps }: Routine, runId?: string) => {
-      if (runId !== undefined && steps.some((step) => step.do !== "device")) {
+      if (runId !== undefined && steps.some((step) => step.do !== "device" && step.do !== "pc")) {
         keepUndo({ kind: "home", runId, what: `o que a rotina "${name}" pediu à Alexa`, why: "só com outra ordem à Alexa." });
       }
-      const { failures } = await home((send) => runSteps(send, steps, runId === undefined ? undefined : (before) => keepDevice(home, before, runId))).catch(() => ({ failures: ["a casa não respondeu"] }));
+      const changed = runId === undefined ? undefined : (before: Appliance) => keepDevice(home, before, runId);
+      const pc = steps.filter((step) => step.do === "pc");
+      const noHouse = () => Promise.reject(new Error("a casa não respondeu"));
+      let reached = false;
+      // O PC não depende da casa: sem ela, faz-se na mesma o que é dele.
+      const { failures } = pc.length === steps.length ? await runSteps(noHouse, pc, undefined, runId)
+        : await home((send) => { reached = true; return runSteps(send, steps, changed, runId); })
+          .catch(async () => ({ failures: ["a casa não respondeu", ...(reached ? [] : (await runSteps(noHouse, pc, undefined, runId)).failures)] }));
       await routines.ran(name, failures).catch((error: unknown) => api.logger.warn(`astro-home: ${String(error)}`));
       return { name, failures };
     };

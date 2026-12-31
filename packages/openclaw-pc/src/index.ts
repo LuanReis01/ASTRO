@@ -7,6 +7,7 @@ import { findDocument, type Find } from "@astro/openclaw-documents/bridge";
 import { isStopped, offerPrepare } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
+import { offerPcSteps } from "./bridge.ts";
 import { Copy } from "./copy.ts";
 import { registerDoor } from "./door.ts";
 import { savable } from "./files.ts";
@@ -14,6 +15,7 @@ import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
 import { look, Network } from "./network.ts";
 import { createGuard, createNetworkTool, NETWORK } from "./network-tool.ts";
+import { createSteps } from "./steps.ts";
 import { createTool, TOOL } from "./tools.ts";
 
 /** De quanto em quanto tempo se vê se o disco ou a memória estão a encher. */
@@ -41,6 +43,7 @@ export default definePluginEntry({
     const connectionString = process.env["ASTRO_DATABASE_URL"];
     if (!connectionString) throw new Error("astro-pc: falta a variável ASTRO_DATABASE_URL");
     const hub = (shared[KEY] ??= new Hub(join(dataDir, "computador.json")));
+    offerPcSteps(createSteps(hub));
     offerSigns({ pc: () => (hub.name === undefined ? undefined : hub.online) });
     const pool = new pg.Pool({ connectionString, max: 1, connectionTimeoutMillis: 5_000 });
     // Sem isto, uma ligação parada que o servidor feche derruba o Gateway.

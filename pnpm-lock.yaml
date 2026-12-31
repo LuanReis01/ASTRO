@@ -204,6 +204,9 @@ importers:
       '@astro/openclaw-agenda':
         specifier: workspace:*
         version: link:../openclaw-agenda
+      '@astro/openclaw-pc':
+        specifier: workspace:*
+        version: link:../openclaw-pc
       '@astro/policy':
         specifier: workspace:*
         version: link:../policy
