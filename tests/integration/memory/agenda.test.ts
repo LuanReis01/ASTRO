@@ -75,6 +75,12 @@ describe("OpenClaw real com a agenda do ASTRO", { timeout: 180_000 }, () => {
     assert.match(model.lastRequest(), /já entregou ao usuário.*Lembrete:\*\* Ligar para a mãe/s);
   });
 
+  test("“todo dia às oito me diz a previsão” fica uma tarefa, mesmo que o modelo marque um lembrete", async () => {
+    await app.say("previsao", script("Todo dia às oito me diz a previsão do tempo.", { tool: "astro_agenda_create", args: { kind: "reminder", content: "Ver a previsão do tempo", repeat: "daily", time: "08:00" } }));
+    const { rows } = await db.pool.query("delete from memory.agenda where content = 'Ver a previsão do tempo' returning kind");
+    assert.deepEqual(rows, [{ kind: "task" }], model.lastRequest().slice(-600));
+  });
+
   test("se a conversa do lembrete foi apagada, ele chega à mais recente", async () => {
     await app.say("resta", "Olá");
     await app.say("some", script("Lembra-me do dentista", create({ content: "Dentista" })));

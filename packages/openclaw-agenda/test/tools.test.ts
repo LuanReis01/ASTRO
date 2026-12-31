@@ -4,7 +4,7 @@ import { consumeApproval, keepUndo, lastDone, recordApproval, UNDO_MS } from "@a
 import type { Agenda, NewEntry } from "../src/agenda.ts";
 import { createGuard, TASK_MARK } from "../src/guard.ts";
 import { answerOf } from "../src/host.ts";
-import { createTools } from "../src/tools.ts";
+import { asksTask, createTools } from "../src/tools.ts";
 import { Undo } from "../src/undo.ts";
 
 const setup = (runId = "r") => {
@@ -173,4 +173,9 @@ test("tira o tipo que o modelo cola ao princípio do texto, e só esse", async (
     await run("astro_agenda_create", { ...reminder, content, in_minutes: 10 });
   }
   assert.deepEqual(created.map(({ content }) => content), ["Ligar para o Rui", "ver o tempo", "Reunião: levar o portátil", "reminder:"]);
+});
+
+test("sabe quando a pessoa quer que ele faça algo à hora, e não só um aviso", () => {
+  for (const said of ["Todo dia às oito me diz a previsão do tempo.", "todos os dias as oito me diga a previsão do tempo", "Diz-me as notícias todas as manhãs", "Amanhã às nove me conta como está o trânsito"]) assert.ok(asksTask(said), said);
+  for (const said of ["Todo dia às oito me diz para tomar o remédio", "Me lembra de ver a previsão do tempo às oito", "Me avisa daqui a vinte minutos para tirar o bolo", "Me diz que é hora de sair às dez", "Marca um lembrete para ligar ao Rui", ""]) assert.ok(!asksTask(said), said);
 });

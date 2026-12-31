@@ -128,7 +128,7 @@ export function createTools(calendar: Calendar, mail: Mail, zone: string, sessio
         to: { ...addresses("Endereços, sem nomes"), minItems: 1 }, cc: addresses("Endereços em cópia"),
         subject: text("Assunto. Numa resposta, o mesmo, com Re:"), body: text("O texto completo, sem formatação", 6000),
         reply_to: text("Numa resposta, o id do e-mail original", 32),
-        attachments: { type: "array", items: { type: "string", maxLength: 200 }, maxItems: 5, description: "Documentos desta conversa ou que você fez: o id ou o nome de cada um" },
+        attachments: { type: "array", items: { type: "string", maxLength: 200 }, maxItems: 5, description: "Documentos desta conversa ou que você fez: o id ou o nome de cada um. Basta o nome dito na conversa: não o leia nem procure antes" },
       }, ["to", "subject", "body"]),
       async ({ attachments = [], ...draft }, toolCallId, signal) => {
         authorized(toolCallId);

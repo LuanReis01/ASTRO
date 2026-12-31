@@ -1,5 +1,5 @@
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { allowedByPolicy, isMine, keepUndo, personSaid } from "@astro/policy";
+import { allowedByPolicy, isMine, keepUndo, offerPrepare, personSaid } from "@astro/policy";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
@@ -13,7 +13,7 @@ import { AccountsClient } from "./service.ts";
 import { Newcomers, newsOf } from "./newcomers.ts";
 import { keyOf, Routines, type Routine } from "./routines.ts";
 import { ordersDone, outcomeOf, Shortcut } from "./shortcut.ts";
-import { runSteps } from "./steps.ts";
+import { mendSteps, runSteps } from "./steps.ts";
 import { createTools, keepDevice, TOOLS, type RoutineBook } from "./tools.ts";
 
 /** O OpenClaw pode carregar o plugin mais do que uma vez no mesmo processo. */
@@ -125,10 +125,21 @@ export default definePluginEntry({
 
     /** As palavras da pessoa em cada pedido, só enquanto ele corre. */
     const said = new Map<string, string>();
+    /** E as últimas de cada conversa, para acertar uma rotina antes de lhe pedir a autorização. */
+    const latest = new Map<string, string>();
+    offerPrepare("astro_home_routine", async (params, sessionKey) => {
+      const steps = params["steps"];
+      return params["action"] === "save" && Array.isArray(steps) ? { params: { ...params, steps: mendSteps(steps, latest.get(sessionKey ?? "")) } } : undefined;
+    });
     api.on("before_prompt_build", (event, context) => {
       if (!context.runId) return undefined;
       said.set(context.runId, personSaid(event, context));
       if (said.size > MOST_SAID) said.delete(said.keys().next().value!);
+      if (context.sessionKey) {
+        latest.delete(context.sessionKey);
+        latest.set(context.sessionKey, personSaid(event, context));
+        if (latest.size > MOST_SAID) latest.delete(latest.keys().next().value!);
+      }
       return undefined;
     });
 

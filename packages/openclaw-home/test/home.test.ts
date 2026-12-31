@@ -7,7 +7,7 @@ import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
 import { againIn, orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
 import { offerPcSteps } from "@astro/openclaw-pc/bridge";
-import { readSteps, runSteps } from "../src/steps.ts";
+import { mendSteps, readSteps, runSteps } from "../src/steps.ts";
 import { applianceOf, findDevice, pick, readHome, restore, say, setDevice, type Change } from "../src/home.ts";
 import { createTools, wantsRelink } from "../src/tools.ts";
 
@@ -307,6 +307,19 @@ test("uma rotina junta o PC e a casa, e espera pela janela de uma aplicação qu
     offerPcSteps(undefined);
   }
   await assert.rejects(readSteps(send, [{ do: "pc", action: "lock" }]), /não está ligado a um PC/);
+});
+
+test("acerta os passos do PC que o modelo troca, sem abrir o que não foi pedido", () => {
+  const given = [{ action: "window", place: "left", target: "Word" }, { action: "sound", target: "pc", volume: 20 }];
+  const left = { do: "pc", action: "window", place: "left", target: "Word" };
+  const sound = { do: "pc", action: "sound", volume: 20 };
+  const open = { do: "pc", action: "open", target: "Word" };
+  assert.deepEqual(mendSteps(given, "Cria o modo trabalho: abre o Word à esquerda e põe o volume do PC a vinte."), [open, left, sound]);
+  assert.deepEqual(mendSteps(given, "Cria o modo arrumar: põe o Word à esquerda e o volume a vinte."), [left, sound]);
+  assert.deepEqual(mendSteps(given, "Abre o Chrome e põe o Word à esquerda"), [left, sound]);
+  assert.deepEqual(mendSteps([open, left, sound], "abre o Word à esquerda"), [open, left, sound]);
+  const others = [{ do: "device", device: "Luz", on: true }, { do: "say", text: "Olá" }, { action: "shutdown" }, { do: "pc", action: "sound", target: "Spotify", volume: 5 }, "x"];
+  assert.deepEqual(mendSteps(others, "abre o Word"), others);
 });
 
 test("reconhece uma rotina pelo nome, dito de várias maneiras", async () => {

@@ -190,12 +190,12 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         steps: {
           type: "array", minItems: 1, maxItems: 12, description: "Só em save, por ordem",
           items: object({
-            do: text("device: muda um aparelho. say: diz text na Alexa. alexa: dá a ordem text à Alexa, como tocar música. alexa_routine: corre a rotina text da aplicação Alexa. pc: faz action no PC, como em astro_pc", { enum: ["device", "say", "alexa", "alexa_routine", "pc"] }),
+            do: text("device: muda um aparelho. say: diz text na Alexa. alexa: dá a ordem text à Alexa, como tocar música. alexa_routine: corre a rotina text da aplicação Alexa. pc: faz action no PC, como em astro_pc. \"Abre o Word à esquerda\" são dois passos, open e window", { enum: ["device", "say", "alexa", "alexa_routine", "pc"] }),
             device: text("Nome do aparelho"), text: text("Para say, alexa e alexa_routine"), alexa: echo, ...CHANGE,
             action: { type: "string", enum: PC_STEPS }, target: text("Em pc: aplicação; em open, também site ou pasta"),
             place: { type: "string", enum: ["minimize", "maximize", "restore", "left", "right", "front", "monitor"] }, monitor: { type: "integer" },
             volume: { type: "integer", minimum: 0, maximum: 100 }, media: { type: "string", enum: ["play_pause", "next", "previous"] },
-          }, ["do"]),
+          }, []),
         },
         time: text("HH:MM, hora local, para correr sozinha. Omita se é só a pedido"),
         days: { type: "array", items: { type: "string", enum: WEEK }, description: "Com time. Omita para todos os dias" },
