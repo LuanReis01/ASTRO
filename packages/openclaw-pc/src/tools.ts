@@ -25,6 +25,8 @@ export const ACTIONS: Readonly<Record<string, Spec>> = {
   open: { needs: ["target"] },
   close: { needs: ["target"] },
   sound: { needs: [], takes: ["volume", "media"] },
+  playing: { needs: [], outside: true },
+  clipboard: { needs: [], outside: true },
   window: { needs: ["place"], takes: ["target", "monitor"] },
   app_volume: { needs: ["target", "volume"] },
   lock: { needs: [] },
@@ -110,7 +112,7 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
     description: "Faz coisas no PC da pessoa, só quando ela pede. status: se está ligado, e as pastas, aplicações, sites e tarefas autorizadas. "
       + "health: porque está lento, com o processador, a memória, os discos e o que mais gasta. "
       + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto, ou abre um PDF, Word, Excel ou foto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
-      + "sound: volume geral e música. app_volume: volume de uma só aplicação. "
+      + "sound: volume geral e música. playing: o que está tocando. clipboard: o texto que a pessoa copiou. app_volume: volume de uma só aplicação. "
       + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
       + "Não clica, não escreve nas aplicações e não corre comandos.",
     parameters: {

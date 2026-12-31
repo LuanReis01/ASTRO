@@ -151,6 +151,25 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     }
     assert.equal((await act("status"))["volume"], volume);
   });
+  test("diz o que está a tocar, mesmo que não seja nada", async () => {
+    const { media } = await act("playing");
+    assert.ok(Array.isArray(media));
+    for (const one of media) assert.ok(one.app && one.title && typeof one.playing === "boolean", JSON.stringify(one));
+    // Para se comparar à mão com o que o Windows mostra ao lado do volume.
+    console.log(`${media.length} a tocar ou em pausa`);
+  });
+  // Troca o que está copiado neste PC, por isso só corre a pedido.
+  test("lê o que foi copiado, menos o que um gestor de senhas marcou", { skip: !process.env["ASTRO_COPIAR"] && "precisa de ASTRO_COPIAR=1" }, async () => {
+    const copy = (more = "") => powershell("-Command", `Add-Type -AssemblyName System.Windows.Forms; $d = New-Object Windows.Forms.DataObject; $d.SetText('ol' + [char]0xe1); ${more} [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
+    copy();
+    assert.deepEqual(await act("clipboard"), { cut: false, text: "olá" });
+    for (const name of ["ExcludeClipboardContentFromMonitorProcessing", "CanIncludeInClipboardHistory"]) {
+      copy(`$d.SetData('${name}', (New-Object IO.MemoryStream (, [byte[]](0, 0, 0, 0))));`);
+      await assert.rejects(act("clipboard"), /secreto/, name);
+    }
+    powershell("-Command", "Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.Clipboard]::Clear()");
+    await assert.rejects(act("clipboard"), /nada copiado/);
+  });
   test("diz o que gasta o processador, a memória e o disco", async () => {
     const health = await act("health");
     assert.equal(health["note"], undefined);
