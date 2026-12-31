@@ -19,6 +19,7 @@ const TODAY = [
   "diário do que fez e avisou, pedido por voz (\"o que você fez enquanto eu dormia?\") ou visto na página",
   "mensagem de WhatsApp escrita e pronta na página, que a pessoa abre e envia; enviar sozinho fica de fora, porque o WhatsApp bloqueia contas por isso",
   "cotação e conversão de moedas, sem conta nem chave", "temporizadores à vista na página, a contar para trás",
+  "uma ilha no topo da tela do PC com o que ouve e responde",
   "ver a tela do PC a pedido, sem clicar nem escrever",
   "agir no PC com Windows, sem clicar nem escrever nas aplicações: abrir, fechar e arrumar janelas, volume, procurar e mover arquivos, ler de lá PDF, Word, Excel e fotos, guardar lá os documentos que faz, tarefas autorizadas e saúde do PC", "dizer que música ou vídeo está tocando no PC, e ler, resumir ou traduzir o texto que a pessoa copiou",
   "Google Calendar (ver, marcar, mudar e cancelar) e Gmail, com autorização antes de enviar, anexos lidos e enviados, e triagem do e-mail todas as manhãs, com respostas prontas, e aviso quando chega um e-mail de alguém ou com um assunto",

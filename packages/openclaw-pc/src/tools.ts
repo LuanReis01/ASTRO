@@ -3,6 +3,7 @@ import { consumeApproval, keepUndo, type Done } from "@astro/policy";
 import { fetchDocument, isDocument, saveDocument } from "./files.ts";
 import type { Health } from "./health.ts";
 import { PcOff, type Hub } from "./hub.ts";
+import type { Island } from "./island.ts";
 
 export const TOOL = "astro_pc";
 
@@ -30,6 +31,7 @@ export const ACTIONS: Readonly<Record<string, Spec>> = {
   window: { needs: ["place"], takes: ["target", "monitor"] },
   app_volume: { needs: ["target", "volume"] },
   lock: { needs: [] },
+  island: { needs: ["on"] },
   write: { needs: ["path", "content"], approved: true },
   save: { needs: ["document", "path"], approved: true },
   move: { needs: ["path", "to"], approved: true },
@@ -105,7 +107,7 @@ export function check(params: Readonly<Record<string, unknown>>): { action: stri
   return { action, spec, rest };
 }
 
-export function createTool(hub: Hub, session: Conversation, health?: Pick<Health, "alerts" | "setAlerts">) {
+export function createTool(hub: Hub, session: Conversation, health?: Pick<Health, "alerts" | "setAlerts">, island?: Pick<Island, "on" | "set">) {
   return {
     name: TOOL,
     label: "Agir no PC",
@@ -113,7 +115,7 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
       + "health: porque está lento, com o processador, a memória, os discos e o que mais gasta. "
       + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto, ou abre um PDF, Word, Excel ou foto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
       + "sound: volume geral e música. playing: o que está tocando. clipboard: o texto que a pessoa copiou. app_volume: volume de uma só aplicação. "
-      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
+      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. island: mostra ou esconde o ASTRO no topo do ecrã. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
       + "Não clica, não escreve nas aplicações e não corre comandos.",
     parameters: {
       type: "object", additionalProperties: false, required: ["action"],
@@ -130,6 +132,7 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
         monitor: { type: "integer", minimum: 1, maximum: 16, description: "Com place: monitor. 1 é o principal; sem número, o seguinte" },
         alerts: { type: "boolean", description: "Em health: liga ou desliga os avisos de disco ou memória quase cheios" },
         media: { type: "string", enum: ["play_pause", "next", "previous"] },
+        on: { type: "boolean", description: "Em island" },
       },
     },
     catalogMode: "direct-only" as const,
@@ -142,6 +145,13 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
       if (typeof rest["alerts"] === "boolean" && health) {
         health.setAlerts(rest["alerts"]);
         return { content: [{ type: "text" as const, text: JSON.stringify({ alerts: rest["alerts"] }) }], details: {} };
+      }
+      if (action === "island") {
+        if (typeof rest["on"] !== "boolean" || !island) throw new Error("on tem de ser true ou false.");
+        const before = island.on;
+        island.set(rest["on"]);
+        keepUndo({ kind: "pc", runId: session.runId, what: `${rest["on"] ? "mostrar" : "esconder"} a ilha no topo da tela`, free: true, undo: async () => island.set(before) });
+        return { content: [{ type: "text" as const, text: JSON.stringify({ island: rest["on"] }) }], details: {} };
       }
       let details: unknown;
       const run = async (): Promise<Result> => {

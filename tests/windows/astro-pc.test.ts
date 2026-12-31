@@ -9,6 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { offerDocuments, type Documents, type Kept } from "../../packages/openclaw-documents/src/bridge.ts";
 import { fetchDocument, PIECE, saveDocument } from "../../packages/openclaw-pc/src/files.ts";
 import { Hub, type Answer } from "../../packages/openclaw-pc/src/hub.ts";
+import { Island } from "../../packages/openclaw-pc/src/island.ts";
 import { look, Network } from "../../packages/openclaw-pc/src/network.ts";
 
 const AGENT = resolve(import.meta.dirname, "../../infra/windows/pc/astro-pc.ps1");
@@ -23,12 +24,19 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
   const docs = join(home, "docs");
   const hub = new Hub(join(home, "hub", "computador.json"), 2000);
   const key = hub.register("teste");
+  const island = new Island(join(home, "hub", "ilha.json"), 2000);
+  /** As versões da ilha que o agente diz que já mostrou. */
+  const seen: string[] = [];
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const part of req.setEncoding("utf8")) raw += part;
-    const { answer, leaving, id } = JSON.parse(raw) as { answer?: Answer; leaving?: boolean; id?: string };
+    const { answer, leaving, id, v } = JSON.parse(raw) as { answer?: Answer; leaving?: boolean; id?: string; v?: string };
     if (req.headers.authorization !== `Bearer ${key}`) return void res.writeHead(401).end();
     if (req.url === "/astro/pc/continuar") return void res.writeHead(hub.wanted(id!) ? 204 : 410).end();
+    if (req.url === "/astro/pc/ilha") {
+      seen.push(v!);
+      return void res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(await island.next(v, new AbortController().signal)));
+    }
     const order = leaving ? undefined : await hub.next(answer ?? undefined, new AbortController().signal);
     if (!order) return void res.writeHead(204).end();
     res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(order));
@@ -209,6 +217,31 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     console.log(`${Date.now() - started} ms, ${seen.devices.length} aparelhos`);
     writeFileSync(file, JSON.stringify(list));
   });
+  test("a ilha segue a conversa enquanto o agente trabalha, sem cair", async () => {
+    const until = async (v: string) => { for (let i = 0; i < 100 && !seen.includes(v); i++) await new Promise((ok) => setTimeout(ok, 100)); assert.ok(seen.includes(v), readFileSync(join(base, "registo.txt"), "utf8")); };
+    const work = act("health");
+    for (const shown of [{ mode: "hearing", text: "Ouvindo…" }, { mode: "thinking", text: "“Teste”" }, { mode: "speaking", text: "Teste do ASTRO: ação e coração." }, { mode: "", text: "" }] as const) {
+      island.show(shown);
+      await until(island.view.v);
+    }
+    await work;
+    assert.doesNotMatch(readFileSync(join(base, "registo.txt"), "utf8"), /ilha/);
+  });
+
+  test("a ilha aparece ao centro, em cima, deixa passar os cliques e desaparece", () => {
+    const shots = process.env["ASTRO_SHOTS"];
+    const folder = shots ? resolve(shots) : join(home, "ilha");
+    mkdirSync(folder, { recursive: true });
+    const { estados, escondida } = JSON.parse(powershell("-File", AGENT, "-VerIlha", "-Imagens", folder).trim().split("\n").at(-1)!) as { estados: any[]; escondida: boolean };
+    assert.equal(estados.length, 5);
+    for (const one of estados) {
+      assert.deepEqual([one.visivel, one.ativa, one.solta, one.topo], [true, false, true, 0], JSON.stringify(one));
+      assert.ok(Math.abs(one.desvio) <= 1 && one.largura > 120 && one.largura < 600 && one.altura >= 100 && one.altura < 130, JSON.stringify(one));
+    }
+    assert.ok(escondida);
+    assert.ok(existsSync(join(folder, "ilha-3-speaking.png")));
+  });
+
   test("arruma as Transferências sem substituir nada nem mexer no que é recente", () => {
     const folder = join(home, "transf");
     mkdirSync(join(folder, "Imagens"), { recursive: true });

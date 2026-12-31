@@ -29,6 +29,8 @@ export interface VoiceState {
   readonly problem: string | undefined;
   /** Já leu um pedido e espera que se autorize, em voz alta ou no ecrã. */
   readonly asks: boolean;
+  /** A pensar, o pedido que ouviu. A falar, a frase que está a dizer. */
+  readonly line: string;
 }
 
 interface Asked {
@@ -150,7 +152,7 @@ export class Voice {
   readonly #store: Store;
   readonly #watchers = new Set<() => void>();
   readonly #windows = new BroadcastChannel("astro-voz");
-  #state: VoiceState = { mode: "off", problem: undefined, asks: false };
+  #state: VoiceState = { mode: "off", problem: undefined, asks: false, line: "" };
   #session: AbortController | undefined;
   /** Deixa outra janela ouvir. Só existe enquanto é a vez desta. */
   #yield: (() => void) | undefined;
@@ -280,7 +282,7 @@ export class Voice {
   #suspend(): void {
     this.#again = false;
     this.#close();
-    this.#set({ mode: "off", problem: undefined });
+    this.#set({ mode: "off", problem: undefined, asks: false, line: "" });
   }
 
   /** Um separador esquecido no telemóvel não ouve, e não pode impedir o que está à vista de ouvir. */
@@ -322,7 +324,7 @@ export class Voice {
   #set(change: Partial<VoiceState>): void {
     const next = { ...this.#state, ...change };
     if (next.mode === "open" && this.#state.mode !== "open") this.#openSince = performance.now();
-    if (next.mode === this.#state.mode && next.problem === this.#state.problem && next.asks === this.#state.asks) return;
+    if (next.mode === this.#state.mode && next.problem === this.#state.problem && next.asks === this.#state.asks && next.line === this.#state.line) return;
     this.#state = next;
     for (const watcher of this.#watchers) watcher();
   }
@@ -440,17 +442,17 @@ export class Voice {
       this.#until = undefined;
       this.#offerEnds = setTimeout(() => this.#settle(), ANSWER_MS);
     }
+    const mode: Mode = context.state !== "running" ? "blocked"
+      : this.#turn.sure ? "hearing"
+      // Entre duas frases pode haver um instante sem som.
+      : this.#mouth?.audible || this.#mouth?.busy && this.#state.mode === "speaking" ? "speaking"
+      : this.#transcribing || this.#asked || this.#mouth?.busy ? "thinking"
+      : this.#talking ? "open" : "waiting";
     this.#set({
-      mode: context.state !== "running" ? "blocked"
-        : this.#turn.sure ? "hearing"
-        // Entre duas frases pode haver um instante sem som.
-        : this.#mouth?.audible || this.#mouth?.busy && this.#state.mode === "speaking" ? "speaking"
-        : this.#transcribing || this.#asked || this.#mouth?.busy ? "thinking"
-        : this.#talking ? "open" : "waiting",
-      asks: this.#awaits(),
+      mode, asks: this.#awaits(),
+      line: mode === "speaking" ? this.#mouth?.saying ?? "" : mode === "thinking" && this.#asked ? this.#last?.whole ?? "" : "",
     });
     clearTimeout(this.#ending);
-    const { mode } = this.#state;
     if (mode !== "waiting" && mode !== "open" || this.#mouth?.busy) return;
     if (!this.#offer && this.#announcements.length) {
       // Alguém pode ter começado a falar: diz-se na pausa seguinte.
