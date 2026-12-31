@@ -1,3 +1,4 @@
+import { PC_STEPS } from "@astro/openclaw-pc/bridge";
 import { consumeApproval, keepUndo } from "@astro/policy";
 import { ACCOUNTS, LABELS, type Account } from "./accounts.ts";
 import type { Send } from "./connection.ts";
@@ -80,6 +81,9 @@ const present = ({ name, steps, time, days, lastAt, lastFailures }: Routine) => 
 });
 
 export function createTools(home: Home, sources: Sources, book: RoutineBook, session: ToolSession) {
+  /** Uma rotina só do PC guarda-se mesmo com a casa em baixo. */
+  const readAll = (given: unknown) => (Array.isArray(given) && given.length > 0 && given.every((one) => (one as { do?: unknown } | null)?.do === "pc")
+    ? readSteps(() => Promise.reject(new Error("a casa não respondeu")), given) : home((send) => readSteps(send, given)));
   const cannot = (what: string, why: string) => keepUndo({ kind: "home", runId: session.runId, what, why });
   const tool = (
     name: string, label: string, description: string, parameters: object,
@@ -177,8 +181,8 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         return { sent_to };
       }),
 
-    tool("astro_home_routine", "Rotinas da casa",
-      "Rotinas do ASTRO: vários passos com um nome, que correm quando a pessoa diz o nome, ou sozinhas à hora marcada. save cria ou substitui, com todos os passos, e a pessoa autoriza. "
+    tool("astro_home_routine", "Rotinas da casa e do PC",
+      "Rotinas do ASTRO: vários passos com um nome, em casa e no PC, que correm quando a pessoa diz o nome, ou sozinhas à hora marcada. save cria ou substitui, com todos os passos, e a pessoa autoriza. "
         + "run corre também as rotinas da aplicação Alexa. Não cria rotinas na aplicação Alexa.",
       object({
         action: { type: "string", enum: ["list", "save", "run", "delete"] },
@@ -186,8 +190,11 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         steps: {
           type: "array", minItems: 1, maxItems: 12, description: "Só em save, por ordem",
           items: object({
-            do: text("device: muda um aparelho. say: diz text na Alexa. alexa: dá a ordem text à Alexa, como tocar música. alexa_routine: corre a rotina text da aplicação Alexa", { enum: ["device", "say", "alexa", "alexa_routine"] }),
+            do: text("device: muda um aparelho. say: diz text na Alexa. alexa: dá a ordem text à Alexa, como tocar música. alexa_routine: corre a rotina text da aplicação Alexa. pc: faz action no PC, como em astro_pc", { enum: ["device", "say", "alexa", "alexa_routine", "pc"] }),
             device: text("Nome do aparelho"), text: text("Para say, alexa e alexa_routine"), alexa: echo, ...CHANGE,
+            action: { type: "string", enum: PC_STEPS }, target: text("Em pc: aplicação; em open, também site ou pasta"),
+            place: { type: "string", enum: ["minimize", "maximize", "restore", "left", "right", "front", "monitor"] }, monitor: { type: "integer" },
+            volume: { type: "integer", minimum: 0, maximum: 100 }, media: { type: "string", enum: ["play_pause", "next", "previous"] },
           }, ["do"]),
         },
         time: text("HH:MM, hora local, para correr sozinha. Omita se é só a pedido"),
@@ -204,7 +211,7 @@ export function createTools(home: Home, sources: Sources, book: RoutineBook, ses
         if (!name) throw new Error("Falta o nome da rotina.");
         if (action === "save") {
           const days = Array.isArray(params["days"]) ? params["days"].map((day) => WEEK.indexOf(String(day)) + 1).filter(Boolean) : undefined;
-          const saved = await book.save({ name, steps: await home((send) => readSteps(send, params["steps"])), time: optional(params["time"]), days });
+          const saved = await book.save({ name, steps: await readAll(params["steps"]), time: optional(params["time"]), days });
           cannot(`guardar a rotina "${name}"`, "para a tirar, apague-a.");
           return { saved: present(saved) };
         }

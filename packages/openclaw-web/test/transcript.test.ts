@@ -77,6 +77,11 @@ describe("textos", () => {
       { do: "device", device: "Luz", on: true, level: 30 }, { do: "say", text: "Olá" }, { do: "alexa_routine", text: "Café" }, { do: "alexa", text: "toca samba", device: "Luz" },
     ] })), [["ação", "guardar"], ["dias", "segunda"], ["passos",
       '1. ligar Luz, nível (%): 30\n2. dizer na Alexa: “Olá”\n3. correr a rotina da Alexa “Café”\n4. {"do":"alexa","text":"toca samba","device":"Luz"}']]);
+    assert.deepEqual(details(JSON.stringify({ steps: [
+      { do: "pc", action: "open", target: "Word" }, { do: "pc", action: "window", target: "Word", place: "left" }, { do: "pc", action: "window", target: "Chrome", place: "monitor", monitor: 2 },
+      { do: "pc", action: "sound", volume: 20, media: "play_pause" }, { do: "pc", action: "app_volume", target: "Discord", volume: 0 }, { do: "pc", action: "lock" }, { do: "pc", action: "open", target: "Word", volume: 5 },
+    ] })), [["passos", `1. no PC: abrir Word\n2. no PC: pôr à esquerda (Word)\n3. no PC: passar para o monitor 2 (Chrome)\n4. no PC: volume a 20% e tocar ou pausar a música
+5. no PC: volume de Discord a 0%\n6. no PC: bloquear\n7. {"do":"pc","action":"open","target":"Word","volume":5}`]]);
     assert.deepEqual(details('{"content":"a [CORTADO'), [["", '{"content":"a [CORTADO']]);
   });
   test("datas relativas ao dia", () => {

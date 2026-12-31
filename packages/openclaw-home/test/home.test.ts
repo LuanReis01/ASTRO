@@ -6,6 +6,7 @@ import { Linker } from "../src/link.ts";
 import { LinkProblem } from "../src/accounts.ts";
 import { createGuard } from "../src/guard.ts";
 import { againIn, orderIn, ordersDone, routineIn, Shortcut } from "../src/shortcut.ts";
+import { offerPcSteps } from "@astro/openclaw-pc/bridge";
 import { readSteps, runSteps } from "../src/steps.ts";
 import { applianceOf, findDevice, pick, readHome, restore, say, setDevice, type Change } from "../src/home.ts";
 import { createTools, wantsRelink } from "../src/tools.ts";
@@ -286,8 +287,32 @@ test("uma rotina corre todos os passos, por ordem, e diz o que falhou", async ()
   }
 });
 
+test("uma rotina junta o PC e a casa, e espera pela janela de uma aplicação que acabou de abrir", async () => {
+  const { calls, send } = house([lamp()]);
+  const order: string[] = [];
+  offerPcSteps({
+    check: async (given) => given.map((one) => ({ ...one, target: "Word" }) as never),
+    run: async ({ action, target }, opened, runId) => {
+      order.push(`${action} ${opened.has(target!)} ${runId}`);
+      if (action === "close") throw new Error("Word não está aberto.");
+    },
+  });
+  try {
+    const steps = await readSteps(send, [{ do: "pc", action: "open", target: "word" }, { do: "device", device: "luz do quarto", on: true }, { do: "pc", action: "window", target: "word", place: "left" }, { do: "pc", action: "close", target: "word" }]);
+    assert.deepEqual(steps[0], { do: "pc", action: "open", target: "Word" });
+    assert.deepEqual(await runSteps(send, steps, undefined, "r"), { failures: ["Word não está aberto"] });
+    assert.deepEqual(order, ["open false r", "window true r", "close true r"]);
+    assert.equal(calls.length, 1);
+  } finally {
+    offerPcSteps(undefined);
+  }
+  await assert.rejects(readSteps(send, [{ do: "pc", action: "lock" }]), /não está ligado a um PC/);
+});
+
 test("reconhece uma rotina pelo nome, dito de várias maneiras", async () => {
   for (const text of ["Boa noite", "ASTRO, boa noite!", "Ativa a rotina Boa noite", "Executar rotina boa noite", "rotina boa noite"]) assert.equal(routineIn(text), "boa noite", text);
+  for (const text of ["Modo trabalho", "ASTRO, liga o modo trabalho", "entra no modo trabalho", "ativa o modo trabalho", "rotina modo trabalho"]) assert.equal(routineIn(text), "modo trabalho", text);
+  assert.equal(routineIn("liga a luz"), "liga a luz");
   assert.equal(routineIn("Boa noite?"), undefined);
   const { send } = house([lamp()]);
   const ran: string[] = [];

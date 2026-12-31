@@ -90,10 +90,35 @@ const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };
 
+const PLACES: Readonly<Record<string, string>> = {
+  minimize: "minimizar", maximize: "maximizar", restore: "repor", left: "pôr à esquerda", right: "pôr à direita", front: "trazer para a frente", monitor: "passar para o outro monitor",
+};
+const MEDIA: Readonly<Record<string, string>> = { play_pause: "tocar ou pausar a música", next: "passar à música seguinte", previous: "voltar à música anterior" };
+
+/** Um passo no PC. Nada, se tiver alguma coisa que não se reconheça: a pessoa tem de ver tudo o que autoriza. */
+function pcStep({ do: _, action, target, place, monitor, volume, media, ...rest }: Record<string, unknown>): string | undefined {
+  if (Object.keys(rest).length || (target !== undefined && typeof target !== "string")) return undefined;
+  const only = (...given: unknown[]) => given.every((one) => one === undefined);
+  const on = "no PC: ";
+  if (action === "open" && target && only(place, monitor, volume, media)) return `${on}abrir ${target}`;
+  if (action === "close" && target && only(place, monitor, volume, media)) return `${on}fechar ${target}`;
+  if (action === "lock" && only(target, place, monitor, volume, media)) return `${on}bloquear`;
+  if (action === "app_volume" && target && typeof volume === "number" && only(place, monitor, media)) return `${on}volume de ${target} a ${volume}%`;
+  if (action === "window" && target && typeof place === "string" && Object.hasOwn(PLACES, place) && only(volume, media)) {
+    return `${on}${typeof monitor === "number" ? `passar para o monitor ${monitor}` : monitor === undefined ? PLACES[place] : JSON.stringify(monitor)} (${target})`;
+  }
+  if (action === "sound" && only(target, place, monitor)) {
+    const parts = [...(typeof volume === "number" ? [`volume a ${volume}%`] : []), ...(typeof media === "string" && Object.hasOwn(MEDIA, media) ? [MEDIA[media]] : [])];
+    if (parts.length === [volume, media].filter((one) => one !== undefined).length && parts.length) return on + parts.join(" e ");
+  }
+  return undefined;
+}
+
 /** Um passo de uma rotina da casa. O que não se reconhecer mostra-se tal como veio. */
 export function step(value: unknown): string {
   const { do: kind, device, text, alexa, on, ...rest } = value as Record<string, unknown>;
   const more = Object.entries(rest).map(([name, one]) => `, ${NAMES[name] ?? name}: ${typeof one === "string" ? one : JSON.stringify(one)}`).join("");
+  if (kind === "pc") return pcStep(value as Record<string, unknown>) ?? JSON.stringify(value);
   const where = alexa === undefined ? "" : ` (${String(alexa)})`;
   if (kind === "device" && typeof on === "boolean" && text === undefined && alexa === undefined) return `${on ? "ligar" : "desligar"} ${String(device ?? "a luz")}${more}`;
   if (typeof text === "string" && device === undefined && on === undefined && !more) {
