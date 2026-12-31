@@ -183,6 +183,12 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .icon[aria-pressed="true"] { color: var(--ember); }
 .side { position: absolute; left: .75rem; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: .5rem; padding: 0 .75rem; border-color: transparent; color: var(--soft); }
 .side:hover, .side:focus-visible { color: var(--ink); }
+.timers { flex: none; display: flex; flex-wrap: wrap; justify-content: center; gap: .5rem; padding: .75rem 1rem 0; }
+.timers li { display: flex; align-items: center; gap: .5rem; max-width: 100%; min-height: 44px; padding-left: 1rem; border: 1px solid var(--line); border-radius: 22px; background: var(--raised); }
+.timers li[role] { padding-right: 1rem; }
+.timers .what { min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.timers time { font-variant-numeric: tabular-nums; font-weight: 600; }
+.timers button { flex: none; border-color: transparent; border-radius: 22px; }
 .needs { flex: 0 1 auto; max-height: 65%; width: 100%; max-width: 36rem; margin: 0 auto; padding: 0 1rem max(1rem, env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
 @media (prefers-reduced-motion: no-preference) {
   .orb { transition: opacity .3s; }
@@ -214,6 +220,8 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 @media (max-width: 47.99rem) {
   .stage { padding-top: env(safe-area-inset-top); }
   .side { top: calc(env(safe-area-inset-top) + .5rem); left: .25rem; translate: none; }
+  .talk:not(.open) .timers { padding-top: 3.5rem; }
+  .stage:has(.banner) .timers { padding-top: .5rem; }
   .stage:has(.banner) .side { position: static; order: -1; align-self: flex-start; }
   .talk.open { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
   .talk.open > main { grid-area: 2 / 1; border-right: 0; }
@@ -227,7 +235,7 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 
 /* Com o teclado aberto há pouco espaço: fica para o que se escreve e se lê. */
 .typing .composer { padding-bottom: .5rem; }
-.typing .talk:not(.open) > .stage > :is(.side, .ear) { display: none; }
+.typing .talk:not(.open) > .stage > :is(.side, .ear, .timers) { display: none; }
 .typing .needs { padding-top: max(1rem, env(safe-area-inset-top)); max-height: 100%; padding-bottom: 1rem; }
 @media (max-width: 47.99rem) {
   .typing .talk.open > .stage { display: none; }

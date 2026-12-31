@@ -43,6 +43,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_long",
   // Da previsão saem números e o nome da cidade; de uma página vigiada, só o preço e se há em estoque.
   "astro_weather", "astro_watch",
+  // Só números e uma data.
+  "astro_currency",
   // Só read traz títulos, e a própria ferramenta regista a leitura.
   "astro_news",
   // Só list traz texto escrito a partir de páginas, e a própria ferramenta regista a leitura.

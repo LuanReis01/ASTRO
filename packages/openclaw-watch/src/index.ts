@@ -20,7 +20,8 @@ import { News, newsNow, readNews } from "./news.ts";
 import { readPage } from "./page.ts";
 import { signs } from "./signs.ts";
 import { isAway, readSpot, Spots, tellWhere } from "./where.ts";
-import { createNewsTool, createWatchTool, createWeatherTool, NEWS, TOOLS, WEATHER } from "./tools.ts";
+import { createRates, currencyAsk, currencyReply, moneyOf } from "./currency.ts";
+import { createCurrencyTool, createNewsTool, createWatchTool, createWeatherTool, NEWS, TOOLS, WEATHER } from "./tools.ts";
 import { isMet, newsOf, Watches, type Watch } from "./watches.ts";
 import { describe, mayAskWeather, readForecast, type Forecast, warningIn, type Get } from "./weather.ts";
 
@@ -104,6 +105,8 @@ export default definePluginEntry({
       }
     };
 
+    const rates = createRates(get);
+
     /** Os feeds dos temas seguidos e as principais do dia, já lidos. */
     const feeds = new Map<string, { readonly at: number; readonly text: string }>();
     const getFeed: Get = async (url, signal) => {
@@ -129,7 +132,7 @@ export default definePluginEntry({
         if (context.senderIsOwner !== true || context.sessionKey === undefined) return null;
         const session = { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent };
         return [createWeatherTool(get, home, keepWeather, session, (forecast) => { lastForecast = forecast; }), createWatchTool(get, watches, session),
-          createNewsTool(getFeed, news, async () => { if (context.sessionId) await markExposed(context.sessionId); }, warn, session)];
+          createNewsTool(getFeed, news, async () => { if (context.sessionId) await markExposed(context.sessionId); }, warn, session), createCurrencyTool(rates, session)];
       },
     }, { names: TOOLS });
 
@@ -188,6 +191,21 @@ export default definePluginEntry({
       answered(sessionKey, `weather ${reply.kind}`, `à pergunta sobre o tempo, com ${JSON.stringify(reply.text)}`);
       void habits.hear(cleanedBody).catch((error: unknown) => warn(String(error)));
       return { handled: true, reply: { text: reply.text } };
+    }, { eligibleTriggers: ["user"] });
+
+    // "Quanto está o dólar?": um número certo, sem o modelo. Se a consulta falhar, segue para ele, com a pesquisa na internet.
+    api.on("before_agent_reply", async ({ cleanedBody }, { sessionKey, runId }) => {
+      const ask = sessionKey && isMine(runId) && !isStopped() ? currencyAsk(cleanedBody, moneyOf(country)) : undefined;
+      if (!sessionKey || !ask) return undefined;
+      try {
+        const signal = AbortSignal.timeout(AHEAD_MS);
+        const text = currencyReply(ask, await Promise.all(ask.to.map((to) => rates(ask.from, to, signal))), zone);
+        answered(sessionKey, "currency", `à pergunta sobre o câmbio, com ${JSON.stringify(text)}`);
+        return { handled: true, reply: { text } };
+      } catch (error) {
+        warn(`câmbio: ${String(error)}`);
+        return undefined;
+      }
     }, { eligibleTriggers: ["user"] });
 
     // "Moro em Braga": o modelo gratuito respondia só "Olá! Como posso ajudar?" e não guardava nada.

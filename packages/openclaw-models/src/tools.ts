@@ -139,6 +139,13 @@ export const GROUPS: readonly Group[] = [
     sections: ["Tempo e vigias"],
   },
   {
+    name: "cambio",
+    about: "cotação e conversão de moedas",
+    tools: ["astro_currency"],
+    words: words("cotac", "cambio", "dolar", "libra", "iene", "franco", "bitcoin", "moeda", "convert", "(?:em|para|pra) (?:reais|euros)"),
+    sections: [],
+  },
+  {
     name: "noticias",
     about: "notícias do dia e temas que a pessoa segue",
     tools: ["astro_news"],

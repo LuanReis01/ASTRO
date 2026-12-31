@@ -3,7 +3,7 @@
   "name": "ASTRO Vigia",
   "description": "Previsão do tempo com avisos, páginas vigiadas até algo acontecer, notícias dos temas escolhidos e o estado do próprio ASTRO",
   "categories": ["other"],
-  "contracts": { "tools": ["astro_weather", "astro_watch", "astro_news"] },
+  "contracts": { "tools": ["astro_weather", "astro_watch", "astro_news", "astro_currency"] },
   "activation": { "onStartup": true },
   "configSchema": {
     "type": "object",
