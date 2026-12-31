@@ -236,7 +236,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     assert.equal(estados.length, 5);
     for (const one of estados) {
       assert.deepEqual([one.visivel, one.ativa, one.solta, one.topo], [true, false, true, 0], JSON.stringify(one));
-      assert.ok(Math.abs(one.desvio) <= 1 && one.largura > 120 && one.largura < 600 && one.altura >= 100 && one.altura < 130, JSON.stringify(one));
+      assert.ok(Math.abs(one.desvio) <= 1 && one.largura > 120 && one.largura < 600 && one.altura >= 100 && one.altura < 130 && one.canto < 200, JSON.stringify(one));
     }
     assert.ok(escondida);
     assert.ok(existsSync(join(folder, "ilha-3-speaking.png")));

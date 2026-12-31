@@ -1204,6 +1204,7 @@ namespace Astro {
     <Border Margin="28,12,28,32" CornerRadius="32" Background="#070506" BorderBrush="#2A2220" BorderThickness="1" Padding="7,6,26,6" MinHeight="64">
       <StackPanel Orientation="Horizontal">
         <Image x:Name="Eclipse" Width="50" Height="50" RenderTransformOrigin="0.5,0.5" RenderOptions.BitmapScalingMode="HighQuality">
+          <Image.Clip><EllipseGeometry Center="25,25" RadiusX="25" RadiusY="25"/></Image.Clip>
           <Image.RenderTransform><TransformGroup><ScaleTransform x:Name="Escala"/><RotateTransform x:Name="Volta"/></TransformGroup></Image.RenderTransform>
         </Image>
         <TextBlock x:Name="Texto" Margin="13,0,0,1" VerticalAlignment="Center" MaxWidth="400" MaxHeight="42" LineHeight="21" LineStackingStrategy="BlockLineHeight"
@@ -1351,9 +1352,14 @@ function Show-Ilha([string]$Pasta) {
       Set-Ilha $ilha $casos[$i][0] $casos[$i][1]
       Wait-Ilha $ilha $(if ($Pasta) { 500 } else { 2500 })
       $area = [Windows.SystemParameters]::WorkArea; $j = $ilha.Janela
+      $canto = $null
       if ($Pasta) {
         $foto = New-Object Windows.Media.Imaging.RenderTargetBitmap ([int]($j.ActualWidth * 2)), ([int]($j.ActualHeight * 2)), 192, 192, ([Windows.Media.PixelFormats]::Pbgra32)
         $foto.Render($ilha.Tudo)
+        # Onde estaria o canto da imagem, fora da cápsula: só pode haver sombra.
+        $cor = New-Object byte[] 4
+        $foto.CopyPixels((New-Object Windows.Int32Rect 73, 39, 1, 1), $cor, 4, 0)
+        $canto = $cor[3]
         $png = New-Object Windows.Media.Imaging.PngBitmapEncoder
         $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($foto))
         $ficheiro = [IO.File]::Create((Join-Path $Pasta "ilha-$($i + 1)-$($casos[$i][0]).png"))
@@ -1361,7 +1367,7 @@ function Show-Ilha([string]$Pasta) {
       }
       [ordered]@{
         modo = $casos[$i][0]; visivel = $j.IsVisible; ativa = $j.IsActive; solta = [Astro.Topo]::Solta($ilha.Punho); largura = [math]::Round($j.ActualWidth); altura = [math]::Round($j.ActualHeight)
-        topo = $j.Top - $area.Top; desvio = [math]::Round(($j.Left + $j.ActualWidth / 2) - ($area.Left + $area.Width / 2), 1)
+        topo = $j.Top - $area.Top; canto = $canto; desvio = [math]::Round(($j.Left + $j.ActualWidth / 2) - ($area.Left + $area.Width / 2), 1)
       }
     })
   Set-Ilha $ilha '' ''
