@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { askDue } from "@astro/openclaw-agents/bridge";
@@ -7,7 +8,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
 import { Agenda } from "./agenda.ts";
-import { Alerts, createSend } from "./alerts.ts";
+import { type Alert, Alerts, createSend } from "./alerts.ts";
 import { offerAlert } from "./bridge.ts";
 import { clockNote, clockReply } from "./clock.ts";
 import { contextFor, contextForTask } from "./context.ts";
@@ -51,6 +52,13 @@ export default definePluginEntry({
       approved: async () => new Set((await listDevicePairing()).paired.map((device) => device.deviceId)),
       warn: (message) => api.logger.warn(`astro-agenda: ${message}`),
     });
+    let tellPages: (alert: Alert & { readonly id: string }) => void = () => {};
+    /** Uma página aberta sabe já, mesmo sem os avisos do navegador ligados. Os outros dispositivos sabem pelo aviso. */
+    const send = (alert: Alert) => {
+      const one = { ...alert, id: randomUUID() };
+      tellPages(one);
+      return alerts.send(one);
+    };
     registerMethods(api, alerts);
     // Para a página do dono. Cancelar passa pela política, como quando é o modelo a pedir.
     api.registerGatewayMethod("astro.agenda.list", async ({ respond }) => {
@@ -62,7 +70,7 @@ export default definePluginEntry({
         respond(false, undefined, { code: "UNAVAILABLE", message: "A agenda não está disponível agora." });
       }
     }, { scope: "operator.admin" });
-    const host = createHost(api, { isExposed, context: () => contextForTask(agenda, zone), alert: (alert) => alerts.send(alert) });
+    const host = createHost(api, { isExposed, context: () => contextForTask(agenda, zone), alert: send });
 
     api.registerTool({
       contextVersion: 2,
@@ -142,10 +150,11 @@ export default definePluginEntry({
     api.registerService({
       id: "astro-agenda",
       apiVersion: 2,
-      start({ scheduler }) {
+      start({ scheduler, gatewayEvents }) {
+        tellPages = (alert) => gatewayEvents?.emit("spoken", { id: alert.id, text: alert.spoken }, { scope: "operator.admin" });
         offerAlert((alert) => {
           noteDeed(alert.text, "notice");
-          return alerts.send(alert);
+          return send(alert);
         });
         scheduler.schedule({
           id: "lembretes", delayMs: 0, everyMs: TICK_MS,
@@ -155,7 +164,7 @@ export default definePluginEntry({
         // À parte, para uma tarefa demorada não atrasar os lembretes.
         scheduler.schedule({ id: "tarefas", delayMs: 0, everyMs: TICK_MS, run: async () => { if (!isStopped()) await delivery.tasks(scheduler.signal); } });
       },
-      stop: () => { offerAlert(undefined); return pool.end(); },
+      stop: () => { offerAlert(undefined); tellPages = () => {}; return pool.end(); },
     });
   },
 });

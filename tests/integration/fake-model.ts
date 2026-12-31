@@ -18,6 +18,8 @@ interface Spoken {
   readonly pauseMs?: number;
   /** Responde também a pedidos feitos fora de uma conversa. */
   readonly anywhere?: boolean;
+  /** Quanto pensa antes da primeira palavra. */
+  readonly waitMs?: number;
 }
 
 const MARK = "PASSOS:";
@@ -104,10 +106,11 @@ export async function startFakeModel() {
       if (question) {
         // Fora da conversa, o OpenClaw cita a mensagem para pedir um título.
         const talking = messages.some((m) => plain(m.content ?? "").includes("# Project Context"));
-        const { text, pauseMs = 0 } = talking || spoken.get(question)!.anywhere ? spoken.get(question)! : { text: question };
+        const { text, pauseMs = 0, waitMs = 0 } = talking || spoken.get(question)!.anywhere ? spoken.get(question)! : { text: question } as Spoken;
         streaming++;
         res.on("close", () => streaming--);
         void (async () => {
+          await new Promise((ok) => setTimeout(ok, waitMs));
           for (const piece of text.match(/\S+\s*/g) ?? []) {
             if (res.destroyed) return;
             res.write(chunk({ delta: { role: "assistant", content: piece } }));

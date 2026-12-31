@@ -9,6 +9,7 @@
     "build": "node build.ts"
   },
   "devDependencies": {
+    "@astro/policy": "workspace:*",
     "@astro/voice": "workspace:*",
     "@openclaw/gateway-client": "2026.11.35",
     "@types/react": "19.3.4",

@@ -16,10 +16,10 @@ const store = new Store();
 const voice = new Voice(store);
 const training = new Training(store);
 const enrol = new Enrol(store);
-const alerts = new Alerts(store, (text) => voice.announce(text));
+const alerts = new Alerts(store, (text, id) => voice.announce(text, id));
 const fresh = new Fresh(() => {
   const { run, outgoing, attached } = store.get();
-  return ["off", "waiting", "blocked", "elsewhere"].includes(voice.get().mode) && !run && !outgoing.length && !attached.length
+  return voice.idle && !run && !outgoing.length && !attached.length
     && ["ready", "done"].includes(training.get().kind) && ["ready", "done"].includes(enrol.get().kind) && nothingTyped();
 });
 let link = store.get().link.kind;

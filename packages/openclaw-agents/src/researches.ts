@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { Procedure } from "@astro/memory";
+import type { Errand } from "./errands.ts";
 import type { Worker } from "./work.ts";
 
 export type ResearchStatus = "waiting" | "running" | "done" | "stopped" | "failed";
@@ -48,13 +49,18 @@ export interface State {
   readonly draft?: string;
   /** O que o auditor mandou corrigir. */
   readonly problems?: readonly string[];
+  /** O que um só agente tem de fazer, num pedido curto. */
+  readonly errand?: Errand;
+  /** A conclusão, tal como se diz em voz alta. */
+  readonly aloud?: string;
   readonly verdict?: { readonly met: boolean; readonly why: string; readonly problems?: readonly string[] };
 }
 
-/** Um trabalho longo: uma pesquisa, ou um pedido com vários agentes. */
+/** Um trabalho em segundo plano: uma pesquisa longa, um pedido com vários agentes, ou o pedido curto a um só. */
 export interface Research {
   readonly id: number;
-  readonly kind: "research" | "work";
+  readonly kind: "research" | "work" | "errand";
+  readonly createdAt: Date;
   readonly doneWhen: string;
   readonly documents: readonly string[];
   /** Em pausa, a pedido da pessoa. */
@@ -76,9 +82,10 @@ export interface Research {
 
 /** Cada uma gasta o plano do dono: em fila, uma de cada vez. */
 const MOST_ACTIVE = 5;
+const MOST_ERRANDS = 4;
 const MOST_NOTES = 10;
 const MOST_LOG = 200;
-const ROW = `id, title, task, minutes, session_key as "sessionKey", links, status, finish, notes, state, spent_ms as "spentMs", failures, report, kind, done_when as "doneWhen", documents, held, log`;
+const ROW = `id, title, task, minutes, session_key as "sessionKey", links, status, finish, notes, state, spent_ms as "spentMs", failures, report, kind, done_when as "doneWhen", documents, held, log, created_at as "createdAt"`;
 /** Junta uma linha ao registo, com a hora da base de dados. */
 const logs = (value: string) => `log = case when jsonb_array_length(log) < ${MOST_LOG} then log || (select coalesce(jsonb_agg(jsonb_build_object('at', now(), 'text', line)), '[]') from jsonb_array_elements_text(${value}) line) else log end`;
 const said = (text: string) => logs(`'["${text}"]'::jsonb`);
@@ -88,8 +95,9 @@ export class Researches {
   constructor(pool: Pool) { this.#pool = pool; }
 
   async add(one: Pick<Research, "title" | "task" | "minutes" | "sessionKey" | "links"> & Partial<Pick<Research, "kind" | "doneWhen" | "documents" | "state">>): Promise<{ research: Research; ahead: number }> {
-    const { rows: [count] } = await this.#pool.query<{ active: number }>("select count(*)::int as active from memory.researches where ended_at is null");
-    if (count!.active >= MOST_ACTIVE) throw new Error(`Já há ${MOST_ACTIVE} trabalhos longos na fila. Espere ou pare um.`);
+    const { rows: [count] } = await this.#pool.query<{ active: number }>("select count(*)::int as active from memory.researches where ended_at is null and (kind = 'errand') = $1", [one.kind === "errand"]);
+    const most = one.kind === "errand" ? MOST_ERRANDS : MOST_ACTIVE;
+    if (count!.active >= most) throw new Error(`Já há ${most} trabalhos em segundo plano. Espere ou pare um.`);
     const { rows: [research] } = await this.#pool.query<Research>(
       `insert into memory.researches (title, task, minutes, session_key, links, kind, done_when, documents, state) values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning ${ROW}`,
       [one.title, one.task, one.minutes, one.sessionKey, JSON.stringify(one.links), one.kind ?? "research", one.doneWhen ?? "", JSON.stringify(one.documents ?? []), JSON.stringify(one.state ?? {})]);
@@ -111,8 +119,21 @@ export class Researches {
   async next(): Promise<Research | undefined> {
     return (await this.#pool.query<Research>(
       `update memory.researches set status = 'running' where id = (
-         select id from memory.researches where ended_at is null and not held and (next_at <= now() or finish) order by status, id limit 1)
+         select id from memory.researches where ended_at is null and kind <> 'errand' and not held and (next_at <= now() or finish) order by status, id limit 1)
        returning ${ROW}`)).rows[0];
+  }
+
+  /** O próximo pedido curto, sem os que já se estão a fazer. Um que ficou a meio de um reinício recomeça. */
+  async nextErrand(busy: readonly number[]): Promise<Research | undefined> {
+    return (await this.#pool.query<Research>(
+      `update memory.researches set status = 'running' where id = (
+         select id from memory.researches where ended_at is null and kind = 'errand' and not held and id <> all($1) order by id limit 1)
+       returning ${ROW}`, [busy])).rows[0];
+  }
+
+  /** Os que ainda não acabaram. */
+  async active(): Promise<Research[]> {
+    return (await this.#pool.query<Research>(`select ${ROW} from memory.researches where ended_at is null order by id`)).rows;
   }
 
   async note(id: number, text: string): Promise<boolean> {

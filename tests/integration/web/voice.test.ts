@@ -22,7 +22,7 @@ function scene(seconds: number, ...lines: ReadonlyArray<readonly [at: number, li
   return wav(out);
 }
 
-describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }, () => {
+describe("conversa falada na página, com a palavra ASTRO", { timeout: 600_000 }, () => {
   const dir = mkdtempSync(join(tmpdir(), "astro-som-"));
   const browsers: Browser[] = [];
   const errors: string[] = [];
@@ -93,9 +93,9 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
 
   test("ouve a palavra, envia o pedido e diz a resposta, sem botões", async () => {
     const file = join(dir, "pc.wav");
-    // A mesma fala volta aos 48 segundos, mas a transcrição combinada para essa vez não tem a palavra.
-    writeFileSync(file, scene(60, [10, QUESTION], [24, OVER], [48, QUESTION]));
-    voice.expect("Astro, que horas é a reunião?", "E amanhã, será que vai chover?", "Nosso outro carro.");
+    // A mesma fala volta mais duas vezes: primeiro para acabar a conversa, e depois sem a palavra.
+    writeFileSync(file, scene(90, [10, QUESTION], [24, OVER], [50, QUESTION], [66, QUESTION]));
+    voice.expect("Astro, que horas é a reunião?", "E amanhã, será que vai chover?", "Já chega.", "Nosso outro carro.");
     voice.speakFor(1);
 
     const screen = hearing(file);
@@ -147,13 +147,30 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     assert.match(model.lastRequest(), /A conversa já estava aberta/);
   });
 
-  test("com alguns segundos de silêncio, a conversa acaba e volta a ser preciso o nome", async () => {
+  const alert = (target: Page, spoken: string, id?: string) => target.evaluate((data) => navigator.serviceWorker.dispatchEvent(
+    new MessageEvent("message", { data })), { kind: "alert", spoken, id });
+
+  test("o silêncio não acaba a conversa, e uma notícia diz-se na primeira pausa, uma vez só", async () => {
     await mode(page, "open");
-    await mode(page, "waiting", 15_000);
+    await page.waitForTimeout(11_000);
+    assert.equal(await page.locator(".ear.open").count(), 1, "calados há mais de dez segundos, continua aberta");
+    const news = "Terminei a pesquisa sobre aspiradores. O X é o melhor.";
+    await alert(page, news, "aviso-1");
+    await alert(page, news, "aviso-1");
+    await until("dizer a notícia", () => voice.spoken.includes(news), 8);
+    await mode(page, "open");
+    assert.equal(voice.spoken.filter((line) => line === news).length, 1, "chega por dois caminhos e ouve-se uma vez");
+  });
+
+  test("“já chega” acaba a conversa, e volta a ser preciso o nome", async () => {
+    const asked = model.requestCount();
+    await mode(page, "waiting");
+    assert.equal(model.requestCount(), asked, "não passa pelo modelo");
+    assert.equal(await page.locator(".said").count(), 2);
   });
 
   test("se a transcrição não tiver a palavra, o que se ouviu é deitado fora", async () => {
-    await until("ouvir pela terceira vez", () => voice.heard.length >= 3);
+    await until("ouvir pela quarta vez", () => voice.heard.length >= 4);
     await page.waitForTimeout(1500);
     assert.equal(await page.locator(".said").count(), 2);
     assert.equal(await page.locator(".ear.hearing").count(), 0);
@@ -161,8 +178,7 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
 
   test("um lembrete que chega com a página a ouvir é dito em voz alta", async () => {
     await mode(page, "waiting");
-    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(
-      new MessageEvent("message", { data: { kind: "alert", spoken: "Lembrete: tirar o bolo do forno." } })));
+    await alert(page, "Lembrete: tirar o bolo do forno.");
     await until("dizer o lembrete", () => voice.spoken.includes("Lembrete: tirar o bolo do forno."));
     await mode(page, "waiting");
   });
@@ -320,6 +336,53 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 400_000 }
     await talk.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor({ state: "attached", timeout: 45_000 });
     assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Que horas é a reunião?", "E amanhã, será que vai chover?"]);
     assert.match(gw.log(), /numa conversa aberta: outra-voz/);
+    await browser.close();
+  });
+
+  test("enquanto pensa, “como vai isso?” tem resposta e não deita fora o que se pediu", async () => {
+    const file = join(dir, "andamento.wav");
+    writeFileSync(file, scene(45, [10, QUESTION], [19, QUESTION]));
+    voice.expect("Astro, conta uma história comprida.");
+    answer("Conta uma história comprida.", { text: "Era uma vez um robô.", waitMs: 14_000 });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    const spoken = voice.spoken.length;
+    await listen(talk);
+    await talk.locator(".said", { hasText: "Conta uma história comprida." }).waitFor({ state: "attached" });
+    voice.onlyHears("Astro, como vai isso?");
+    await until("dizer que ainda está nisso", () => voice.spoken.slice(spoken).some((line) => /^Ainda estou nisso, há \d+ segundos\.$/.test(line)));
+    voice.onlyHears();
+    await until("dizer a resposta", () => voice.spoken.slice(spoken).includes("Era uma vez um robô."));
+    assert.deepEqual(await talk.locator(".said").allInnerTexts(), ["Conta uma história comprida."]);
+    await browser.close();
+  });
+
+  test("três vezes seguidas que não era com ele, e a conversa acaba", async () => {
+    const file = join(dir, "televisao.wav");
+    writeFileSync(file, scene(60, [10, QUESTION], [18, OVER], [25, OVER], [32, OVER]));
+    voice.expect("Astro, que horas é a reunião?", "O avançado passou a bola.", "Remate para fora.", "E acaba a primeira parte.");
+    for (const line of ["O avançado passou a bola.", "Remate para fora.", "E acaba a primeira parte."]) answer(line, { text: "…" });
+    voice.speakFor(1);
+    const screen = hearing(file);
+    const browser = await screen.launch();
+    browsers.push(browser);
+    const talk = await (await browser.newContext(screen.options)).newPage();
+    watchErrors(talk, serve.origin);
+    await talk.goto(`${serve.origin}/astro/`);
+    await pair(talk);
+    await startAnew(talk);
+    await listen(talk);
+    await talk.locator(".said", { hasText: "Remate para fora." }).waitFor({ state: "attached", timeout: 45_000 });
+    await mode(talk, "open");
+    await talk.locator(".said", { hasText: "E acaba a primeira parte." }).waitFor({ state: "attached", timeout: 20_000 });
+    await mode(talk, "waiting", 10_000);
     await browser.close();
   });
 

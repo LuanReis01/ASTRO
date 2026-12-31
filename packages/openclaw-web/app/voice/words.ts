@@ -76,6 +76,10 @@ const HUSH = new Set([
 /** Pedidos para se calar, que não precisam do modelo. */
 export const isHush = (request: string): boolean => HUSH.has(tokens(request).join(" "));
 
+const ENOUGH = new Set(["para", "pare", "parar", "para ai", "pode parar", "chega", "ja chega", "chega por favor", "para por favor", "silencio", "quieto"]);
+/** Com o ASTRO já calado e sem nada a fazer, "para" só pode ser a conversa. "Espera" não é. */
+export const isEnough = (request: string): boolean => ENOUGH.has(tokens(request).join(" "));
+
 const STOP_ALL = /^(?:astro )?(?:(?:para|pare|parar|pode parar|interrompe|interrompa) (?:com )?tudo|paratudo|(?:(?:faz|faca|aciona|acione|ativa|ative|puxa|puxe) )?(?:a |o )?(?:parada|freio|travao) de emergencia)(?: (?:agora|ja|agora mesmo|imediatamente|por favor|astro))*$/u;
 /** A paragem de emergência. "Desliga tudo" fica de fora: é das luzes. */
 export const isStopAll = (request: string): boolean => STOP_ALL.test(flatten(request));

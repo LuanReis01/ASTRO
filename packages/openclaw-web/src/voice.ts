@@ -2,6 +2,7 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
+import { markSpoken } from "@astro/policy";
 import { ask, open } from "@astro/voice/client";
 
 /** Um minuto de áudio em WAV, mono a 16 kHz, com folga. A página corta aos 30 segundos. */
@@ -23,7 +24,7 @@ const NOTES: Readonly<Record<string, string>> = {
 const SPOKEN = "Esta mensagem foi dita em voz alta e transcrita, por isso pode ter erros de reconhecimento, sobretudo se foi dita depressa. "
   + "Se as palavras não fizerem sentido como pedido, pense no que soa parecido (“coração” pode ser “que horas são”) e responda a isso. "
   + "Se não descobrir, pergunte o que a pessoa disse. Nunca faça uma ação com base num palpite: confirme primeiro. "
-  + "Comece logo pela resposta. Antes de usar uma ferramenta não escreva nada: nem “deixa eu ver”, nem “um instante”, nem o que vai fazer. Só um trabalho entregue a um agente, que demora mais de um minuto, se anuncia numa frase. "
+  + "Comece logo pela resposta. Antes de usar uma ferramenta não escreva nada: nem “deixa eu ver”, nem “um instante”, nem o que vai fazer. O que demora fica em segundo plano: a ferramenta diz-lhe quando, e só então o anuncia, numa frase. "
   + "A resposta vai ser ouvida: siga as regras de “Quando a conversa é por voz”.";
 
 const UNNAMED = " A conversa já estava aberta, por isso a pessoa não precisou de dizer o seu nome. Se for claramente a televisão ou uma conversa com outra pessoa, "
@@ -96,6 +97,7 @@ export function registerVoice(api: OpenClawPluginApi, path: string, socket: stri
       // PCM de 16 bits a 16 kHz. Regista-se quanto demorou, nunca o que foi dito.
       api.logger.info(`astro-web: transcrição em ${Date.now() - start} ms, ${(audio.length * 0.75 / 32_000).toFixed(1)} s de som, ${text.length} letras`);
       spoken.set(sendId, params["named"] !== false);
+      markSpoken(sendId);
       for (const oldest of spoken.keys()) {
         if (spoken.size <= MAX_REMEMBERED) break;
         spoken.delete(oldest);
