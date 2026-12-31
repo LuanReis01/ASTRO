@@ -16,7 +16,8 @@ interface Direct {
 const KEY = Symbol.for("astro.policy.mine");
 const DIRECT = Symbol.for("astro.policy.direct");
 const SPOKEN = Symbol.for("astro.policy.spoken");
-const shared = globalThis as { [KEY]?: Map<string, number>; [SPOKEN]?: Set<string>; [DIRECT]?: Map<string, Direct[]> };
+const LONG = Symbol.for("astro.policy.long");
+const shared = globalThis as { [KEY]?: Map<string, number>; [SPOKEN]?: Set<string>; [LONG]?: Set<string>; [DIRECT]?: Map<string, Direct[]> };
 const mine = () => (shared[KEY] ??= new Map());
 const direct = () => (shared[DIRECT] ??= new Map());
 
@@ -31,13 +32,16 @@ export function isMine(runId: string | undefined, now = Date.now()): boolean {
 }
 
 const MOST_SPOKEN = 50;
+const remember = (known: Set<string>, runId: string) => {
+  known.delete(runId);
+  known.add(runId);
+  if (known.size > MOST_SPOKEN) known.delete(known.values().next().value!);
+};
 /** Este pedido foi dito em voz alta: quem o disse não quer ficar calado à espera. */
-export function markSpoken(runId: string): void {
-  const spoken = (shared[SPOKEN] ??= new Set());
-  spoken.delete(runId);
-  spoken.add(runId);
-  if (spoken.size > MOST_SPOKEN) spoken.delete(spoken.values().next().value!);
-}
+export const markSpoken = (runId: string): void => remember(shared[SPOKEN] ??= new Set(), runId);
+/** A este responde o próprio Claude, que pode demorar: não se deita fora por a pessoa dizer outra coisa. */
+export const markLong = (runId: string): void => remember(shared[LONG] ??= new Set(), runId);
+export const isLong = (runId: string | undefined): boolean => runId !== undefined && shared[LONG]?.has(runId) === true;
 export const isSpoken = (runId: string | undefined): boolean => runId !== undefined && shared[SPOKEN]?.has(runId) === true;
 
 const MOST_TALKS = 50;

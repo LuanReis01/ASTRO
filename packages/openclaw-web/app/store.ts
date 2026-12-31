@@ -132,6 +132,17 @@ export interface Reply {
 /** O que aconteceu depois de carregar num botão. Sem `problem`, ficou feito. */
 export interface Acted { readonly problem?: string; readonly details?: unknown }
 
+/** Uma pergunta respondida ao lado, numa conversa à parte, enquanto o Claude ainda responde à anterior. */
+interface Aside {
+  readonly key: string;
+  readonly id: string;
+  readonly parent: string;
+  readonly question: string;
+  stream: unknown;
+  /** O que já chegou. Entre passos, o Gateway limpa-o. */
+  text: string;
+}
+
 interface HistoryPage {
   readonly messages?: unknown;
   readonly hasMore?: boolean;
@@ -213,6 +224,10 @@ function soon(work: () => void, ms: number) {
   };
 }
 
+/** Não aparecem na lista: vivem enquanto dura a pergunta. */
+const ASIDE = /^agent:[^:]+:aparte-/;
+const listed = (rows: readonly SessionRow[]): Chat[] => rows.filter(({ key }) => !ASIDE.test(key)).map(toChat);
+
 const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || undefined;
 
 /** O estado da página. O histórico é sempre o do Gateway; aqui só vive o que ele ainda não tem. */
@@ -236,6 +251,7 @@ export class Store {
   #reading = 0;
   /** Envios desta página ainda sem fim, e quando saíram. */
   readonly #unfinished = new Map<string, number>();
+  readonly #asides = new Map<string, Aside>();
   /** Podem ter-se perdido acontecimentos: a próxima leitura diz o que falta a quem acompanha as respostas. */
   #missed = false;
   readonly #readSoon = soon(() => void this.#readTail(), 120);
@@ -335,7 +351,7 @@ export class Store {
         this.#connection.request<{ list: { sessions: SessionRow[] } }>("sessions.subscribe", LIST),
         this.#connection.request<ApprovalRecord[]>("plugin.approval.list", {}),
       ]);
-      const chats = list.sessions.map(toChat);
+      const chats = listed(list.sessions);
       this.#set({ link: { kind: "online" }, chats, approvals: approvals.map((record) => this.#watchApproval(record)) });
       void this.readPersonal();
       void this.readSafety();
@@ -371,7 +387,7 @@ export class Store {
 
   async #readChats(): Promise<void> {
     const list = await this.#connection.request<{ sessions: SessionRow[] }>("sessions.list", LIST).catch(() => undefined);
-    if (list) this.#set({ chats: list.sessions.map(toChat) });
+    if (list) this.#set({ chats: listed(list.sessions) });
   }
 
   async #readTail(): Promise<void> {
@@ -412,6 +428,7 @@ export class Store {
   /** O fim de uma resposta pode ter passado com o ecrã apagado. Sem isto, a voz ficava à espera dele para sempre. */
   #catchUp(entries: readonly Entry[], live: string | undefined, text: string | undefined): void {
     this.#missed = false;
+    for (const aside of this.#asides.values()) void this.#checkAside(aside);
     for (const [id, sent] of this.#unfinished) {
       if (id === live) {
         if (text) this.#tell({ id, text });
@@ -520,6 +537,8 @@ export class Store {
   }
 
   #chat(event: ChatEvent): void {
+    const aside = this.#asides.get(event.sessionKey);
+    if (aside) return this.#hearAside(aside, event);
     if (event.sessionKey !== this.#state.current) return;
     const { run } = this.#state;
     if (event.state === "status") {
@@ -631,6 +650,80 @@ export class Store {
     } finally {
       clearTimeout(slow);
     }
+  }
+
+  // --- Perguntar ao lado ---
+
+  /** Responde o próprio Claude, e pode demorar? */
+  async isLong(id: string): Promise<boolean> {
+    return (await this.#connection.request<{ long: boolean }>("astro.aside.can", { runId: id }).catch(() => undefined))?.long === true;
+  }
+
+  isAside(chat: string | undefined): boolean { return chat !== undefined && this.#asides.has(chat); }
+
+  /**
+   * Uma conversa só responde a uma coisa de cada vez. Com o Claude a meio de uma resposta, esta pergunta vai para
+   * outra, que sabe o que se disse nesta, e volta para aqui no fim. Diz se chegou, ou nada se não se conseguiu abrir.
+   */
+  async sendBeside(text: string, id: string, pending: string, before?: Before): Promise<boolean | undefined> {
+    const { current: parent, run, attached } = this.#state;
+    if (!parent || !run) return this.send(text, id, before);
+    if (attached.length) return undefined;
+    const key = `agent:${parent.split(":")[1]}:aparte-${id}`;
+    try {
+      await this.#connection.request("sessions.create", { key, idempotencyKey: id });
+      await this.#connection.request("astro.aside.begin", { sessionKey: key, parent, pending });
+    } catch (error) {
+      console.error(error);
+      this.#connection.request("sessions.delete", { key }).catch(() => undefined);
+      return undefined;
+    }
+    this.#asides.set(key, { key, id, parent, question: text, stream: undefined, text: "" });
+    return this.#deliver({ id, text, docs: [], failed: false, before, chat: key });
+  }
+
+  #hearAside(aside: Aside, event: ChatEvent): void {
+    if (event.runId !== aside.id || event.state === "status") return;
+    if (event.state === "delta") {
+      aside.stream = mergeChatStreamMessage(aside.stream, event);
+      const text = readText(aside.stream);
+      aside.text = text || aside.text;
+      return this.#tell({ id: aside.id, text });
+    }
+    if (isNotice(event.message)) return;
+    const text = readText(event.message) || aside.text;
+    // Como na conversa principal: o primeiro fim pode vir vazio.
+    if (event.state === "final" && !text) return void setTimeout(() => void this.#checkAside(aside), EMPTY_END_MS);
+    void this.#endAside(aside, event.state === "final" ? text : "", event.state === "error" ? FAILURES[event.errorKind ?? ""] ?? FAILURE : undefined);
+  }
+
+  /** O fim pode ter passado sem se dar por ele: está na conversa à parte. */
+  async #checkAside(aside: Aside): Promise<void> {
+    const page = await this.#connection.request<HistoryPage>("chat.history", { sessionKey: aside.key, limit: PAGE }).catch(() => undefined);
+    if (!page || page.inFlightRun || !this.#asides.has(aside.key)) return;
+    const entries = toEntries(page.messages);
+    const from = entries.findIndex((entry) => entry.sendId === aside.id);
+    const said = from < 0 ? [] : entries.slice(from + 1).filter(({ role }) => role === "assistant");
+    await this.#endAside(aside, said.map(({ text }) => text).join("\n\n"));
+  }
+
+  async #endAside({ key, id, parent, question }: Aside, text: string, problem?: string): Promise<void> {
+    if (!this.#asides.delete(key)) return;
+    this.#tell({ id, done: true, ...(text && { text }), ...(problem && { problem }) });
+    if (problem) this.#set({ problem });
+    // Sem isto, a conversa não ficava a saber o que se disse. A outra só se apaga depois de o ter.
+    const kept = await this.#connection.request("astro.aside.end", { sessionKey: key, parent, id, question, answer: text }).then(() => true, (error: unknown) => { console.error(error); return false; });
+    if (this.#state.current === parent) await this.#readTail();
+    this.discard(id);
+    if (kept) await this.#connection.request("sessions.delete", { key }).catch((error: unknown) => console.error(error));
+  }
+
+  /** Para a resposta a este pedido, esteja na conversa ou ao lado. */
+  async halt(id: string): Promise<void> {
+    const aside = [...this.#asides.values()].find((one) => one.id === id);
+    if (!aside) return this.stop();
+    await this.#connection.request("chat.abort", { sessionKey: aside.key, runId: id, userInitiated: true }).catch((error: unknown) => console.error(error));
+    await this.#endAside(aside, "");
   }
 
   async stop(): Promise<void> {

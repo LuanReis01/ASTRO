@@ -10,7 +10,7 @@ const TODAY = [
   "pesquisa na internet",
   "agentes especializados: pesquisa que lê páginas e compara fontes, análise de documentos longos e planejamento de projetos",
   "trabalhos longos em segundo plano, até 60 minutos: divide um pedido em etapas entre os agentes, um auditor à parte confere o resultado com as provas, guarda cada passo, resiste a reinícios e pode pausar-se",
-  "conversa que não para: por voz, o que demora fica em segundo plano, a conclusão é dita na primeira pausa, aceita correções a meio, responde na hora a \"como vai isso?\" e só acaba quando a mandam acabar",
+  "conversa que não para: por voz, o que demora fica em segundo plano, a conclusão é dita na primeira pausa, outra pergunta tem resposta enquanto o Claude ainda pensa na anterior, aceita correções a meio, responde na hora a \"como vai isso?\" e só acaba quando a mandam acabar",
   "crítico, defensor e juiz para decisões importantes, a pedido",
   "agente de programação: escreve programas em Python ou JavaScript, prova-os num serviço isolado da VM, sem rede, e guarda-os para voltar a correr",
   "lista de tarefas por projeto, com prazos, e projetos acompanhados com objetivo, diário e próximo passo",

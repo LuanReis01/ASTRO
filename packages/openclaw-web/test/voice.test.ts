@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type Scene, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isBye, isEcho, isEnough, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
+import { afterName, fixes, isBye, isEcho, isEnough, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -367,4 +367,9 @@ describe("a vez de falar", () => {
     assert.equal(events.at(-1)?.kind, "said");
     assert.equal(turn.listening, false);
   });
+});
+
+test("distingue uma correção de outra pergunta, enquanto o Claude ainda responde", () => {
+  for (const said of ["Só até 200 euros.", "Não, em libras.", "Aliás, só os brancos", "Quer dizer, para dois.", "Sem fio.", "Também com seguro."]) assert.ok(fixes(said), said);
+  for (const said of ["Que horas são?", "E amanhã, vai chover?", "Só mais uma coisa, que horas são?", "Não esqueça de me lembrar do pão", "Com quem é a reunião?", "Apaga a luz."]) assert.ok(!fixes(said), said);
 });

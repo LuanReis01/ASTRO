@@ -11,7 +11,7 @@ export { keepUndo, lastDone, UNDO_KINDS, UNDO_MS, undoAll, type Done, type UndoK
 export { allowedByPolicy, isStopped, offerStopped, offerVerdict, type PolicyCall } from "./verdict.ts";
 export { offerPrepare, prepareCall, type Prepare } from "./prepare.ts";
 export { asksProgress, asksToDrop } from "./asks.ts";
-export { answered, isMine, isSpoken, lastAnswered, markMine, markSpoken, takeAnswered } from "./mine.ts";
+export { answered, isLong, isMine, isSpoken, lastAnswered, markLong, markMine, markSpoken, takeAnswered } from "./mine.ts";
 export { saidAlready } from "./said.ts";
 export { bringsOutside, isTalk, personSaid } from "./turn.ts";
 export { beginTurn, noteOutside, ownerAsked, type Wanted } from "./asked.ts";
