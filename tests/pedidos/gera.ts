@@ -113,6 +113,15 @@ for (const one of [...CASES].sort((a, b) => Number(a.propostas ?? false) - Numbe
   const error = falha && await failureOf(one.id, falha);
   if (error) console.log(`   ${falha![0]}: ${error.slice(0, 200)}`);
   if (procura) console.log(`   procurou: ${query.slice(0, 200)}`);
+  // Uma volta de antes que foi para o Claude ficou com a frase do Claude falso, e não com a que o caso conta.
+  if (typeof got !== "string") {
+    let turn = 0;
+    for (const [i, message] of got.messages.entries()) {
+      if (message.role !== "assistant") continue;
+      const told = antes[turn++ * 2 + 1];
+      if (told !== undefined && JSON.stringify(message.content).includes("feito pelo Claude")) got.messages[i] = { ...message, content: told };
+    }
+  }
   if (fez && typeof got !== "string") {
     // A ação de antes, tal como ficaria na conversa: a chamada e o resultado, a seguir à primeira mensagem da pessoa.
     const [name, args, result] = fez;

@@ -1,6 +1,7 @@
 import { askDue } from "@astro/openclaw-agents/bridge";
 import { askDay, type Day } from "@astro/openclaw-google/bridge";
 import { homeWeather } from "@astro/openclaw-watch/bridge";
+import { isTalk } from "@astro/policy";
 import type { Agenda, Entry, Told } from "./agenda.ts";
 import { rhythm, when } from "./words.ts";
 
@@ -57,7 +58,8 @@ export async function contextFor(
   agenda: Agenda, zone: string, turn: { readonly sessionKey: string; readonly runId: string; readonly asks?: boolean }, now = new Date(), read: typeof askDay = askDay, readTasks: typeof askDue = askDue,
   readWeather: typeof homeWeather = homeWeather,
 ): Promise<Context> {
-  const morning = await agenda.firstOfDay(turn.runId, now);
+  // Um teste feito no terminal não gasta o resumo do dia: esse é para a primeira conversa da pessoa.
+  const morning = isTalk(turn.sessionKey) && await agenda.firstOfDay(turn.runId, now);
   const told = await agenda.untold(turn.sessionKey, turn.runId, morning);
   const notices = told.map((notice: Told) => ({ text: notice.body, at: when(notice.dueAt, zone) }));
   const today = morning ? await agenda.today(now) : [];

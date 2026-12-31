@@ -1,4 +1,4 @@
-import { askPcSteps, type PcStep } from "@astro/openclaw-pc/bridge";
+import { askPcSteps, PC_STEPS, type PcStep } from "@astro/openclaw-pc/bridge";
 import type { Send } from "./connection.ts";
 import { check, command, findDevice, findEcho, findRoutine, plain, press, say, setDevice, type Appliance, type Change } from "./home.ts";
 
@@ -21,6 +21,31 @@ export function changeOf(params: Readonly<Record<string, unknown>>): Change {
     on: params["on"] === true, level: optional(params["level"], "number"), color: optional(params["color"], "string"),
     kelvin: optional(params["kelvin"], "number"), temperature: optional(params["temperature"], "number"), mode: optional(params["mode"], "string"),
   };
+}
+
+const THE_PC = /^(?:o )?(?:pc|computador)$/;
+/** O que a pessoa mandou abrir: de "abre" até à ordem seguinte. */
+const OPENED = /\babr(?:a|e|ir|indo)\b(.*?)(?=\b(?:poe|ponha|coloca|coloque|deixa|deixe|minimiza|fecha|baixa|aumenta|liga|desliga|acende|apaga|toca|arruma|passa)\b|$)/g;
+
+/**
+ * Acerta o que o modelo gratuito costuma trocar nos passos do PC: esquece o do, dá "pc" como aplicação do volume geral, e
+ * arruma a janela sem a abrir quando a pessoa disse "abre o Word à esquerda". Antes da autorização, para ela ver o que vai ficar.
+ */
+export function mendSteps(given: readonly unknown[], said = ""): unknown[] {
+  const toOpen = [...plain(said).matchAll(OPENED)].map(([, what]) => ` ${what!.replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `).join("");
+  const opened = new Set<string>();
+  return given.flatMap((one) => {
+    if (typeof one !== "object" || one === null) return [one];
+    const step = { ...one } as Record<string, unknown>;
+    if (step["do"] === undefined && PC_STEPS.includes(step["action"] as PcStep["action"])) step["do"] = "pc";
+    if (step["do"] !== "pc") return [step];
+    const target = typeof step["target"] === "string" ? plain(step["target"]) : "";
+    if (step["action"] === "sound" && THE_PC.test(target)) delete step["target"];
+    if (step["action"] === "open") opened.add(target);
+    if (step["action"] !== "window" || !target || opened.has(target) || !toOpen.includes(` ${target} `)) return [step];
+    opened.add(target);
+    return [{ do: "pc", action: "open", target: step["target"] }, step];
+  });
 }
 
 /** Confirma cada passo contra a casa, para uma rotina não falhar só quando já ninguém está a ver. */

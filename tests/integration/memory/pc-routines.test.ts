@@ -85,6 +85,16 @@ describe("rotinas no PC, com um OpenClaw real e a casa sem responder", { timeout
     assert.deepEqual(pc.asked, []);
   });
 
+  test("com os passos como o modelo gratuito os escreveu, a pessoa autoriza já os certos", async () => {
+    await app.say("troca", script("Cria o modo escrita: abre o Word à esquerda e põe o volume do PC a vinte.", routine({
+      action: "save", name: "Modo escrita", steps: [{ action: "window", place: "left", target: "Word" }, { action: "sound", target: "pc", volume: 20 }],
+    })));
+    const { rows: [saved] } = await db.pool.query("delete from memory.home_routines where name = 'Modo escrita' returning steps");
+    assert.deepEqual(saved?.steps, [{ do: "pc", action: "open", target: "Word" }, { do: "pc", action: "window", place: "left", target: "Word" }, { do: "pc", action: "sound", volume: 20 }], result());
+    assert.match(app.approvals.at(-1)!.description, /Word/);
+    app.approvals.pop();
+  });
+
   test("dizer o nome corre-a sem chamar o modelo, espera pela janela, e desfaz-se", async () => {
     await app.request("astro.mine", { runId: app.nextId("pc") });
     const before = model.requestCount();

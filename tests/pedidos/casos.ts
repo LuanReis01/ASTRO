@@ -208,7 +208,7 @@ export const CASES: readonly Case[] = [
   { id: "musica", lote: 2, diz: "Põe música na Alexa.", espera: ["astro_home_alexa"], pede: [{ command: "music|toc|play" }], variantes: ["toca uma música na alexa", "toca música na aleça"] },
   { id: "dizer-alexa", lote: 2, diz: "Diz na Alexa que o jantar está pronto.", espera: ["astro_home_say"], pede: [{ text: "jantar" }], variantes: ["fala na alexa que o jantar tá pronto"] },
   { id: "criar-rotina", lote: 2, diz: "Cria a rotina cinema: apaga a luz.", espera: ["astro_home_routine:save"], pede: [{ name: "cinema", steps: "device.*false|false.*device|\"on\":false" }], variantes: ["cria uma rotina chamada cinema que apaga a luz"] },
-  { id: "modo-trabalho", lote: 2, diz: "Cria o modo trabalho: abre o Word à esquerda e põe o volume do PC a vinte.", espera: ["astro_home_routine:save", "astro_pc:status"], pede: [{ name: "trabalho", steps: "open.*word|word.*open" }], variantes: ["cria uma rotina modo trabalho que abre o word", "quero um modo jogo que abre o discord"] },
+  { id: "modo-trabalho", lote: 2, diz: "Cria o modo trabalho: abre o Word à esquerda e põe o volume do PC a vinte.", espera: ["astro_home_routine:save", "astro_pc:status"], pede: [{ name: "trabalho", steps: "(?:open|window).*word|word.*(?:open|window)" }], variantes: ["cria uma rotina modo trabalho que abre o word", "quero um modo jogo que abre o discord"] },
   { id: "luz-suave", lote: 2, diz: "Põe a luz a trinta por cento.", espera: ["astro_home_set"], pede: [{ level: "^30$" }], variantes: ["deixa a luz em trinta por cento", "diminui o brilho"] },
 
   // Programas.

@@ -201,6 +201,8 @@ describe("agenda", () => {
       await agenda.create(entry({ at: "2026-12-27T18:00" }), NOW);
       await agenda.create(entry({ content: "Amanhã", at: "2026-12-28T18:00" }), NOW);
       const morning = at("2026-12-27T08:00");
+      // Um teste no terminal, antes dela, não lhe tira o resumo.
+      assert.doesNotMatch((await contextFor(agenda, LISBON, turn("r0", "agent:main:explicit:teste"), morning)).text, /primeira conversa|Ligar/);
       const first = await contextFor(agenda, LISBON, turn("r1"), morning);
       assert.match(first.text, /Agora: domingo, 27 de dezembro de 2026 às 08:00/);
       assert.match(first.text, /primeira conversa do dia/);

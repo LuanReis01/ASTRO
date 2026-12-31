@@ -43,6 +43,13 @@ function momentOf({ date, time, in_minutes }: Record<string, unknown>): string |
   return `${date}T${time ?? "09:00"}`;
 }
 
+const plain = (said: string) => said.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const TELL = "diz|diga|dizer|conta|conte|contar|fala|fale|falar|mostra|mostre|resume|resuma|resumir|le|leia|informa|informe";
+/** "Todo dia às oito me diz a previsão": quem tem de a ir ver é o ASTRO. "Me diz para tomar o remédio" é só um aviso. */
+const TELLS = new RegExp(`\\b(?:me (?:${TELL})|(?:${TELL}) me)\\b(?! (?:para|pra|que)\\b)`);
+const REMINDS = /\b(?:lembr|avis|alarme|despert|acord)/;
+export const asksTask = (said: string): boolean => TELLS.test(plain(said)) && !REMINDS.test(plain(said));
+
 export function createTools(agenda: Agenda, zone: string, session: ToolSession) {
   const present = (entry: Entry) => ({
     id: entry.id, kind: entry.kind, content: entry.content, next: entry.nextAt && when(entry.nextAt, zone), repeat: rhythm(entry),
@@ -69,7 +76,7 @@ export function createTools(agenda: Agenda, zone: string, session: ToolSession) 
       "Marca um lembrete ou uma tarefa para mais tarde. O aviso chega sozinho à hora marcada. "
         + "Confirme ao usuário a data e a hora devolvidas em next.",
       object({
-        kind: text("reminder: só avisar. task: você mesmo faz algo na hora e entrega o resultado", { enum: ["reminder", "task"] }),
+        kind: text("reminder: só avisar. task: você mesmo faz algo na hora e entrega o resultado, como em \"todo dia às oito me diz a previsão\"", { enum: ["reminder", "task"] }),
         content: text("Num lembrete, o que lembrar, curto (\"Ligar para a mãe\"). Numa tarefa, o pedido completo, que se entenda sem esta conversa"),
         in_minutes: { type: "number", description: "Para \"daqui a...\". Não use junto com date e time" },
         date: text("AAAA-MM-DD. Omita se só disse a hora: fica a próxima vez que forem essas horas"),
