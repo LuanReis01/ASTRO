@@ -106,6 +106,8 @@ const DEEDS = ([
 /** O que se faz em segundo plano, ou sozinho mais tarde: "vou procurar" pode ser verdade. */
 const LATER_TOOLS = /^astro_(?:long|agent_|watch|mail_watch|improvements|agenda_|news)/;
 const LATER = /\b(?:se|quando|caso|assim que|enquanto|amanha|depois|mais tarde|segundo plano|aviso|avisar)\b/;
+/** Uma ferramenta disse que o trabalho segue em segundo plano (packages/openclaw-agents/src/errands.ts): "vou pesquisar" é verdade. */
+const underway = (turn: Context["messages"]) => turn.some((message) => message.role === "toolResult" && /\\?"in_background\\?":true/.test(JSON.stringify(message.content)));
 /** A última frase promete ir procurar, e a resposta acaba aí. */
 export const trails = (text: string) => {
   const last = plain(text).split(/(?<=[.!?…])\s+/).at(-1) ?? "";
@@ -336,7 +338,7 @@ export function steady(streamFn: StreamFn, notes: Notes, slowMs = SLOW_MS): Stre
         // Já se ouviu uma resposta inteira, e não havia mais nada a dizer.
         if (before && empty) return out.push({ type: "done", reason: "stop", message: before });
         const lies = !calls(ended) && !empty && !honest(words, failed, done);
-        const promised = !calls(ended) && (giveUp || context.tools?.length) && promises(words, acted);
+        const promised = !calls(ended) && !underway(turn) && (giveUp || context.tools?.length) && promises(words, acted);
         const draft = tries === 0 && mails && !calls(ended) && drafts(words);
         const greeted = tries === 0 && told && !calls(ended) && greets(words);
         const claim = calls(ended) || lies ? undefined : claimed(words);

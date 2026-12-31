@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { FEATURES, STEP } from "../app/voice/detector.ts";
 import { toWavBase64, WavStream } from "../app/voice/sound.ts";
 import { Turn, type Scene, type TurnEvent } from "../app/voice/turn.ts";
-import { afterName, isBye, isEcho, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
+import { afterName, isBye, isEcho, isEnough, isHush, isNoise, isStopAll, Sentences } from "../app/voice/words.ts";
 
 describe("o pedido começa pelo nome", () => {
   for (const [heard, request] of [
@@ -47,6 +47,11 @@ test("o eco do ASTRO a dizer o próprio nome não é um chamamento", () => {
 test("pedidos para se calar não vão ao modelo, os outros vão", () => {
   for (const request of ["Para.", "Chega!", "Silêncio", "Deixa pra lá.", "Espera aí!", "Para de falar."]) assert.ok(isHush(request), request);
   for (const request of ["Para que serve isto?", "Pare o cronômetro da cozinha", "Espera o Rui chegar e me avisa", ""]) assert.ok(!isHush(request), request);
+});
+
+test("com ele calado, \"para\" acaba a conversa, e \"espera\" não", () => {
+  for (const request of ["Para.", "Chega!", "Já chega.", "Pode parar."]) assert.ok(isEnough(request), request);
+  for (const request of ["Espera.", "Um momento.", "Calma", "Para que serve isto?", ""]) assert.ok(!isEnough(request), request);
 });
 
 test("a paragem de emergência reconhece-se falada e escrita, e não se confunde com outros pedidos", () => {

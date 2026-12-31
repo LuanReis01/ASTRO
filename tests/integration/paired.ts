@@ -31,6 +31,8 @@ export interface Paired {
   request(method: string, params: Record<string, unknown>): Promise<unknown>;
   /** Pedidos de aprovação mostrados neste dispositivo. */
   readonly approvals: Approval[];
+  /** As notícias que uma página aberta diria em voz alta. */
+  readonly news: Array<{ readonly id: string; readonly text: string }>;
   close(): void;
 }
 
@@ -49,6 +51,7 @@ export async function pair(
 ): Promise<Paired> {
   const home = mkdtempSync(join(tmpdir(), "astro-app-"));
   const approvals: Approval[] = [];
+  const news: Array<{ id: string; text: string }> = [];
   const finished = new Map<string, () => void>();
   let failure: unknown;
 
@@ -78,6 +81,7 @@ export async function pair(
           answer()
             .catch((error: unknown) => { failure = error; });
         }
+        if (event === "plugin.astro-agenda.spoken") news.push(payload as { id: string; text: string });
         if (event === "chat" && ["final", "error", "aborted"].includes(data.state)) finished.get(data.runId)?.();
       },
     });
@@ -86,6 +90,7 @@ export async function pair(
 
   return {
     approvals,
+    news,
     nextId: (session) => turnId(turns + 1, session),
     request: (method, params) => client.request(method, params),
     async forget(session) {

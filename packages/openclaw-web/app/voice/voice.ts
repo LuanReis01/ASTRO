@@ -1,3 +1,4 @@
+import { asksProgress, asksToDrop } from "@astro/policy/asks";
 import { isHidden, isPhone } from "../phone.ts";
 import type { Approval, Later, Reply, Store, Transcript } from "../store.ts";
 import { Caller } from "./caller.ts";
@@ -9,7 +10,7 @@ import type { Personal, Step } from "./personal.ts";
 import { loudness, toWavBase64 } from "./sound.ts";
 import { Turn, type Scene, type TurnEvent } from "./turn.ts";
 import { isCut } from "../words.ts";
-import { afterName, isBye, isCertain, isEcho, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
+import { afterName, isBye, isCertain, isEcho, isEnough, isHush, isNoise, isStopAll, names, Sentences } from "./words.ts";
 
 export type Mode =
   | "off" | "starting"
@@ -102,10 +103,18 @@ const TEST = /^agent:[^:]+:explicit:/;
 const BYE = "Até já.";
 const STOPPED = "Parei tudo. Para eu voltar, use a página.";
 const NOT_STOPPED = "Não consegui parar. Use o botão na tela.";
-/** Silêncio, depois de uma resposta, que acaba a conversa. */
-const OPEN_MS = 10_000;
+/** Só disseram o nome: se não vier pedido nenhum, foi engano, e a conversa não fica aberta. */
+const CALLED_MS = 10_000;
 /** Depois de um ruído, ainda se espera pelo menos isto. */
 const OPEN_AGAIN_MS = 3_000;
+/** Vezes seguidas em que o que se ouviu não era com ele: é uma chamada ou a televisão, e a conversa acaba. */
+const MOST_ASIDES = 3;
+/** Uma notícia espera por uma pausa: quem acabou de ouvir a resposta pode querer dizer alguma coisa. */
+const BEAT_MS = 1_200;
+/** Sem ninguém dizer nada há este tempo, a página pode atualizar-se, mesmo com a conversa aberta. */
+const QUIET_MS = 2 * 60_000;
+/** Notícias já ditas. */
+const MOST_TOLD = 50;
 /** Uma voz muito mais baixa do que a de quem chamou vem de longe ou da televisão. */
 const FAR = 0.25;
 const UNCLEAR = "Não tenho certeza se foi comigo. Me chame e diga de novo.";
@@ -121,6 +130,12 @@ const CLOSED = [660, 440];
 const GOES_ON_MS = 1_500;
 /** Um pedido espera pelo anterior, que ainda se está a transcrever, mas não para sempre. */
 const IN_ORDER_MS = 5_000;
+
+/** O que se responde a "como vai isso?" enquanto se pensa. */
+function stillAt(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return seconds < 5 ? "Ainda estou nisso." : `Ainda estou nisso, há ${seconds} segundos.`;
+}
 
 /** Volume das partes mais fortes de uma gravação, sem contar com os silêncios. */
 function strength(audio: Float32Array): number {
@@ -175,7 +190,7 @@ export class Voice {
   #called = false;
   /** Há uma conversa aberta: entre respostas, ouve sem ser preciso dizer o nome. */
   #talking = false;
-  /** Quando a conversa acaba, se ninguém disser nada. */
+  /** Até quando se espera por uma decisão, ou pelo pedido de quem só chamou. */
   #until: number | undefined;
   #ending: ReturnType<typeof setTimeout> | undefined;
   /** Volume da voz de quem chamou, e a própria voz. */
@@ -183,8 +198,16 @@ export class Voice {
   readonly #caller = new Caller();
   /** O que se está a ouvir começou por cima da fala do ASTRO, e tem também a voz dele. */
   #mixed: boolean | undefined;
-  /** Avisos à espera de silêncio. */
+  /** Avisos à espera de silêncio, e os que já chegaram: cada um vem por dois caminhos. */
   #announcements: string[] = [];
+  readonly #told = new Set<string>();
+  /** Desde quando a conversa está em silêncio, e quando se falou pela última vez. */
+  #openSince = 0;
+  #lively = 0;
+  /** Vezes seguidas em que respondeu que não era com ele. */
+  #asides = 0;
+  /** Chamaram-no, e ainda não disseram para quê. */
+  #onlyCalled = false;
   #pausing: ReturnType<typeof setTimeout> | undefined;
   readonly #ready = new Map<string, Sound>();
   #talk: Talk | undefined;
@@ -198,6 +221,7 @@ export class Voice {
     };
     if (isPhone()) document.addEventListener("visibilitychange", () => void this.#seen());
     store.follow((reply) => this.#reply(reply));
+    store.onNews((text, id) => this.announce(text, id));
     store.watch(() => { this.#moved(); this.#learn(); this.#decided(); });
   }
 
@@ -206,6 +230,13 @@ export class Voice {
     this.#watchers.add(watcher);
     return () => { this.#watchers.delete(watcher); };
   };
+
+  /** Ninguém a está a usar. */
+  get idle(): boolean {
+    const { mode } = this.#state;
+    return mode === "off" || mode === "waiting" || mode === "blocked" || mode === "elsewhere"
+      || mode === "open" && !this.#turn.listening && !this.#offer && performance.now() - Math.max(this.#lively, this.#openSince) > QUIET_MS;
+  }
 
   /** Volume da pessoa e do ASTRO agora, para a animação. */
   levels(): { readonly person: number; readonly astro: number } {
@@ -290,6 +321,7 @@ export class Voice {
 
   #set(change: Partial<VoiceState>): void {
     const next = { ...this.#state, ...change };
+    if (next.mode === "open" && this.#state.mode !== "open") this.#openSince = performance.now();
     if (next.mode === this.#state.mode && next.problem === this.#state.problem && next.asks === this.#state.asks) return;
     this.#state = next;
     for (const watcher of this.#watchers) watcher();
@@ -420,28 +452,36 @@ export class Voice {
     clearTimeout(this.#ending);
     const { mode } = this.#state;
     if (mode !== "waiting" && mode !== "open" || this.#mouth?.busy) return;
-    const announcement = this.#offer ? undefined : this.#announcements.shift();
-    if (announcement === undefined) {
-      if (mode === "open") this.#waitForMore();
+    if (!this.#offer && this.#announcements.length) {
+      // Alguém pode ter começado a falar: diz-se na pausa seguinte.
+      if (this.#turn.listening) return;
+      const early = mode === "open" ? this.#openSince + BEAT_MS - performance.now() : 0;
+      if (early > 0) {
+        this.#ending = setTimeout(() => this.#settle(), early);
+        return;
+      }
+      this.#chat = this.#store.get().current;
+      this.#chime();
+      this.#mouth?.say(this.#announcements.shift()!);
       return;
     }
-    this.#chat = this.#store.get().current;
-    this.#chime();
-    this.#mouth?.say(announcement);
+    // A conversa fica aberta até a mandarem acabar. Uma decisão por tomar, ou um nome sem pedido, é que não esperam para sempre.
+    if (mode === "open" && (this.#offer || this.#reviewing || this.#onlyCalled)) this.#waitForMore();
   }
 
-  /** Conta o silêncio desde o fim da resposta. Um ruído pelo meio não o faz recomeçar. */
   #waitForMore(): void {
     const now = performance.now();
-    // Quem está a decidir tem mais tempo do que quem só conversa.
-    this.#until ??= now + (this.#awaits() ? ANSWER_MS : OPEN_MS);
+    this.#until ??= now + (this.#offer || this.#reviewing ? ANSWER_MS : CALLED_MS);
     this.#ending = setTimeout(() => {
       // Alguém começou a falar mesmo agora: espera-se para saber o que disse.
       if (this.#turn.listening) return;
-      this.#endConversation();
+      this.#until = undefined;
       // O que se estava a percorrer volta a ler-se quando se perguntar outra vez.
-      if (this.#reviewing && !this.#asked) this.#forget();
-      this.#chime(CLOSED);
+      if (!this.#asked) this.#forget();
+      if (this.#onlyCalled) {
+        this.#endConversation();
+        this.#chime(CLOSED);
+      }
       this.#settle();
     }, Math.max(this.#until - now, OPEN_AGAIN_MS));
   }
@@ -450,6 +490,8 @@ export class Voice {
     clearTimeout(this.#ending);
     this.#talking = false;
     this.#until = undefined;
+    this.#asides = 0;
+    this.#onlyCalled = false;
     this.#caller.forget();
   }
 
@@ -604,6 +646,7 @@ export class Voice {
     if (wanted === "") {
       // Só chamou, e ainda não disse para quê.
       this.#voice = level;
+      this.#onlyCalled = !this.#talking;
       this.#talking = true;
       this.#until = undefined;
     }
@@ -612,6 +655,8 @@ export class Voice {
       this.#mouth?.resume();
       return this.#settle();
     }
+    this.#lively = performance.now();
+    this.#onlyCalled = false;
     // Antes de tudo o resto: não espera pelo modelo nem pela resposta a um pedido.
     if (isStopAll(wanted)) {
       this.#mouth?.quiet();
@@ -631,8 +676,14 @@ export class Voice {
       this.#review(asks);
       return this.#settle();
     }
+    // Ainda está a pensar na resposta: perguntar por ela não a deita fora.
+    if (this.#asked && !this.#asked.answered && !this.#offer && asksProgress(wanted)) {
+      this.#mouth?.say(stillAt(performance.now() - this.#asked.sent));
+      return this.#settle();
+    }
     // Sem o nome, só conta uma resposta ao pedido: uma conversa ao lado não o pode deitar fora.
     if (this.#offer && called === undefined) return this.#settle();
+    const talking = this.#mouth?.busy === true;
     this.#mouth?.quiet();
     this.#forget();
     const running = this.#store.get().run !== undefined;
@@ -641,14 +692,15 @@ export class Voice {
     // Só fez uma pausa: o que disse antes ainda não teve resposta que se ouvisse, e não se pode perder.
     const paused = free && called === undefined && this.#last && !this.#last.heard && began - this.#last.sent < GOES_ON_MS ? { text: this.#last.whole, after: this.#last.id } : undefined;
     this.#last = undefined;
-    if (isBye(wanted)) {
+    if (isBye(wanted) || isEnough(wanted) && !talking && !running) {
       this.#endConversation();
       this.#sayReady(BYE);
       return this.#settle();
     }
     if (named) this.#voice = level;
     this.#talking = true;
-    if (isHush(wanted)) return this.#settle();
+    // A meio de uma resposta, "para com isso" é com ela, e não com o que ficou em segundo plano.
+    if (isHush(wanted) || talking && asksToDrop(wanted)) return this.#settle();
 
     this.#asked = { id, sentences: new Sentences(), answered: false, silent, sent: performance.now() };
     this.#last = { id, whole: paused === undefined ? wanted : `${paused.text} ${wanted}`, sent: this.#asked.sent, heard: false };
@@ -805,10 +857,12 @@ export class Voice {
     this.#settle();
   }
 
-  /** Diz um aviso em voz alta, se estiver a ouvir. Não interrompe ninguém: espera pelo fim da conversa. */
-  announce(text: string): void {
+  /** Diz um aviso em voz alta, se estiver a ouvir. Não interrompe ninguém: espera pela primeira pausa. */
+  announce(text: string, id?: string): void {
     const { mode } = this.#state;
-    if (mode === "off" || mode === "elsewhere") return;
+    if (mode === "off" || mode === "elsewhere" || id !== undefined && this.#told.has(id)) return;
+    if (id !== undefined) this.#told.add(id);
+    if (this.#told.size > MOST_TOLD) this.#told.delete(this.#told.values().next().value!);
     this.#announcements.push(text);
     this.#settle();
   }
@@ -854,9 +908,14 @@ export class Voice {
         this.#store.times({ ...times, sound: since(performance.now()) });
       };
     }
-    if (sentences.length) asked.answered = true;
-    // Achou que não era com ele, e respondeu só com reticências: a conversa acabou.
-    else if (done && !asked.answered) this.#endConversation();
+    if (sentences.length) {
+      asked.answered = true;
+      this.#asides = 0;
+    // Achou que não era com ele, e respondeu só com reticências. À terceira seguida, há outra conversa na sala.
+    } else if (done && !asked.answered && ++this.#asides >= MOST_ASIDES) {
+      this.#endConversation();
+      this.#chime(CLOSED);
+    }
     for (const [i, sentence] of sentences.entries()) this.#mouth?.say(sentence, undefined, i ? undefined : first);
     if (done) this.#asked = undefined;
     this.#settle();

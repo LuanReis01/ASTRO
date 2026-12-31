@@ -362,6 +362,9 @@ importers:
         specifier: 2026.11.35
         version: 2026.11.35(@opentelemetry/api@1.10.0)(google-auth-library@10.9.1)
     devDependencies:
+      '@astro/policy':
+        specifier: workspace:*
+        version: link:../policy
       '@astro/voice':
         specifier: workspace:*
         version: link:../voice

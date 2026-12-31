@@ -10,8 +10,8 @@ import type { TextFile } from "./workshop.ts";
 /** Quanto se espera por um agente. Quem pediu está à espera da resposta. */
 const WORK_MS: Readonly<Partial<Record<Agent, number>>> = { pesquisa: 5 * 60_000, documentos: 5 * 60_000, programacao: 6 * 60_000 };
 const DEFAULT_MS = 3 * 60_000;
-/** Três a pedido da conversa e uma pesquisa longa. */
-const MOST_AT_ONCE = 4;
+/** Dois pedidos em segundo plano, que num debate são dois agentes cada, e um trabalho longo. */
+const MOST_AT_ONCE = 5;
 const LONGEST_REPORT = 20_000;
 
 /** Os documentos que se entregam a um agente, e a conversa a que pertencem. */

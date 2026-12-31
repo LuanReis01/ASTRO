@@ -224,6 +224,8 @@ export class Store {
   };
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
+  /** Quem diz as notícias em voz alta. */
+  readonly #newsHearers = new Set<(text: string, id?: string) => void>();
   readonly #connection: Connection;
   #pairing: AbortController | undefined;
   #stream: unknown;
@@ -261,6 +263,8 @@ export class Store {
   };
 
   follow(follower: (reply: Reply) => void): void { this.#followers.add(follower); }
+
+  onNews(hear: (text: string, id?: string) => void): void { this.#newsHearers.add(hear); }
 
   #tell(reply: Reply): void {
     if (reply.done && reply.id !== undefined) this.#unfinished.delete(reply.id);
@@ -500,6 +504,11 @@ export class Store {
         if ((payload as { sessionKey?: string }).sessionKey === this.#state.current) this.#readSoon();
         return;
       case "plugin.astro-policy.changed": return void this.readSafety();
+      case "plugin.astro-agenda.spoken": {
+        const { text, id } = payload as { text?: string; id?: string };
+        if (text) for (const hear of this.#newsHearers) hear(text, id);
+        return;
+      }
       case "sessions.changed": return this.#listSoon();
       case "plugin.approval.requested": {
         const approval = this.#watchApproval(payload as ApprovalRecord);

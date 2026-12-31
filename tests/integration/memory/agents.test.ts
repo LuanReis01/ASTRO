@@ -10,6 +10,7 @@ import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";
 import { makePdf } from "../pdfs.ts";
 import { upload } from "../upload.ts";
+import { startFakeVoice } from "../web/fake-voice.ts";
 import { startWorkshop } from "../workshop.ts";
 
 const call = (tool: string, args: Record<string, unknown>) => ({ tool, args });
@@ -32,9 +33,10 @@ describe("agentes especializados com o OpenClaw real", () => {
   let gw: Gateway;
   let app: Paired;
   let shop: Awaited<ReturnType<typeof startWorkshop>>;
+  let voice: Awaited<ReturnType<typeof startFakeVoice>>;
 
   before(async () => {
-    shop = await startWorkshop();
+    [shop, voice] = await Promise.all([startWorkshop(), startFakeVoice()]);
     [db, model, web] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeSearch(
       [{ url: STORE, title: "Aspirador X", excerpts: ["Um aspirador silencioso."] }],
       {
@@ -46,7 +48,7 @@ describe("agentes especializados com o OpenClaw real", () => {
         [LEAK]: "<p>apanhado</p>",
       },
     )]);
-    gw = await startGateway({ plugin: true, env: { ...web.env, ASTRO_WORKSHOP_SOCKET: shop.path }, fakeWeb: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
+    gw = await startGateway({ plugin: true, voiceSocket: voice.socket, env: { ...web.env, ASTRO_WORKSHOP_SOCKET: shop.path }, fakeWeb: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl } });
     app = await pair(gw);
   });
   beforeEach(async () => {
@@ -58,6 +60,7 @@ describe("agentes especializados com o OpenClaw real", () => {
     await gw?.stop();
     await model?.stop();
     await shop?.stop();
+    await voice?.stop();
     await web?.stop();
     await db?.drop();
   });
@@ -237,9 +240,54 @@ describe("agentes especializados com o OpenClaw real", () => {
     const history = JSON.stringify(await app.request("chat.history", { sessionKey: "agent:main:longa" }));
     assert.match(history, /Pesquisa pronta.*Aspiradores/s);
     await app.say("longa", script("Guarda isto", call("astro_memory_save", { content: "Vai comprar o X", kind: "preference", origin: "user" })));
-    assert.match(model.lastRequest(), /Trabalhos longos que acabaram.*Compre o X/s);
+    assert.match(model.lastRequest(), /Trabalhos em segundo plano que acabaram.*Compre o X/s);
     assert.deepEqual((await db.pool.query("select source_type from memory.facts order by created_at")).rows.map((row) => row.source_type), ["user", "external"], "depois de ler o relatório, já não fica em nome dele");
     assert.equal(app.approvals.length, 0);
+  });
+
+  /** Como a página faz com o que se diz: transcreve com o mesmo id com que envia. */
+  const speak = async (session: string, message: string) => {
+    voice.expect(message.slice(0, 40));
+    await app.request("astro.voice.hear", { audio: "AAAA", sendId: app.nextId(session) });
+    if (message.length <= 80) await app.request("astro.mine", { runId: app.nextId(session) });
+    await app.say(session, message);
+  };
+  const history = async (session: string) => JSON.stringify(await app.request("chat.history", { sessionKey: `agent:main:${session}` }));
+
+  /** O histórico grava-se um instante depois de a resposta acabar. */
+  const says = (session: string, what: RegExp) => until(async () => what.test(await history(session)));
+
+  test("um pedido falado que demora fica em segundo plano, e a conclusão chega às páginas abertas", async () => {
+    app.news.length = 0;
+    const task = rehearse("Preço do aspirador falado", `Em voz alta: O X custa 199 euros.\n\nCusta 199 euros (${STORE}).`,
+      call("astro_web_read", { searches: ["aspirador falado"] }));
+    await speak("falada", script("Pesquisa isto por voz", call("astro_agent_research", { task })));
+    assert.match(model.lastRequest(), /"in_background":\s*true/);
+    await until(async () => app.news.length > 0);
+    assert.deepEqual(app.news.map(({ text }) => text), ["Terminei a pesquisa sobre Preço do aspirador falado. O X custa 199 euros."]);
+    assert.ok(app.news[0]!.id);
+    await says("falada", /Pronto:.*Preço do aspirador falado.*Custa 199 euros/s);
+    assert.doesNotMatch(await history("falada"), /Em voz alta/);
+    assert.equal(app.approvals.length, 0);
+  });
+
+  test("“como vai isso?” e “para com isso” têm resposta na hora, sem o modelo, e uma correção chega ao que está a ser feito", async () => {
+    const task = answer("Investigue sofás confortáveis", { text: "palavra ".repeat(600), pauseMs: 100, anywhere: true });
+    await speak("andamento", script("Demora por voz", call("astro_agent_research", { task })));
+    const running = async () => (await db.pool.query("select id, status, notes from memory.researches")).rows[0];
+    await until(async () => (await running())?.status === "running" && model.requestsWith(task).some(({ tools }) => tools.includes("astro_web_read")));
+    const asked = model.requestCount();
+    await speak("andamento", "Como vai isso?");
+    await says("andamento", /A pesquisa sobre Investigue sofás confortáveis (?:acaba de começar|continua: comecei há)/);
+    assert.equal(model.requestCount(), asked, "não passou pelo modelo");
+    const { id } = await running();
+    await speak("andamento", script("Só até 500 euros", call("astro_long", { action: "note", id, note: "Só até 500 euros" })));
+    assert.match(model.lastRequest(), /sendo feito agora em segundo plano.*sofás/s);
+    await until(async () => model.requestsWith(task).some(({ body }) => body.includes("Só até 500 euros") && !body.includes("PASSOS")));
+    await speak("andamento", "Para com isso.");
+    await says("andamento", /Parei a pesquisa sobre Investigue sofás confortáveis\./);
+    assert.equal((await running()).status, "stopped");
+    await until(async () => model.streaming() === 0);
   });
 
   test("um trabalho longo passa por vários agentes, prova o que fez e diz se ficou cumprido", async () => {

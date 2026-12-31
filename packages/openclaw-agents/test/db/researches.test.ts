@@ -176,6 +176,6 @@ describe("pesquisas longas", () => {
     await store.posted(1, "agent:main:c");
     assert.equal((await store.untold("agent:main:c", "r")).length, 1);
     for (let i = 0; i < 5; i++) await add();
-    await assert.rejects(add(), /na fila/);
+    await assert.rejects(add(), /Já há 5 trabalhos em segundo plano/);
   });
 });

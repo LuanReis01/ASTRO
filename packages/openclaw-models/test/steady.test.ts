@@ -235,6 +235,14 @@ describe("o modelo gratuito faz o que diz", () => {
     for (const fine of ["Quer que eu procure?", "Vou verificar e aviso quando chegar."]) assert.deepEqual((await run([{ parts: [text(start + fine)] }], 1_000, [], ["astro_mail_search"])).notes, [], fine);
   });
 
+  test("com o trabalho em segundo plano, \"vou pesquisar\" é verdade e ouve-se", async () => {
+    const result = (value: object) => [{ role: "assistant", content: [tool("astro_agent_research")] }, { role: "toolResult", toolName: "astro_agent_research", content: [{ type: "text", text: JSON.stringify(value) }] }];
+    const good = await run([{ parts: [text("Vou pesquisar os aspiradores e já conto.")] }], 1_000, result({ in_background: true, id: 1 }));
+    assert.deepEqual([good.said, good.requests.length], ["Vou pesquisar os aspiradores e já conto.", 1]);
+    const empty = await run([{ parts: [text("Vou pesquisar os aspiradores.")] }, { parts: [text("O X custa 199 euros.")] }], 1_000, result({ report: "O X" }));
+    assert.equal(empty.said, "O X custa 199 euros.");
+  });
+
   test("se só vierem marcas internas, pede-se a resposta outra vez, e nada disso se vê", async () => {
     const { said, requests, events } = await run([{ parts: [text("<|channel>thought<|channel><channel|>")] }, { parts: [text("Acendi a luz.")] }]);
     assert.equal(said, "Acendi a luz.");
