@@ -1,6 +1,6 @@
 import { PinForm } from "./PinForm.tsx";
 import type { Approval, Store } from "./store.ts";
-import { APPROVALS, details } from "./words.ts";
+import { details, titleOf } from "./words.ts";
 
 /** O pedido por inteiro, com nomes que se percebem. */
 export const Details = ({ description }: { description: string }) => (
@@ -17,7 +17,7 @@ export const Details = ({ description }: { description: string }) => (
 export function Approvals({ approvals, store, pin }: { approvals: readonly Approval[]; store: Store; pin: boolean }) {
   return approvals.map(({ id, title, description, toolName, level, answering }) => (
     <section key={id} className="approval" role="alertdialog" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`}>{APPROVALS[toolName ?? ""] ?? title}</h2>
+      <h2 id={`${id}-title`}>{titleOf(toolName, description) ?? title}</h2>
       <Details description={description} />
       {toolName && <p className="quiet">Ferramenta: {toolName}</p>}
       {level === 3

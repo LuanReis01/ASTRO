@@ -115,7 +115,7 @@ function EraseRow({ store, online, pin }: ViewProps) {
           <p className="quiet">Apago tudo o que sei sobre você e recomeço do zero.</p>
           {!asking ? <div className="acts"><button disabled={!online} onClick={() => setAsking(true)}>Apagar tudo…</button></div> : (
             <div className="edit">
-              <p>Apago de vez a memória, as conversas, os documentos, as tarefas, os projetos, os lembretes, as rotinas da casa, os programas e a sua voz gravada. Não dá para desfazer: exporte antes o que quiser guardar.</p>
+              <p>Apago de vez a memória, as conversas, os documentos, as tarefas, os projetos, os lembretes, as rotinas da casa, os programas, as melhorias que você pediu e a sua voz gravada. Não dá para desfazer: exporte antes o que quiser guardar.</p>
               <p className="quiet">Ficam as contas ligadas, os aparelhos da casa e o PIN. As cópias de segurança cifradas do servidor ainda têm tudo, até as novas ocuparem o lugar delas, em cerca de duas semanas. A cópia no PC some quando ele estiver ligado.</p>
               <PinForm store={store} exists={pin} action="Apagar tudo" refuse="Cancelar" onPin={erase} onRefuse={() => setAsking(false)} />
             </div>

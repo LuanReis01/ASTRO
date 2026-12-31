@@ -9,7 +9,7 @@ export const FAILURES: Readonly<Record<string, string>> = {
 export const FAILURE = "Não consegui terminar a resposta.";
 
 /** O que cada autorização faz, em palavras simples. O pedido completo aparece sempre por baixo. */
-export const APPROVALS: Readonly<Record<string, string>> = {
+const APPROVALS: Readonly<Record<string, string>> = {
   astro_memory_forget: "Apagar isto da memória, de vez?",
   astro_memory_save: "Guardar isto como dito por você?",
   astro_memory_correct: "Corrigir isto como dito por você?",
@@ -31,8 +31,27 @@ export const APPROVALS: Readonly<Record<string, string>> = {
   astro_watch: "Mexer nas páginas que eu vigio?",
   astro_pc: "Fazer isto no seu PC?",
   astro_network: "Parar de avisar de aparelhos novos na rede?",
-  astro_improvements: "Aprovar esta melhoria do ASTRO, para o Claude construir?",
+  astro_home_alexa: "Mandar isto na Alexa?",
+  astro_news: "Mudar as notícias que eu sigo?",
+  astro_improvements: "Avançar com isto no ASTRO?",
 };
+/** Quando a mesma ferramenta faz coisas muito diferentes, a pergunta tem de dizer qual. */
+const BY_ACTION: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  astro_improvements: { approve: "Aprovar esta melhoria do ASTRO, para o Claude construir?", install: "Instalar esta atualização do ASTRO?" },
+};
+
+/** A pergunta de uma autorização. Nada, se a ferramenta não for conhecida. */
+export function titleOf(toolName: string | null | undefined, description: string): string | undefined {
+  if (!toolName || !Object.hasOwn(APPROVALS, toolName)) return undefined;
+  try {
+    const { action } = JSON.parse(description) as { action?: unknown };
+    const own = BY_ACTION[toolName];
+    if (own && typeof action === "string" && Object.hasOwn(own, action)) return own[action];
+  } catch {
+    // Cortado: fica a pergunta geral.
+  }
+  return APPROVALS[toolName];
+}
 
 /** Porque é que o plugin da política não aceitou (packages/openclaw-plugin/src/methods.ts). */
 export interface Refusal { readonly reason: string; readonly left?: number; readonly minutes?: number; readonly message?: string }
@@ -85,7 +104,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", install: "instalar", follow: "seguir", unfollow: "deixar de seguir", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
   "estado": { active: "a decorrer", paused: "em pausa", done: "acabado", dropped: "deixado de lado" },
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };

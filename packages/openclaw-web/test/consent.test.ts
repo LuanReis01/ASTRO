@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { RULES } from "@astro/policy";
+import { titleOf } from "../app/words.ts";
 import { asksPending, decision, isVerdict, MAIL, readAloud } from "../app/voice/consent.ts";
 import { afterName, isCertain } from "../app/voice/words.ts";
 
@@ -48,6 +50,21 @@ describe("a resposta falada", () => {
     assert.equal(said("Astro, sim."), "allow");
     assert.equal(said("Acho, sim."), "unclear");
     assert.equal(said("Rastô, sim.", ["rasto"]), "allow");
+  });
+});
+
+describe("a pergunta de cada autorização", () => {
+  test("instalar uma atualização não se confunde com aprovar uma melhoria", () => {
+    const ask = (action: string) => titleOf("astro_improvements", JSON.stringify({ action, title: "Voz nova (bbbbbbbbbbbb)" }));
+    assert.equal(ask("install"), "Instalar esta atualização do ASTRO?");
+    assert.match(ask("approve")!, /melhoria.*Claude construir/);
+    assert.doesNotMatch(titleOf("astro_improvements", '{"action":"install","ti [CORTADO: faltam 9 caracteres]')!, /melhoria|Claude/);
+    assert.deepEqual(readAloud("astro_improvements", JSON.stringify({ action: "install", title: "Voz nova" }))!.slice(0, 2), ["Instalar esta atualização do ASTRO?", "Ação: instalar."]);
+  });
+  test("tudo o que pede sempre autorização tem uma pergunta que se percebe", () => {
+    const always = Object.entries(RULES).filter(([name, rule]) => name.startsWith("astro_") && (typeof rule === "number" ? rule > 1 : "actions" in rule && Object.values(rule.actions).some((level) => level > 1)));
+    assert.ok(always.length > 5);
+    for (const [name] of [...always, ["astro_news"], ["astro_home_set"]] as Array<[string]>) assert.ok(titleOf(name, "{}"), name);
   });
 });
 

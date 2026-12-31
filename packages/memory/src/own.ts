@@ -8,7 +8,7 @@ export const HERS = [
   "project_notes", "projects", "tasks", "notices", "agenda", "home_routines", "weather_home", "watches", "mail_watch_told", "mail_watches",
   "mail_triage", "event_briefs", "news_topics", "news_days", "researches", "programs", "procedures", "heard", "requests", "habit_offers", "diary", "facts",
 ] as const;
-/** O que faz o ASTRO funcionar e não diz nada dela, ou se volta a calcular. Um teste obriga cada tabela nova a estar numa das listas. */
+/** O que faz o ASTRO funcionar e não diz nada dela, ou se volta a calcular. As melhorias são dele, menos as que a pessoa pediu. Um teste obriga cada tabela nova a estar numa das listas. */
 export const OURS = [
   "migrations", "embeddings", "exposed_sessions", "briefings", "push_key", "push_devices", "reviews", "home_devices", "google_desk",
   "improvement_plan", "improvement_runs", "improvements", "improvement_handoffs",
@@ -21,12 +21,19 @@ export async function readOwn(pool: Pool): Promise<Record<string, unknown[]>> {
     const { rows } = await pool.query<{ row: object }>(`select to_jsonb(t) - 'search' - 'dedupe_key' - 'key' as row from memory.${table} t`);
     all[table] = rows.map(({ row }) => row);
   }
+  // Foi ela que as pediu, ou que disse como as queria.
+  all["improvements"] = (await pool.query<Record<string, unknown>>(
+    `select title, adjustments as words, status, outcome, decided_at from memory.improvements where asked or adjustments is not null order by number`)).rows;
   return all;
 }
 
 /** Ou se apaga tudo, ou nada. */
 export async function eraseOwn(pool: Pool): Promise<void> {
-  await transaction(pool, async (db) => { for (const table of HERS) await db.query(`delete from memory.${table}`); });
+  await transaction(pool, async (db) => {
+    for (const table of HERS) await db.query(`delete from memory.${table}`);
+    await db.query("delete from memory.improvements where asked");
+    await db.query("update memory.improvements set adjustments = null where adjustments is not null");
+  });
 }
 
 export interface TextFile { readonly path: string; readonly text: string }
