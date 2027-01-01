@@ -9,3 +9,5 @@ dist/
 .openclaw/
 # Saídas de tests/pedidos
 tests/pedidos/*.json
+# Mapa do código, refeito em cada máquina (ADR 69)
+graphify-out/
