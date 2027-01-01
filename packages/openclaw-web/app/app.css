@@ -66,7 +66,12 @@ svg .solid { fill: currentColor; }
 .chats .busy { color: var(--ember); }
 .chats .quiet { padding: 0 .5rem; }
 
-.teach { margin-top: auto; text-align: left; }
+.history { flex: 1 0 8rem; min-height: 8rem; height: 0; overflow-y: auto; margin: 0 -.75rem; padding: 0 .75rem; border-block: 1px solid var(--line); }
+.history h2 { padding: .75rem .5rem .25rem; color: var(--soft); font-size: .8125rem; font-weight: 600; }
+.history > .quiet { padding-block: .75rem; }
+.history input { width: 100%; min-height: 44px; margin-top: .75rem; padding: 0 .875rem; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; font-size: 1rem; }
+.start { display: flex; align-items: center; gap: .75rem; min-height: 44px; padding: 0 .5rem; cursor: pointer; }
+.start input { width: 20px; height: 20px; margin: 0; accent-color: var(--ember); }
 .alerts { padding: .75rem .5rem 0; border-top: 1px solid var(--line); font-size: .875rem; }
 .chats .alerts .quiet { padding: 0; }
 .alerts button { width: 100%; }
@@ -153,7 +158,6 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .approval h3 { font-size: 1.0625rem; line-height: 1.35; margin: 0; }
 .halt { border-color: var(--alarm); color: var(--alarm); font-weight: 600; text-align: left; }
 .safety .halt { width: 100%; min-height: 56px; text-align: center; }
-.wide-button { display: flex; align-items: center; justify-content: space-between; text-align: left; }
 .count { min-width: 1.5rem; padding: 0 .4rem; border-radius: 1rem; background: var(--ember); color: var(--ground); font-size: .8125rem; font-weight: 600; text-align: center; }
 .banner button { min-height: 44px; padding: 0 .25rem; border: 0; color: inherit; text-decoration: underline; }
 .banner.alarm { color: var(--alarm); }
@@ -195,6 +199,22 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
   .talk.open > :is(.chats, main) { animation: enter .22s ease-out; }
   @keyframes enter { from { opacity: 0; translate: -1.5rem 0; } }
 }
+
+.ear .state { color: var(--ink); font-size: 1.125rem; font-weight: 600; }
+
+/* Agenda, tarefas e avisos: ao lado da conversa, por baixo do eclipse, ou numa vista no celular. */
+.talk.open .stage:has(.widgets) .ear { flex: none; height: clamp(13rem, 36vh, 22rem); }
+.talk.open .stage:has(.widgets) .orb { --side: min(100cqw, 100cqh - 6rem); }
+.widgets { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: .75rem; padding: 0 1rem 1rem; }
+.widget { padding: .25rem 1rem .75rem; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere; }
+.widget header { min-height: 44px; padding: 0; border: 0; }
+.widget header h2 { flex: 1; display: flex; align-items: center; gap: .5rem; margin: 0; font-size: 1rem; }
+.widget header .link { min-height: 44px; padding: 0; border: 0; color: var(--soft); font-size: .875rem; text-decoration: underline; }
+.widget header .link:hover { color: var(--ink); }
+.widget .link { min-height: 44px; }
+.widget li { padding: .375rem 0; }
+.widget li .problem { font-size: .875rem; }
+.widget li.line { padding: 0; }
 
 /* Escrever */
 .composer { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; width: 100%; max-width: 44rem; margin: 0 auto; padding: .5rem 1rem max(1rem, env(safe-area-inset-bottom)); }
@@ -257,10 +277,12 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 
 /* Memória, tarefas, dispositivos e estado: no lugar da conversa. */
 .talk > main[hidden] { display: none; }
-.views { display: grid; grid-template-columns: auto 1fr; gap: .5rem; }
-.views button { display: flex; align-items: center; gap: .375rem; min-width: 0; padding: 0 .375rem; font-size: .875rem; text-align: left; }
+.views { display: grid; }
+.views button { display: flex; align-items: center; gap: .75rem; min-width: 0; padding: 0 .5rem; border-color: transparent; text-align: left; }
+.views button:hover { background: var(--raised); border-color: transparent; }
 .views svg { flex: none; width: 18px; height: 18px; }
 .views button[aria-current] { background: var(--said); }
+.views .count { margin-left: auto; }
 .panel > .needs { flex: none; max-height: 60%; padding-top: 1rem; }
 .sheet { max-width: 44rem; margin: 0 auto; padding: 1.5rem 1rem max(2rem, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 1.5rem; }
 .sheet h2 { font-size: 1.0625rem; margin-bottom: .5rem; }
