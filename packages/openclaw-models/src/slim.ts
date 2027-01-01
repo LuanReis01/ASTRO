@@ -54,6 +54,9 @@ function without(source: string, titles: ReadonlySet<string>): string {
     .filter((part) => !titles.has(/^#+ (.*)/.exec(part)?.[1]?.trim() ?? "")).join("");
 }
 
+/** O OpenClaw dá o caminho inteiro de cada ficheiro das instruções. Ao modelo basta o nome, e assim o tamanho não depende da pasta. */
+const named = (source: string) => source.replace(/^## \/\S*\/([^\/\s]+\.md)$/gm, "## $1");
+
 /** O contexto acaba com dados e uma linha de fecho que não têm título e por isso ficam agarrados à última parte. */
 function slimContext(source: string): string {
   const data = source.search(/^Conversation data \(/m);
@@ -176,7 +179,7 @@ export function slim<T extends Request>(sent: T, said: Said): T {
 
   return {
     ...request,
-    ...request.systemPrompt === undefined ? {} : { systemPrompt: without(request.systemPrompt, titles) },
+    ...request.systemPrompt === undefined ? {} : { systemPrompt: named(without(request.systemPrompt, titles)) },
     messages: recentOnly(messages),
     ...request.tools === undefined ? {} : {
       tools: tools.filter((tool) => !hidden.has(tool.name)).map((tool) => tool.name !== OPEN ? tool : {

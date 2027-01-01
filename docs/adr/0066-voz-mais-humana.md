@@ -33,6 +33,8 @@ Seis frases do ASTRO (agenda, humor, má notícia, pergunta, confirmação, valo
 
 O Aureon, a Kyutai, o Kokoro, o XTTS e o Chatterbox foram medidos em Python. Na VM, o Aureon corre num programa mais rápido. O XTTS e o Chatterbox foram medidos ao mesmo tempo, o que os atrasa, mas não o bastante para mudar a conclusão. O NeuTTS Mini 1 ficou por medir, porque só se descarrega depois de o dono aceitar os termos.
 
+Numa máquina ARM64 do GitHub com dois processadores, dentro do serviço do ASTRO, o Pokka Mini deu o primeiro som em 405 ms e precisou de 0,24 s por segundo de som. Os processadores da Oracle são mais antigos e devem ser mais lentos.
+
 O classificador de sotaque deu todos como brasileiros.
 
 **Vozes novas**, criadas com o VoxCPM2 e ditas pelo Pokka Mini:
