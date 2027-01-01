@@ -4,8 +4,10 @@ import { MemoryView } from "./MemoryView.tsx";
 import { StatusView } from "./StatusView.tsx";
 import type { State, Store } from "./store.ts";
 import { TasksView } from "./TasksView.tsx";
+import { Today } from "./Today.tsx";
 
 export const VIEWS = [
+  { id: "today", name: "Hoje", icon: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", show: Today },
   { id: "memory", name: "Memória", icon: "M6 4h12v16l-6-4-6 4z", show: MemoryView },
   { id: "tasks", name: "Tarefas", icon: "M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 16h7", show: TasksView },
   { id: "home", name: "Dispositivos", icon: "M4 11l8-7 8 7v9H4zM10 20v-6h4v6", show: HomeView },
@@ -13,7 +15,8 @@ export const VIEWS = [
 ] as const;
 export type View = (typeof VIEWS)[number]["id"];
 
-export interface ViewProps { readonly store: Store; readonly online: boolean; readonly pin: boolean }
+export interface Access { readonly store: Store; readonly online: boolean; readonly pin: boolean }
+export interface ViewProps extends Access { readonly later: number; readonly go: (to: View | "safety") => void }
 
 /** Outro aparelho, ou o próprio ASTRO, pode mudar o que está à vista. */
 const EVERY_MS = 15_000;
@@ -68,8 +71,8 @@ export function Sure({ label, question, yes, disabled, onYes }: { label: string;
 }
 
 /** Uma vista no lugar da conversa. O ASTRO continua ao lado, a ouvir. */
-export function Panel({ view, store, state, menu, onClose, children }: {
-  view: View; store: Store; state: State; menu: ReactNode; onClose: () => void; children: ReactNode;
+export function Panel({ view, store, state, menu, mic, go, onClose, children }: {
+  view: View; store: Store; state: State; menu: ReactNode; mic: ReactNode; go: ViewProps["go"]; onClose: () => void; children: ReactNode;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { title.current?.focus(); }, []);
@@ -79,12 +82,13 @@ export function Panel({ view, store, state, menu, onClose, children }: {
       <header>
         {menu}
         <h1 ref={title} tabIndex={-1}>{name}</h1>
+        {mic}
         <button className="icon" aria-label={`Fechar ${name}`} title="Voltar à conversa" onClick={onClose}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </header>
       {children}
-      <div className="scroller"><div className="sheet"><Show store={store} online={state.link.kind === "online"} pin={state.safety?.pin ?? true} /></div></div>
+      <div className="scroller"><div className="sheet"><Show store={store} online={state.link.kind === "online"} pin={state.safety?.pin ?? true} later={state.safety?.later.length ?? 0} go={go} /></div></div>
     </main>
   );
 }

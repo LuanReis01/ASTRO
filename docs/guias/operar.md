@@ -9,6 +9,8 @@
 | Voltar a ligar | Na página, **Voltar a ligar** e o PIN. Se paraste com `travar`: `sudo astro soltar` |
 | Autorizar o que ficou por responder | Na página, **Conversas**, **Segurança**, "Por autorizar". Cada pedido fica 7 dias |
 | Rever o que ele sabe sobre mim | Na página, **Conversas**, **Memória**. Dá para corrigir, e para esquecer com o PIN |
+| Ver o que há hoje | Na página, **Conversas**. No PC, a agenda, as tarefas e os avisos ficam por baixo do Eclipse. No iPhone, **Lista de conversas**, **Hoje** |
+| Abrir a página já com o painel, e não só com o Eclipse | Na página, **Conversas**, em baixo na lista, **Abrir já com o painel**. Vale só para esse aparelho |
 | Ver ou mudar tarefas e lembretes | Na página, **Conversas**, **Tarefas** |
 | Acender uma luz ou correr uma rotina sem falar | Na página, **Conversas**, **Dispositivos** |
 | Ver uma câmara do Smart Life | Na página, **Conversas**, **Dispositivos**, **Ver agora** |

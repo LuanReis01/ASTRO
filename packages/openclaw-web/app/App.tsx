@@ -17,11 +17,15 @@ import type { Training } from "./voice/training.ts";
 import type { Voice } from "./voice/voice.ts";
 import { VoiceConsent } from "./VoiceConsent.tsx";
 import { VoiceTraining } from "./VoiceTraining.tsx";
+import { byAge, matches } from "./panel.ts";
+import { Today, useWide } from "./Today.tsx";
 import { Timers } from "./Timers.tsx";
 import { when } from "./words.ts";
 
-/** Guardado só nesta janela: ao recarregar fica como estava, e uma janela nova abre só com o ASTRO. */
+/** Guardado só nesta janela: ao recarregar fica como estava. */
 const OPEN = "astro.conversas";
+/** Guardado neste aparelho: uma janela nova abre logo com o painel, e não só com o ASTRO. */
+const START = "astro.painel";
 
 /** Com "?ler" no endereço, tocou-se num aviso com a página fechada: abre com o texto à vista. */
 export function openFromAlert(): void {
@@ -70,9 +74,12 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
   const [lesson, setLesson] = useState<"name" | "consent">();
   const [safetyOpen, setSafetyOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
-  /** Memória, tarefas, casa ou estado, no lugar da conversa. */
-  const [view, setView] = useState<View>();
-  const [open, setOpen] = useState(() => sessionStorage.getItem(OPEN) === "1");
+  /** Hoje, memória, tarefas, casa ou estado, no lugar da conversa. */
+  const [chosen, setView] = useState<View>();
+  const wide = useWide();
+  // Com espaço, o que há hoje já está ao lado.
+  const view = wide && chosen === "today" ? undefined : chosen;
+  const [open, setOpen] = useState(() => (sessionStorage.getItem(OPEN) ?? localStorage.getItem(START)) === "1");
   const opener = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { link, chats, current, safety, approvals, homeLink, problem } = state;
@@ -84,8 +91,7 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
     setOpen(next);
     setListOpen(false);
     setView(undefined);
-    if (next) sessionStorage.setItem(OPEN, "1");
-    else sessionStorage.removeItem(OPEN);
+    sessionStorage.setItem(OPEN, next ? "1" : "0");
     // O botão que se carregou desaparece: o teclado segue para o que apareceu.
     requestAnimationFrame(() => (next ? heading : opener).current?.focus());
   };
@@ -93,6 +99,12 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
     store.open(key);
     setListOpen(false);
     setView(undefined);
+  };
+
+  const visit = (to: View | "safety") => {
+    setListOpen(false);
+    if (to === "safety") setSafetyOpen(true);
+    else setView(to);
   };
 
   useEffect(() => {
@@ -147,16 +159,19 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
     >
       <ChatList chats={chats} current={view ? undefined : current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go} views={(
         <div className="views" role="group" aria-label="O que o ASTRO sabe">
-          {VIEWS.map(({ id, name, icon }) => (
-            <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => { setListOpen(false); setView(id); }}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icon} /></svg>{name}
+          {VIEWS.filter(({ id }) => id !== "today" || !wide).map(({ id, name, icon }) => (
+            <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => visit(id)}>
+              <Icon path={icon} />{name}
             </button>
           ))}
         </div>
       )}>
-        <button className="teach" onClick={() => { setListOpen(false); setLesson("name"); }}>Treinar a minha voz</button>
-        <button className="wide-button" onClick={() => { setListOpen(false); setSafetyOpen(true); }}>Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
+        <div className="views">
+          <button onClick={() => { setListOpen(false); setLesson("name"); }}><Icon path="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" />Treinar a minha voz</button>
+          <button onClick={() => visit("safety")}><Icon path="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" />Segurança{later > 0 && <span className="count" aria-label={`${later} por autorizar`}>{later}</span>}</button>
+        </div>
         {!safety?.stopped && <button className="halt" disabled={!online} onClick={() => { setListOpen(false); void store.stopAll(); }}>Parar tudo</button>}
+        <StartChoice />
         <AlertsSwitch alerts={alerts} online={online} />
       </ChatList>
       {/* Fechada, a conversa fica escondida e não desmontada, para não se perder o que se estava a escrever. */}
@@ -177,7 +192,7 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
         <Composer store={store} attached={state.attached} online={online} running={state.run !== undefined} />
       </main>
       {open && view && (
-        <Panel key={view} view={view} store={store} state={state} menu={listButton} onClose={() => { setView(undefined); requestAnimationFrame(() => heading.current?.focus()); }}>
+        <Panel key={view} view={view} store={store} state={state} menu={listButton} mic={<VoiceSwitch voice={voice} />} go={visit} onClose={() => { setView(undefined); requestAnimationFrame(() => heading.current?.focus()); }}>
           {banners}
           {needs}
         </Panel>
@@ -185,7 +200,8 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
       <section className="stage" aria-label="ASTRO">
         {!open && banners}
         <Timers store={store} state={state} />
-        <VoiceBar voice={voice} alone={!open} />
+        <VoiceBar voice={voice} alone={!open} busy={state.run !== undefined} />
+        {open && wide && <div className="widgets"><Today store={store} online={online} pin={safety?.pin ?? true} later={later} go={visit} shown={view} /></div>}
         {!open && <FreshlyMade store={store} state={state} />}
         {!open && needs}
         {!open && (
@@ -199,6 +215,24 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
   );
 }
 
+const Icon = ({ path }: { path: string }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={path} /></svg>;
+
+function StartChoice() {
+  const [on, setOn] = useState(() => localStorage.getItem(START) === "1");
+  return (
+    <label className="start">
+      <input type="checkbox" checked={on} onChange={({ target }) => {
+        setOn(target.checked);
+        if (target.checked) localStorage.setItem(START, "1");
+        else localStorage.removeItem(START);
+      }} />Abrir já com o painel
+    </label>
+  );
+}
+
+/** Com poucas conversas, procurar só ocupa espaço. */
+const FEW = 6;
+
 function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
   chats: readonly Chat[];
   current: string | undefined;
@@ -210,6 +244,8 @@ function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
   children: ReactNode;
 }) {
   const nav = useRef<HTMLElement>(null);
+  const [wanted, setWanted] = useState("");
+  const found = wanted.trim() ? chats.filter(({ title }) => matches(title, wanted)) : chats;
   useEffect(() => {
     if (!open) return;
     nav.current?.focus();
@@ -225,19 +261,28 @@ function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
         <div className="brand"><Logo /></div>
         <button className="new" onClick={() => onOpen(undefined)}>Nova conversa</button>
         {views}
-        <ul>
-          {chats.map((chat) => (
-            <li key={chat.key}>
-              <button aria-current={chat.key === current ? "page" : undefined} onClick={() => onOpen(chat.key)}>
-                <span className="name">{chat.title}</span>
-                {chat.busy
-                  ? <span className="busy">respondendo</span>
-                  : <time dateTime={new Date(chat.time).toISOString()}>{when(chat.time)}</time>}
-              </button>
-            </li>
+        <div className="history">
+          {(chats.length > FEW || wanted) && <input type="search" value={wanted} placeholder="Procurar conversa" aria-label="Procurar conversa pelo título" autoComplete="off" onChange={(event) => setWanted(event.target.value)} />}
+          {byAge(found).map(([name, some]) => (
+            <section key={name} aria-label={name}>
+              <h2>{name}</h2>
+              <ul>
+                {some.map((chat) => (
+                  <li key={chat.key}>
+                    <button aria-current={chat.key === current ? "page" : undefined} onClick={() => onOpen(chat.key)}>
+                      <span className="name">{chat.title}</span>
+                      {chat.busy
+                        ? <span className="busy">respondendo</span>
+                        : <time dateTime={new Date(chat.time).toISOString()}>{when(chat.time)}</time>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
-        {!chats.length && <p className="quiet">As conversas aparecem aqui, em todos os seus dispositivos.</p>}
+          {wanted.trim() && !found.length && <p className="quiet" role="status">Nenhuma conversa com esse título.</p>}
+          {!chats.length && <p className="quiet">As conversas aparecem aqui, em todos os seus dispositivos.</p>}
+        </div>
         {children}
       </nav>
     </>
