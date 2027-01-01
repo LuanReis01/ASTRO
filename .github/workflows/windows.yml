@@ -18,3 +18,5 @@ jobs:
       # O teste só precisa deste pacote do projeto. Instalar todos gastava minutos sem servir para nada.
       - run: New-Item -ItemType Junction -Force -Path node_modules/@astro/openclaw-documents -Target "$PWD/packages/openclaw-documents" | Out-Null
       - run: node --test "tests/windows/*.test.ts"
+        # A partir do PowerShell 7, o 5.1 herdava os módulos dele e não os conseguia carregar.
+        shell: cmd
