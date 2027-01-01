@@ -343,9 +343,12 @@ namespace Astro {
         try {
           Recordar(ficheiro);
           SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0013);
+          // É ela que se guarda, e assim o foco passa para a janela de trás. Com SetWindowPlacement ficava à frente, mesmo guardada, e o que se escrevesse perdia-se.
+          ShowWindowAsync(h, 6);
+          if (!Ate(() => IsIconic(h))) return false;
           var l = comoEstava.Lugar;
           // 2: estava cheia, e volta a ficar cheia ao abrir.
-          l.f = comoEstava.Cheia ? 2 : 0; l.mostra = 6;
+          l.f = comoEstava.Cheia ? 2 : 0; l.mostra = 7;
           SetWindowPlacement(h, ref l);
           solta = IntPtr.Zero; tamanho = "";
           return Ate(() => IsIconic(h) && !PorCima(h));
