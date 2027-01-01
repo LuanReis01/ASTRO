@@ -22,7 +22,7 @@ const words = (...stems: string[]) => new RegExp(`(?<![a-z0-9])(?:${stems.join("
 export const GROUPS: readonly Group[] = [
   {
     name: "google",
-    about: "ver, marcar, mudar e cancelar compromissos no Google Calendar; procurar, ler e enviar e-mails, com anexos, e avisar quando chegar um",
+    about: "compromissos no Google Calendar; procurar, ler e enviar e-mails, com anexos, e avisar quando chegar um",
     tools: ["astro_calendar_list", "astro_calendar_create", "astro_calendar_change", "astro_mail_search", "astro_mail_read", "astro_mail_send", "astro_mail_triage", "astro_mail_watch"],
     words: words(
       "e-?mails?", "imeio?s?", "imeils?", "g-?mail", "correio", "mensage", "caixa de entrada", "inbox", "respond", "respost", "remetente", "assunto",
@@ -35,7 +35,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "whatsapp",
-    about: "deixar uma mensagem de WhatsApp pronta para a pessoa enviar",
+    about: "preparar uma mensagem de WhatsApp para a pessoa enviar",
     tools: ["astro_message"],
     words: words("whats", "uats", "zap(?![a-z])", "wpp", "mensage", "sms", "recado"),
     sections: ["Mensagens de WhatsApp"],
@@ -52,7 +52,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "tarefas",
-    about: "ver, anotar, mudar e concluir o que a pessoa tem para fazer; projetos, com prazo e diário; planejar algo com muitos passos",
+    about: "a lista do que a pessoa tem para fazer; projetos, com prazo e diário; planejar algo com muitos passos",
     tools: ["astro_tasks", "astro_projects", "astro_agent_plan"],
     words: words(
       "tarefa", "lista", "projeto", "planej", "plane(?:ia|ar|ie)", "plano", "organiz", "prazo", "pendente", "pendencia", "anot", "acrescent", "adicion",
@@ -74,7 +74,7 @@ export const GROUPS: readonly Group[] = [
   {
     // À parte dos agentes: são grandes, e uma pesquisa comum não precisa deles.
     name: "trabalhos",
-    about: "trabalhos longos em segundo plano, até 60 minutos; discutir uma decisão com um crítico, um defensor e um juiz",
+    about: "trabalhos longos, até 60 minutos; discutir uma decisão com um crítico, um defensor e um juiz",
     tools: ["astro_long", "astro_agent_debate"],
     words: words(
       "agente", "investig", "a fundo", "aprofund", "detalh", "relatorio", "estud", "minuto", "meia hora", "uma hora", "ja chega", "para com isso", "trabalho", "segundo plano", "trat(?:a|e) d", "prepar", "dossie", "paus", "continu", "retom",
@@ -102,7 +102,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "melhorias",
-    about: "ver, procurar, pedir, aprovar ou recusar melhorias do próprio ASTRO",
+    about: "melhorias do próprio ASTRO: ver, pedir, aprovar ou recusar",
     tools: ["astro_improvements"],
     words: words("melhoria", "melhor(?:ar|ou|e)(?![a-z])", "novidade", "atualiz", "implement", "funcionalidade", "propost", "aprov", "recus", "rejeit", "evolu", "jarvis", "sugest"),
     sections: ["Melhorias do ASTRO"],
@@ -172,7 +172,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "procedimentos",
-    about: "guardar ou esquecer os passos de como se faz algo",
+    about: "guardar ou esquecer como se faz algo",
     tools: ["astro_procedure_save", "astro_procedure_forget"],
     words: words("aprend", "procedimento", "passo", "lembr", "guard", "sempre que", "quando eu (?:diss|ped|fal)", "de agora em diante", "a partir de agora", "da proxima", "rotina", "esquec", "ensin", "como se faz", "assim que"),
     sections: [],
@@ -186,7 +186,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "conversas",
-    about: "procurar e ler o que foi dito em outras conversas",
+    about: "o que foi dito em outras conversas",
     tools: ["sessions_list", "sessions_history", "sessions_search"],
     words: words(
       "convers", "chat", "fala(?:mos|ste|do|vamos)", "disse", "diss?emos", "falei", "pedi(?![a-z])", "combin", "discut", "historico", "ontem", "anteontem",
