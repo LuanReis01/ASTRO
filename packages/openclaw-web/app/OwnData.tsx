@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { save, touch } from "./Made.tsx";
+import { NotesRow } from "./NotesRow.tsx";
 import { ago, type PcCopy } from "./panel.ts";
 import { useReading, type Access } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
@@ -9,7 +10,7 @@ export function OwnData(props: Access) {
   return (
     <section aria-label="Os seus dados">
       <h2>Os seus dados</h2>
-      <ul className="rows"><CopyRow {...props} /><ExportRow {...props} /><EraseRow {...props} /></ul>
+      <ul className="rows"><NotesRow {...props} /><CopyRow {...props} /><ExportRow {...props} /><EraseRow {...props} /></ul>
     </section>
   );
 }
@@ -76,7 +77,7 @@ function ExportRow({ store, online }: Access) {
   return (
     <li>
       <p className="what">Levar tudo</p>
-      <p className="quiet">Um arquivo .zip com a memória, as conversas, os documentos e as tarefas. Guarde-o num lugar seguro.</p>
+      <p className="quiet">Um arquivo .zip com a memória, as notas, as conversas, os documentos e as tarefas. Guarde-o num lugar seguro.</p>
       <div className="acts">
         {file ? <button disabled={busy} onClick={() => void share(file)}>Salvar ou compartilhar</button>
           : <button disabled={!online || busy} onClick={() => void prepare()}>{busy ? "Juntando…" : "Exportar tudo"}</button>}
@@ -115,8 +116,8 @@ function EraseRow({ store, online, pin }: Access) {
           <p className="quiet">Apago tudo o que sei sobre você e recomeço do zero.</p>
           {!asking ? <div className="acts"><button disabled={!online} onClick={() => setAsking(true)}>Apagar tudo…</button></div> : (
             <div className="edit">
-              <p>Apago de vez a memória, as conversas, os documentos, as tarefas, os projetos, os lembretes, as rotinas da casa, os programas, as melhorias que você pediu e a sua voz gravada. Não dá para desfazer: exporte antes o que quiser guardar.</p>
-              <p className="quiet">Ficam as contas ligadas, os aparelhos da casa e o PIN. As cópias de segurança cifradas do servidor ainda têm tudo, até as novas ocuparem o lugar delas, em cerca de duas semanas. A cópia no PC some quando ele estiver ligado.</p>
+              <p>Apago de vez a memória, as notas, as conversas, os documentos, as tarefas, os projetos, os lembretes, as rotinas da casa, os programas, as melhorias que você pediu e a sua voz gravada. Não dá para desfazer: exporte antes o que quiser guardar.</p>
+              <p className="quiet">Ficam as contas ligadas, os aparelhos da casa e o PIN. As cópias de segurança cifradas do servidor ainda têm tudo, até as novas ocuparem o lugar delas, em cerca de duas semanas. A cópia no PC some quando ele estiver ligado. As notas que o Obsidian já tem nos seus aparelhos ficam lá: apague-as neles.</p>
               <PinForm store={store} exists={pin} action="Apagar tudo" refuse="Cancelar" onPin={erase} onRefuse={() => setAsking(false)} />
             </div>
           )}

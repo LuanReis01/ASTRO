@@ -40,7 +40,7 @@ verificar_maquina() {
     x86_64) NODE_ARCH=x64 NODE_SHA256=$NODE_SHA256_X64 ;;
     *) erro "Processador não suportado: $(uname -m)" ;;
   esac
-  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-pc/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-documents/dist/office.worker.js && -f $PACOTE/packages/openclaw-documents/dist/make.worker.js && -f $PACOTE/packages/openclaw-documents/dist/data.trie && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-agents/dist/index.js && -f $PACOTE/agents/pesquisa/AGENTS.md && -f $PACOTE/packages/openclaw-agents/dist/oficina.mjs && -f $PACOTE/agents/programacao/AGENTS.md && -f $PACOTE/agents/documentos/AGENTS.md && -f $PACOTE/agents/coordenacao/AGENTS.md && -f $PACOTE/agents/auditor/AGENTS.md && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/cli.js && -f $PACOTE/packages/openclaw-watch/dist/index.js && -f $PACOTE/packages/openclaw-watch/dist/lugares.tsv.gz && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro-br.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
+  [[ -f $PACOTE/packages/openclaw-plugin/dist/index.js && -f $PACOTE/packages/openclaw-memory/dist/cli.js && -f $PACOTE/packages/openclaw-agenda/dist/index.js && -f $PACOTE/packages/openclaw-screen/dist/index.js && -f $PACOTE/packages/openclaw-pc/dist/index.js && -f $PACOTE/packages/openclaw-documents/dist/pdf.worker.js && -f $PACOTE/packages/openclaw-documents/dist/office.worker.js && -f $PACOTE/packages/openclaw-documents/dist/make.worker.js && -f $PACOTE/packages/openclaw-documents/dist/data.trie && -f $PACOTE/packages/openclaw-notes/dist/index.js && -f $PACOTE/packages/openclaw-google/dist/cli.js && -f $PACOTE/packages/openclaw-agents/dist/index.js && -f $PACOTE/agents/pesquisa/AGENTS.md && -f $PACOTE/packages/openclaw-agents/dist/oficina.mjs && -f $PACOTE/agents/programacao/AGENTS.md && -f $PACOTE/agents/documentos/AGENTS.md && -f $PACOTE/agents/coordenacao/AGENTS.md && -f $PACOTE/agents/auditor/AGENTS.md && -f $PACOTE/packages/openclaw-home/dist/cli.js && -f $PACOTE/packages/openclaw-improvements/dist/cli.js && -f $PACOTE/packages/openclaw-watch/dist/index.js && -f $PACOTE/packages/openclaw-watch/dist/lugares.tsv.gz && -f $PACOTE/packages/openclaw-web/dist/index.js && -f $PACOTE/packages/openclaw-models/dist/index.js && -f $PACOTE/packages/voice/dist/cli.js && -f $PACOTE/packages/voice/vozes/astro-br.safetensors && -f $PACOTE/packages/voice/vozes/ola-astro.wav ]] || erro "Pacote incompleto. Usa o ficheiro astro-instalador.tar.gz."
   # Sem isto, fechar as palavras-passe no SSH deixava a VM sem entrada.
   local casa
   casa=$(getent passwd "$ADMIN" | cut -d: -f6)
@@ -82,7 +82,7 @@ criar_utilizador_e_pastas() {
   getent passwd astro >/dev/null || useradd --system --user-group --no-create-home --home-dir "$DADOS/casa" --shell /usr/sbin/nologin astro
   install -d -m 755 /opt/astro
   install -d -m 750 -o root -g astro "$CFG" "$CFG/openclaw" "$DADOS" "$DADOS/tmp"
-  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos" "$DADOS/pc" "$DADOS/vigia"
+  install -d -m 700 -o astro -g astro "$DADOS/openclaw" "$DADOS/casa" "$DADOS/cache" "$DADOS/documentos" "$DADOS/notas" "$DADOS/pc" "$DADOS/vigia"
   # A pasta é do root e tem "sticky bit": o serviço escreve o registo, mas não apaga o travão.
   install -d -m 1770 -o root -g astro "$DADOS/policy" "$DADOS/atualizacao"
   install -d -m 700 -o root -g root /var/lib/astro-atualizar
@@ -210,6 +210,7 @@ instalar_astro() {
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-google/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-home/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-pc/node_modules
+  ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-notes/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-improvements/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/openclaw-watch/node_modules
   ln -s ../../runtime/node_modules /opt/astro/packages/voice/node_modules

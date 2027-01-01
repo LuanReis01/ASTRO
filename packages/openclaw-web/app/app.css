@@ -281,7 +281,7 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
 .made .title { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
 .made .title svg { flex: none; }
 .made .draft { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
-.made .button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid; border-radius: 10px; text-decoration: none; }
+:is(.made, .acts) a.button { display: inline-flex; align-items: center; min-height: 44px; padding: 0 1rem; border: 1px solid; border-radius: 10px; text-decoration: none; }
 .made .name { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .made .quiet { flex: none; }
 .made .title .icon { flex: none; margin-left: auto; }

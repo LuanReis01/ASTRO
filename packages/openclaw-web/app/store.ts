@@ -18,6 +18,9 @@ export type Link =
   | { readonly kind: "pairing"; readonly code?: string }
   | { readonly kind: "refused"; readonly reason: string };
 
+/** Como o Obsidian de um aparelho chega às notas. */
+export interface NotesLink { readonly id: string; readonly link: string }
+
 export interface Chat {
   readonly key: string;
   readonly title: string;
@@ -997,6 +1000,14 @@ export class Store {
 
   copyToPc(on: boolean): Promise<boolean> {
     return this.#connection.request("astro.pc.copy.set", { on }, ACT_MS).then(() => true, (error: unknown) => { console.error(error); return false; });
+  }
+
+  /** Uma senha nova para o Obsidian deste aparelho. Só se vê esta vez. */
+  connectNotes(name: string): Promise<NotesLink | undefined> {
+    return this.#connection.request<NotesLink>("astro.notes.connect", { name }, ACT_MS).catch((error: unknown) => { console.error(error); return undefined; });
+  }
+  disconnectNotes(id: string): Promise<boolean> {
+    return this.#connection.request("astro.notes.disconnect", { id }, ACT_MS).then(() => true, (error: unknown) => { console.error(error); return false; });
   }
 
   async exportAll(): Promise<File> {

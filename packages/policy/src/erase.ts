@@ -1,5 +1,5 @@
 /** Quem guarda coisas da pessoa diz aqui como as apaga todas. Cada plugin leva a sua cópia deste módulo, por isso fica no processo. */
-export const HOLDERS = ["memory", "documents"] as const;
+export const HOLDERS = ["memory", "documents", "notes"] as const;
 export type Holder = (typeof HOLDERS)[number];
 
 const KEY = Symbol.for("astro.policy.erase");

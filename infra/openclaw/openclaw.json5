@@ -93,6 +93,7 @@
       "astro_screen_look",
       "astro_document_read",
       "astro_document_write",
+      "astro_notes",
       // Só aparecem com a conta Google ligada (ver docs/adr/0021-google.md).
       "astro_calendar_list",
       "astro_calendar_create",
@@ -180,7 +181,7 @@
     },
   },
   plugins: {
-    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-pc", "astro-documents", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-watch", "astro-web", "tts-local-cli", "parallel"],
+    allow: ["astro-policy", "astro-memory", "astro-agenda", "astro-screen", "astro-pc", "astro-documents", "astro-notes", "astro-google", "astro-agents", "astro-home", "astro-improvements", "astro-watch", "astro-web", "tts-local-cli", "parallel"],
     slots: { memory: "astro-memory" },
     load: {
       paths: [
@@ -190,6 +191,7 @@
         "/opt/astro/packages/openclaw-screen",
         "/opt/astro/packages/openclaw-pc",
         "/opt/astro/packages/openclaw-documents",
+        "/opt/astro/packages/openclaw-notes",
         "/opt/astro/packages/openclaw-google",
         "/opt/astro/packages/openclaw-home",
         "/opt/astro/packages/openclaw-improvements",
@@ -216,6 +218,8 @@
       "astro-pc": { enabled: true, config: { dataDir: "/var/lib/astro/pc" } },
       // Diz ao modelo que documentos há na conversa. Os enviados ficam 30 dias e os feitos por ele um ano.
       "astro-documents": { enabled: true, config: { dataDir: "/var/lib/astro/documentos" }, hooks: { allowConversationAccess: true } },
+      // O cofre de notas que a pessoa abre no Obsidian (ver docs/adr/0067-cofre-do-obsidian.md).
+      "astro-notes": { enabled: true, config: { dataDir: "/var/lib/astro/notas" } },
       // Precisa de saber em que conversa a pessoa está, para lhe contar a triagem do e-mail.
       "astro-google": { enabled: true, hooks: { allowConversationAccess: true } },
       // Cumpre "acende a luz" sem esperar pelo modelo, por isso tem de a ler.
