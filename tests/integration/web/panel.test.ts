@@ -150,13 +150,24 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   });
 
   test("esquecer pede o PIN: com o errado não apaga, com o certo apaga todas as versões", async () => {
-    const card = row(pc, "Renault Zoe");
+    await db.pool.query("insert into memory.talks (day, summary) values (current_date, 'Falou do seguro do Renault Zoe.'), (current_date, 'Planejou o jantar de sábado.')");
+    const card = row(pc, "Renault Zoe").first();
     await card.getByRole("button", { name: /^Esquecer/ }).click();
     await card.getByLabel("PIN novo").fill(PIN);
     await card.getByLabel("Repita o PIN").fill(PIN);
     await card.getByRole("button", { name: "Esquecer", exact: true }).click();
     await pc.getByText("Esquecido, de vez.").waitFor();
     assert.equal((await db.pool.query("select 1 from memory.facts where content like 'O carro%'")).rowCount, 0);
+
+    // O resumo que falava do carro foi com ele. O outro apaga-se com um segundo toque.
+    const talk = pc.getByRole("region", { name: "Do que falamos" }).getByRole("listitem");
+    await talk.getByText("Planejou o jantar de sábado.").waitFor();
+    assert.equal(await talk.count(), 1);
+    await shot(pc, "pc-memoria-conversas");
+    await talk.getByRole("button", { name: "Apagar" }).click();
+    await talk.getByRole("group", { name: "Apago este resumo?" }).getByRole("button", { name: "Apagar" }).click();
+    await pc.getByText("Resumo apagado.").waitFor();
+    assert.equal((await db.pool.query("select 1 from memory.talks")).rowCount, 0);
 
     const other = row(pc, "Está no Porto");
     await other.getByRole("button", { name: /^Esquecer/ }).click();

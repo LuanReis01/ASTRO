@@ -27,7 +27,11 @@ const UNUSED = new Set([
 const UNUSED_CONTEXT = new Set(["Message Context", "Conversation Behavior"]);
 
 /** Só servem quando o contexto desta mensagem traz isto. */
-const ONLY_WITH: ReadonlyArray<readonly [section: string, mark: string]> = [["Hábitos", "Pedido que o usuário repete"]];
+const ONLY_WITH: ReadonlyArray<readonly [section: string, mark: RegExp]> = [
+  ["Hábitos", /Pedido que o usuário repete/],
+  // A página diz quando a mensagem foi falada. Ele também pode pedir para ouvir uma resposta escrita.
+  ["Quando a conversa é por voz", /voz alta|áudio|\bouvir\b/i],
+];
 /** Do OpenClaw, e o ASTRO chama os seus agentes por ferramentas próprias. */
 const NEVER = ["agents_list"];
 
@@ -55,7 +59,9 @@ function without(source: string, titles: ReadonlySet<string>): string {
 }
 
 /** O OpenClaw dá o caminho inteiro de cada ficheiro das instruções. Ao modelo basta o nome, e assim o tamanho não depende da pasta. */
-const named = (source: string) => source.replace(/^## \/\S*\/([^\/\s]+\.md)$/gm, "## $1");
+const named = (source: string) => source.replace(/^## \/\S*\/([^\/\s]+\.md)$/gm, "## $1")
+  // Comandos do OpenClaw, que a pessoa não usa.
+  .replace(/^Reasoning=\S+ .*\/reasoning.*\n/gm, "");
 
 /** O contexto acaba com dados e uma linha de fecho que não têm título e por isso ficam agarrados à última parte. */
 function slimContext(source: string): string {
@@ -167,7 +173,7 @@ export function slim<T extends Request>(sent: T, said: Said): T {
   const current = request.messages.findLastIndex(carrier);
   const latest = request.messages.findLastIndex((message) => message.role === "user" && !carrier(message));
   const now = [current, latest].map((at) => at < 0 ? "" : text(request.messages[at]!)).join("\n");
-  const idle = ONLY_WITH.filter(([, mark]) => !now.includes(mark)).map(([section]) => section);
+  const idle = ONLY_WITH.filter(([, mark]) => !mark.test(now)).map(([section]) => section);
   const titles = new Set([...UNUSED, ...idle, ...away.flatMap((group) => group.sections)]);
 
   const messages = request.messages.flatMap((message, at) => {
@@ -188,4 +194,16 @@ export function slim<T extends Request>(sent: T, said: Said): T {
       }),
     },
   };
+}
+
+const RUNTIME = /\n+Runtime: agent=[^\n]*\s*$/;
+
+/**
+ * O OpenClaw acaba a mensagem com a máquina e as pastas em que corre, colado às palavras da pessoa. Junta-o depois
+ * de slim, por isso só se tira do pedido já feito.
+ */
+export function withoutRuntime(payload: unknown): unknown {
+  const { messages } = payload as { messages?: unknown };
+  if (!Array.isArray(messages)) return payload;
+  return { ...payload as object, messages: (messages as Message[]).map((message) => message.role === "user" ? edit(message, (source) => source.replace(RUNTIME, "")) : message) };
 }

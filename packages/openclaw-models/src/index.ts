@@ -14,7 +14,7 @@ import { pursue, SUGGEST } from "./lacks.ts";
 import { createOpener } from "./opener.ts";
 import { createRouter } from "./router.ts";
 import { Said } from "./said.ts";
-import { slim, type Request } from "./slim.ts";
+import { slim, withoutRuntime, type Request } from "./slim.ts";
 import { steady } from "./steady.ts";
 import { OPEN } from "./tools.ts";
 import { createPlan, type Day } from "./usage.ts";
@@ -169,7 +169,7 @@ export default definePluginEntry({
         const able = pursue(firm, streamFn, (sent) => api.logger.info(`astro-models: disse que não consegue, ${sent ? "e pediu a função" : "e não falta função nenhuma"}`));
         return Object.assign(
           // A ferramenta das melhorias costuma ir escondida: leva-se à parte, para o caso de faltar uma função.
-          ((model, context, options) => able(model, slim(handover.clean(context as Request), said) as typeof context, options, context.tools?.find(({ name }) => name === SUGGEST))) as typeof streamFn,
+          ((model, context, options) => able(model, slim(handover.clean(context as Request), said) as typeof context, { ...options, onPayload: async (payload, target) => withoutRuntime(await options?.onPayload?.(payload, target) ?? payload) }, context.tools?.find(({ name }) => name === SUGGEST))) as typeof streamFn,
           { preservesGenericCompatibility: true as const },
         );
       },

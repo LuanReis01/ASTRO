@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { aboutFact, matches, type Fact, type MemoryList, type Procedure } from "./panel.ts";
+import { aboutFact, matches, type Fact, type MemoryList, type Procedure, type Talk } from "./panel.ts";
 import { MemoryMap } from "./MemoryMap.tsx";
 import { OwnData } from "./OwnData.tsx";
-import { Stale, useReading, Waiting, type Access } from "./Panel.tsx";
+import { Stale, Sure, useReading, Waiting, type Access } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
 
 const KINDS = [["preference", "Como você gosta"], ["project", "Projetos"], ["fact", "Sobre você e a sua vida"]] as const;
+
+const FEW_TALKS = 8;
 
 /** O que o ASTRO se lembra, para ver, corrigir e apagar. */
 export function MemoryView({ store, online, pin }: Access) {
@@ -19,12 +21,13 @@ export function MemoryView({ store, online, pin }: Access) {
   const found = ({ name, useWhen, steps, knowledge, quality, examples }: Procedure) => matches(`${name} ${useWhen} ${steps} ${knowledge} ${quality} ${examples}`, wanted);
   const procedures = data.procedures.filter(found);
   const ready = data.ready.filter(found);
+  const talks = data.talks.filter(({ summary }) => matches(summary, wanted));
   const done = async (text: string) => { setNotice(text); await reload(); };
   const shared = { store, online, pin, onDone: done };
   return (
     <>
       <Stale failed={failed} />
-      {data.facts.length + data.procedures.length === 0
+      {data.facts.length + data.procedures.length + data.talks.length === 0
         ? <p className="quiet">Ainda não guardei nada. Conte algo na conversa, como “Prefiro reuniões de manhã”, e aparece aqui.</p>
         : <label className="field">Procurar na memória<input type="search" value={wanted} onChange={(event) => setWanted(event.target.value)} /></label>}
       {data.facts.length > 1 && (
@@ -34,7 +37,7 @@ export function MemoryView({ store, online, pin }: Access) {
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
-      {wanted && facts.length + procedures.length + ready.length === 0 && <p className="quiet">Nada com essas palavras.</p>}
+      {wanted && facts.length + procedures.length + ready.length + talks.length === 0 && <p className="quiet">Nada com essas palavras.</p>}
       {asMap && data.facts.length > 1 ? <MemoryMap facts={data.facts} subjects={data.subjects} wanted={wanted} row={(fact) => <FactRow key={fact.id} fact={fact} {...shared} />} /> : KINDS.map(([kind, name]) => {
         const some = facts.filter((fact) => fact.kind === kind);
         return some.length > 0 && (
@@ -56,6 +59,13 @@ export function MemoryView({ store, online, pin }: Access) {
           <ul className="rows">{ready.map((one) => <li key={one.name}><ProcedureText procedure={one} /></li>)}</ul>
         </section>
       )}
+      {talks.length > 0 && (
+        <section aria-label="Do que falamos">
+          <h2>Do que falamos <span className="quiet">{talks.length}</span></h2>
+          <ul className="rows">{(wanted ? talks : talks.slice(0, FEW_TALKS)).map((talk) => <TalkRow key={talk.id} talk={talk} {...shared} />)}</ul>
+          {!wanted && talks.length > FEW_TALKS && <p className="quiet">As mais antigas aparecem ao procurar.</p>}
+        </section>
+      )}
       {data.more > 0 && <p className="quiet">Há mais {data.more} coisas antigas que não aparecem aqui. Pergunte por elas na conversa.</p>}
       {!wanted && <OwnData store={store} online={online} pin={pin} />}
     </>
@@ -63,6 +73,25 @@ export function MemoryView({ store, online, pin }: Access) {
 }
 
 interface RowProps extends Access { readonly onDone: (text: string) => Promise<void> }
+
+/** Um resumo é só do ASTRO: apagá-lo não apaga a conversa nem nenhuma memória. */
+function TalkRow({ talk: { id, day, summary }, store, online, onDone }: RowProps & { talk: Talk }) {
+  const [problem, setProblem] = useState<string>();
+  const forget = async () => {
+    const done = await store.read("astro.memory.talk.forget", { id }).then(() => true, (error: unknown) => { console.error(error); return false; });
+    if (done) await onDone("Resumo apagado.");
+    else setProblem("Não consegui apagar. Tente de novo.");
+  };
+  return (
+    <li>
+      <div className="line wrapping">
+        <div className="body"><p className="what">{summary}</p><p className="quiet">{day.split("-").reverse().join("/")}</p></div>
+        <div className="acts"><Sure label="Apagar" question="Apago este resumo?" yes="Apagar" disabled={!online} onYes={forget} /></div>
+      </div>
+      {problem && <p className="problem" role="alert">{problem}</p>}
+    </li>
+  );
+}
 
 function FactRow({ fact, store, online, pin, onDone }: RowProps & { fact: Fact }) {
   const [doing, setDoing] = useState<"correct" | "forget">();

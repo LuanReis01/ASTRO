@@ -26,18 +26,27 @@ describe("rever a conversa num OpenClaw real", { concurrency: true, timeout: 110
     try {
       answer(`"messages":["${LINE}"]`, {
         anywhere: true,
-        text: JSON.stringify({ facts: [{ content: "A irmã chama-se Rita", kind: "fact", quote: "irmã chama-se Rita" }] }),
+        text: JSON.stringify({ facts: [{ content: "A irmã chama-se Rita", kind: "fact", quote: "irmã chama-se Rita" }], summary: "Falou da irmã, que vive em Braga.",
+          conflicts: [{ known: "A irmã vive em Faro", content: "A irmã vive em Braga", quote: "vive em Braga" }] }),
       });
       await guest.say("visita", "O dono da casa chama-se Zé");
+      await db.pool.query("insert into memory.facts (lineage_id, kind, content, dedupe_key, source_type, confidence) values (gen_random_uuid(), 'fact', $1::text, sha256(convert_to($1::text, 'UTF8')), 'user', 1)", ["A irmã vive em Faro"]);
       await app.say("familia", LINE);
       assert.deepEqual((await db.pool.query("select message from memory.heard")).rows, [{ message: LINE }], "só conta o que o dono diz");
       await db.pool.query("update memory.heard set said_at = now() - interval '1 hour'");
       const fact = await eventually(gw, "guardar o facto", async () =>
-        (await db.pool.query("select content, source_type from memory.facts")).rows[0]);
+        (await db.pool.query("select content, source_type from memory.facts where content like '%Rita%'")).rows[0]);
       assert.deepEqual(fact, { content: "A irmã chama-se Rita", source_type: "assistant" });
       assert.doesNotMatch(JSON.stringify(await app.request("sessions.list", { limit: 100 })), /revê/);
       await app.say("outra", "Como se chama a minha irmã?");
       assert.match(model.lastRequest(), /Memória do ASTRO.*A irmã chama-se Rita/s);
+      assert.match(model.lastRequest(), /Dúvida na memória.*A irmã vive em Faro.*A irmã vive em Braga.*pergunte em uma frase/s);
+      await app.say("outra", "Em Braga");
+      assert.match(model.lastRequest(), /já perguntou qual delas vale/);
+      const { talks } = await app.request("astro.memory.list", {}) as { talks: { id: string; summary: string }[] };
+      assert.deepEqual(talks.map(({ summary }) => summary), ["Falou da irmã, que vive em Braga."]);
+      await assert.rejects(guest.request("astro.memory.talk.forget", { id: talks[0]!.id }));
+      assert.deepEqual(await app.request("astro.memory.talk.forget", { id: talks[0]!.id }), { forgotten: true });
     } finally {
       guest.close();
       app.close();

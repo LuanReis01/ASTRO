@@ -11,3 +11,4 @@ export { createLocalEmbedder } from "./local-embedder.ts";
 export { createLocalReranker } from "./local-reranker.ts";
 export { downloadModel, MODEL } from "./model.ts";
 export { describeHabit, Habits, mentionsSecret, type Habit } from "./habits.ts";
+export { describeDoubt, Talks, type Doubt, type Talk } from "./talks.ts";
