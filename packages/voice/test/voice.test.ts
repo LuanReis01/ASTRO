@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { decode, InputError, RATE, split } from "../src/audio.ts";
-import { trimmed, type Engine } from "../src/engine.ts";
+import { once as sayOnce, trimmed, type Engine } from "../src/engine.ts";
 import { download, voiceId, VOICES } from "../src/models.ts";
 import { ask, open } from "../src/client.ts";
 import { createVoiceServer } from "../src/server.ts";
@@ -39,6 +39,34 @@ test("áudio longo é cortado nas pausas, sem perder amostras", () => {
   assert.ok(parts.every((part) => part.length <= 30 * RATE));
 });
 
+/** Um WAV com voz e silêncio alternados, em segundos. */
+function spoken(...seconds: number[]): Buffer {
+  const pcm = seconds.flatMap((length, part) => Array.from({ length: length * 24_000 }, (_, i) => (part % 2 ? 0 : 8000 * Math.sin(i / 8))));
+  const wav = Buffer.alloc(44 + pcm.length * 2);
+  pcm.forEach((value, i) => wav.writeInt16LE(Math.round(value), 44 + i * 2));
+  return wav;
+}
+async function lengthOnce(sound: Buffer, text: string, size: number): Promise<number> {
+  const parts = async function* () { for (let at = 0; at < sound.length; at += size) yield sound.subarray(at, at + size); };
+  const out: Uint8Array[] = [];
+  for await (const part of sayOnce(parts(), text)) out.push(part);
+  const whole = Buffer.concat(out);
+  assert.deepEqual(whole, sound.subarray(0, whole.length));
+  return (whole.length - 44) / 48_000;
+}
+
+test("uma frase curta que o modelo repete ouve-se só uma vez, chegue o som como chegar", async () => {
+  for (const size of [1001, 4096, 200_000]) {
+    const length = await lengthOnce(spoken(0.7, 0.4, 0.7), "Pronto.", size);
+    assert.ok(length > 0.8 && length < 1, `${length} s, aos ${size}`);
+  }
+});
+
+test("uma pausa no meio da frase não a corta, e sem repetição ouve-se toda", async () => {
+  assert.equal(await lengthOnce(spoken(0.2, 0.3, 0.8), "Oi! Tudo bem com você?", 4096), 1.3);
+  assert.equal(await lengthOnce(spoken(0.9), "Pronto.", 4096), 0.9);
+});
+
 test("uma voz desconhecida é recusada", () => {
   assert.throws(() => voiceId("toString"), /Voz desconhecida/);
   assert.equal(voiceId(""), "astro");
@@ -46,7 +74,7 @@ test("uma voz desconhecida é recusada", () => {
 
 test("os modelos vêm de versões fixas", () => {
   for (const voice of Object.values(VOICES)) {
-    for (const file of voice.files) assert.match(file.url, /\/resolve\/[0-9a-f]{40}\/|^https:\/\/files\.pythonhosted\.org\/packages\/[0-9a-f/]+\/[^/]+\.whl$/);
+    for (const file of voice.files) assert.match(file.url, /\/resolve\/[0-9a-f]{40}\/|\/releases\/download\/v[\d.]+\//);
   }
 });
 

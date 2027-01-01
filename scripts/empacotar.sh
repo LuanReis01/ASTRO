@@ -24,7 +24,7 @@ cp -r packages/openclaw-agents/{package.json,openclaw.plugin.json,dist} "$tmp/as
 cp -r packages/openclaw-web/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-web/"
 cp -r packages/openclaw-models/{package.json,openclaw.plugin.json,dist} "$tmp/astro/packages/openclaw-models/"
 cp -r packages/openclaw-memory/{package.json,openclaw.plugin.json,dist} packages/memory/migrations "$tmp/astro/packages/openclaw-memory/"
-cp -r packages/voice/{package.json,dist,vozes,pokka.py} "$tmp/astro/packages/voice/"
+cp -r packages/voice/{package.json,dist,vozes} "$tmp/astro/packages/voice/"
 for agente in agents/*/; do
   mkdir -p "$tmp/astro/$agente"
   cp "$agente"*.md "$tmp/astro/$agente"

@@ -1,6 +1,6 @@
-# 66. Uma voz original mais grave e com mais entoação, dita pelo Pokka Mini
+# 66. Manter a voz atual, depois de comparar outras
 
-**Estado:** proposta (2027-01-01). Espera que o dono ouça as amostras e escolha a voz. Substitui a parte da fala da [decisão 8](0008-voz-na-vm.md); o reconhecimento fica igual.
+**Estado:** aceite (2027-01-01). Corrige o que a [decisão 8](0008-voz-na-vm.md) diz sobre a origem da voz.
 
 ## Contexto
 
@@ -50,14 +50,11 @@ Em 18 frases difíceis (datas, valores, nomes, siglas), as três acertaram em tu
 
 ## Decisão
 
-- **Falar com o Pokka Mini.** É o único medido que acompanha a fala com folga, respeita uma voz nova e guarda a entoação dela. O primeiro som sai em 0,2 a 0,4 segundos. Ocupa cerca de 200 MB, e a licença é livre.
-- **Criar a voz fora da VM com o VoxCPM2,** a partir de uma descrição curta em inglês. As descrições longas ou em português saíram agudas. A VM só recebe o timbre, em `vozes/astro.npy`.
-- **Correr só a parte nativa do Pokka** com o Python que a VM já tem, sem instalar dependências. Os dois programas vêm do PyPI, com versão e soma fixas.
-- **Comparar sempre a voz dita com a referência** antes de a dar por pronta. O sotaque e a clareza não mostram que a voz é outra.
+- **Fica a voz instalada, a "Rogério" do Aureon.** O dono recebeu-a ao lado das vozes A, B e C, com a informação de onde vem, e escolheu a atual. O programa também não muda.
+- **O ASTRO não a apresenta como voz original.** O áudio de origem é do domínio público, mas a pessoa que o gravou não participou nem apoia o projeto. A licença só permite uso não comercial.
+- **Uma voz futura compara-se sempre com a referência** antes de ser dada por pronta. O sotaque e a clareza não mostram que a voz é outra.
 
-## Consequências
+## Alternativas
 
-- Saem o Aureon, o Pocket TTS e o corte das frases repetidas. O ASTRO deixa de ter uma voz com licença não comercial por omissão.
-- O texto continua a ser escrito por extenso antes de falar.
-- Não há controlo direto da emoção: vem da voz de referência, da pontuação e das palavras.
-- O programa é para o Python 3.12. Uma VM com outro Ubuntu precisa de outro NumPy.
+- **Pokka Mini com uma voz nova.** É a melhor saída se um dia se quiser mudar: foi o único medido que acompanha a fala com folga, respeita uma voz nova e não repete frases curtas. O código ficou no pull request 158, no commit 03a47ec.
+- **Criar vozes com o VoxCPM2,** fora da VM. Resulta com uma descrição curta em inglês; as longas ou em português saíram agudas.

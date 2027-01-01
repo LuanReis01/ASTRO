@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, renameSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { promisify } from "node:util";
@@ -10,7 +10,7 @@ interface ModelFile {
   readonly name: string;
   readonly url: string;
   readonly sha256: string;
-  /** Um .whl, o zip em que o Python distribui programas, para abrir no sítio onde fica. */
+  /** Um .tar.gz com uma pasta dentro, para abrir no sítio onde fica. */
   readonly unpack?: boolean;
 }
 
@@ -59,38 +59,31 @@ const piper = (id: string, from: string, model: string, modelSum: string, tokens
 
 const PIPER_TOKENS = "e8a50ae0c75612d18cfcf3f90800dca79f961e3ed97f9574f3535194469187fd";
 
-/** O Python do Ubuntu 24.04, que já vem na VM. Os programas abaixo são para esta versão. */
-export const PYTHON = "/usr/bin/python3.12";
-/** A parte nativa do Pokka (Apache 2.0) e o NumPy (BSD), de que ela precisa. */
-const POKKA_PROGRAMS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  arm64: {
-    "95/dd/16cee8eb51dbdacf246478e84c2883244ee82422133a6962590da49b2e1a/pokka_tts-1.2.0-cp312-abi3-manylinux_2_28_aarch64.whl": "7db51efae13a6561fafa857de37e75f7ff02a1c2bfb63f242b9d51a61987ff55",
-    "ef/27/e1f5d144ab54eac34875e79037011d511ac57b21b220063310cb96c80fbc/numpy-2.4.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl": "35ddc8f4914466e6fc954c76527aa91aa763682a4f6d73249ef20b418fe6effb",
-  },
-  x64: {
-    "f7/f1/c11da3e235ab530cdd43ab5b2cf1409b04c921786b35558e229ed24e1936/pokka_tts-1.2.0-cp312-abi3-manylinux_2_28_x86_64.whl": "0c4c1f71e4b504ef97b5a3ea2bf01646a74ef9047d167cb511fff72fd0e43367",
-    "67/64/4cb909dd5ab09a9a5d086eff9586e69e827b88a5585517386879474f4cf7/numpy-2.4.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl": "dc578891de1db95b2a35001b695451767b580bb45753717498213c5ff3c41d63",
-  },
+/** Pocket TTS, da Kyutai: o programa oficial (MIT). */
+const POCKET_SUMS: Readonly<Record<string, readonly [target: string, sha256: string]>> = {
+  arm64: ["aarch64", "2b9a727bffd86ea6d73370d675cbd91a7db118f11b7f5a60343c2d5da12b187a"],
+  x64: ["x86_64", "9abff0aa138a804e44052952d8c3bdaae247fb267ca8f4b83fe178897d1a0559"],
 };
-const pokkaPrograms = (dir: string): ModelFile[] =>
-  Object.entries(POKKA_PROGRAMS[process.arch] ?? {}).map(([path, sha256]) => ({
-    name: `${dir}/${basename(path)}`, url: `https://files.pythonhosted.org/packages/${path}`, sha256, unpack: true,
-  }));
+function pocketProgram(dir: string): ModelFile[] {
+  const [target, sha256] = POCKET_SUMS[process.arch] ?? [];
+  if (!target || !sha256) return [];
+  // A versão publicada é a v4.0.1, embora os ficheiros tenham 3.3.0 no nome.
+  const url = `https://github.com/kyutai-labs/pocket-tts/releases/download/v4.0.1/pocket-tts-3.3.0-${target}-unknown-linux-gnu.tar.gz`;
+  return [{ name: `${dir}/pocket-tts.tar.gz`, url, sha256, unpack: true }];
+}
 
 /** Vozes em português do Brasil. A dii tem licença só para uso não comercial. */
 export const VOICES = {
-  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa.
-  // Dita pelo Pokka Mini (Apache 2.0). Ver docs/adr/0066-voz-mais-humana.md.
+  // Voz original, criada para o ASTRO a partir de uma descrição. Não imita nenhuma pessoa. Dita por um
+  // modelo brasileiro (CC BY-NC 4.0, só uso pessoal). Ver docs/adr/0008-voz-na-vm.md.
   astro: {
-    engine: "pokka" as const,
+    engine: "pocket" as const,
     files: [
-      ...files("pokka", "bgub/pokka/resolve/1d01f1defb43f71f35869675f0dd00be3a366ed1/pokka-mini-q8", {
-        "config.json": "315296e750449ce832c087687698a7d61ffd7b29407d9e45d9b91c1812931cdf",
-        "frontend-pin.json": "a3079a793bba5eaf3c02d3e2b0283503d0d7a0dc83861bd37286e7e7d1cd40b1",
-        "tokenizer-v5.json": "631b948cc618319785a833f1d210b2d4c4278e7a2690cc0d559578e771036b46",
-        "model.safetensors": "67bc4bab4f51d418e4252bb4cdacfe4f68e52df6de38977519cc12731d7d869c",
+      ...files("astro-br", "plvictor/Aureon-TTS-PTBR/resolve/4b91d8fd0ae95137ed0adca5cab0758cb437879e", {
+        "model.safetensors": "712a46582e9f3e4ee9470ade03acb88cc8c8e0054632126949e1937bc69d964c",
+        "tokenizer.json": "b33e269f7f042a763080d71ba087d74d2f6759674b238a723c028e436b1a25ab",
       }),
-      ...pokkaPrograms("pokka/programas"),
+      ...pocketProgram("astro"),
     ],
   },
   cadu: piper("cadu", "csukuangfj/vits-piper-pt_BR-cadu-medium/resolve/eb2a3d3b4184b5aa21dd5bfd9216225e6946284f",
@@ -121,7 +114,7 @@ async function sha256(path: string): Promise<string> {
 }
 
 async function unpack(file: ModelFile, target: string): Promise<void> {
-  if (file.unpack) await promisify(execFile)(PYTHON, ["-I", "-m", "zipfile", "-e", target, dirname(target)]);
+  if (file.unpack) await promisify(execFile)("tar", ["-xzf", target, "-C", dirname(target), "--strip-components=1", "--no-same-owner"]);
 }
 
 /** Descarrega o que faltar e só deixa no lugar ficheiros com o conteúdo esperado. */

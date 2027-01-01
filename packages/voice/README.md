@@ -14,9 +14,7 @@ Antes de falar, o texto é preparado: `R$ 1.250,00` passa a "mil duzentos e cinq
 
 ## Vozes
 
-`astro` (por omissão) é uma voz original. Foi criada com o VoxCPM2 (Apache 2.0) a partir de uma descrição, sem imitar ninguém, e é dita pelo [Pokka Mini](https://huggingface.co/bgub/pokka) (Apache 2.0). O ficheiro `vozes/astro.npy` guarda o timbre. A comparação com outros programas está na [decisão 66](../../docs/adr/0066-voz-mais-humana.md).
-
-O Pokka corre em `pokka.py`, com o Python 3.12 do Ubuntu 24.04. O `download` traz os programas de que ele precisa, sem instalar nada no sistema.
+`astro` (por omissão) é uma voz original. Foi criada com o Qwen3-TTS VoiceDesign (Apache 2.0) a partir de uma descrição, sem imitar ninguém, e é dita pelo Aureon-TTS-PTBR, de Paulo Victor (CC BY-NC 4.0, só uso não comercial), um Pocket TTS da Kyutai (programa MIT) treinado com português do Brasil. O ficheiro `vozes/astro-br.safetensors` guarda o timbre.
 
 As outras correm no Piper. `cadu`, `faber` e `jeff` têm dados de treino em domínio público (CC0). A `dii` só pode ter uso não comercial (CC BY-NC-SA 4.0). O reconhecimento usa o Parakeet Ultra (CC BY 4.0).
 

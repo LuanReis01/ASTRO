@@ -1,6 +1,6 @@
 # 8. Voz na própria VM, com Parakeet e Pocket TTS
 
-**Estado:** aceite (2026-12-27). Revista no mesmo dia: a voz `astro` substituiu as do Piper, de que o utilizador não gostou.
+**Estado:** aceite (2026-12-27). Revista no mesmo dia: a voz `astro` substituiu as do Piper, de que o utilizador não gostou. Corrigida a 2027-01-01: a voz em uso não é a original, mas uma do próprio Aureon. Ver a [decisão 66](0066-manter-a-voz.md).
 
 ## Contexto
 

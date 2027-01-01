@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import sherpa from "sherpa-onnx-node";
 import { decode, encode, InputError, RATE, split, type Format } from "./audio.ts";
 import { SPEAKER, VOICES, type VoiceId } from "./models.ts";
-import { Pokka } from "./pokka.ts";
+import { Pocket } from "./pocket.ts";
 import { speakable } from "./text.ts";
 
 export interface Engine {
@@ -36,8 +36,51 @@ const GREETING = fileURLToPath(new URL("../vozes/ola-astro.wav", import.meta.url
 /** Silêncio entre as duas, para se ver onde uma acaba. */
 const GAP = 0.25 * RATE;
 
-const POKKA_RATE = 24_000;
+/** Abaixo destas letras, o modelo brasileiro repete muitas vezes a frase, depois de uma pausa ("Pronto. Pronto."). */
+const SHORT = 30;
+/** Uma frase nunca se diz mais depressa do que isto: uma pausa antes ainda é dela. */
+const SECONDS_PER_LETTER = 0.04;
+/** Abaixo deste volume é silêncio, e uma pausa com esta duração separa a frase da repetição. */
+const QUIET = 0.012;
+const PAUSE = 0.2;
+
+const POCKET_RATE = 24_000;
 const WAV_HEADER = 44;
+const FRAME = POCKET_RATE / 50;
+
+/** Uma frase curta, dita uma só vez: acaba na primeira pausa depois do tempo que ela leva a dizer. */
+export async function* once(sound: AsyncIterable<Uint8Array>, text: string): AsyncGenerator<Uint8Array> {
+  const least = Math.round(text.length * SECONDS_PER_LETTER * 50);
+  const pause = Math.round(PAUSE * 50);
+  let kept = Buffer.alloc(0);
+  let header = false;
+  let spoke = 0;
+  let quiet = 0;
+  for await (const chunk of sound) {
+    kept = Buffer.concat([kept, chunk]);
+    if (!header) {
+      if (kept.length < WAV_HEADER) continue;
+      header = true;
+      yield kept.subarray(0, WAV_HEADER);
+      kept = kept.subarray(WAV_HEADER);
+    }
+    let at = 0;
+    for (; at + FRAME * 2 <= kept.length; at += FRAME * 2) {
+      let sum = 0;
+      for (let i = at; i < at + FRAME * 2; i += 2) sum += (kept.readInt16LE(i) / 32_768) ** 2;
+      quiet = Math.sqrt(sum / FRAME) < QUIET ? quiet + 1 : 0;
+      // O tempo conta desde que começou a falar.
+      if (spoke > 0 || quiet === 0) spoke++;
+      if (quiet >= pause && spoke - quiet >= least) {
+        yield kept.subarray(0, at);
+        return;
+      }
+    }
+    if (at) yield kept.subarray(0, at);
+    kept = kept.subarray(at);
+  }
+  if (kept.length) yield kept;
+}
 
 /** Tira o silêncio à volta da fala e deixa sempre o mesmo: em frases curtas, conta tanto como a voz. */
 export function trimmed(samples: Float32Array): Float32Array | undefined {
@@ -62,18 +105,25 @@ interface Speaker {
 
 async function createSpeaker(dir: string, id: VoiceId): Promise<Speaker> {
   const voice = VOICES[id];
-  if (voice.engine === "pokka") {
-    const pokka = new Pokka(join(dir, "pokka"), id, THREADS);
+  if (voice.engine === "pocket") {
+    const program = join(dir, id, "pocket-tts");
+    const natural = new Pocket(program, join(dir, "astro-br"), "astro-br", THREADS);
+    const pocket = {
+      speak: async (text: string, signal?: AbortSignal): Promise<AsyncIterable<Uint8Array>> => {
+        const sound = await natural.speak(text, signal);
+        return text.length < SHORT ? once(sound, text) : sound;
+      },
+    };
     const speaker: Speaker = {
       async speak(text, format) {
         const parts: Buffer[] = [];
-        for await (const part of await pokka.speak(text)) parts.push(part as Buffer);
+        for await (const part of await pocket.speak(text)) parts.push(part as Buffer);
         const pcm = Buffer.concat(parts).subarray(WAV_HEADER);
         const samples = Float32Array.from({ length: pcm.length >> 1 }, (_, i) => pcm.readInt16LE(i * 2) / 32_768);
         if (samples.length === 0) throw new Error("O modelo de voz não produziu áudio.");
-        return encode(samples, POKKA_RATE, format);
+        return encode(samples, POCKET_RATE, format);
       },
-      async *stream(text, signal) { yield* await pokka.speak(text, signal); },
+      async *stream(text, signal) { yield* await pocket.speak(text, signal); },
     };
     // Uma voz que não funciona falha ao arrancar, e não na primeira resposta.
     await speaker.speak("Pronto.", "wav");

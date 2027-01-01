@@ -2,24 +2,25 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { request, type IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PYTHON } from "./models.ts";
 
 /** O mesmo caminho a partir de src/ e de dist/. */
-const HERE = fileURLToPath(new URL("../", import.meta.url));
+const VOICES_DIR = fileURLToPath(new URL("../vozes/", import.meta.url));
 const START_MS = 60_000;
 
 /**
- * O Pokka, sempre carregado. Entrega o som à medida que o cria, por isso a voz começa antes de
+ * O Pocket TTS, sempre carregado. Entrega o som à medida que o cria, por isso a voz começa antes de
  * a frase estar pronta. Só escuta na própria máquina e, na VM, numa rede que só este serviço vê.
  */
-export class Pokka {
+export class Pocket {
+  readonly #program: string;
   readonly #dir: string;
   readonly #voice: string;
   readonly #threads: number;
   #port: Promise<number> | undefined;
 
-  /** `dir` é a pasta do modelo e `voice` o nome da voz em vozes/. */
-  constructor(dir: string, voice: string, threads: number) {
+  /** `program` é o executável, `dir` a pasta do modelo e `voice` o nome da voz em vozes/. */
+  constructor(program: string, dir: string, voice: string, threads: number) {
+    this.#program = program;
     this.#dir = dir;
     this.#voice = voice;
     this.#threads = threads;
@@ -29,10 +30,10 @@ export class Pokka {
   #ready(): Promise<number> {
     return (this.#port ??= new Promise<number>((ok, fail) => {
       const child: ChildProcess = spawn(
-        PYTHON,
-        // O -I ignora programas e variáveis de quem o chama.
-        ["-I", join(HERE, "pokka.py"), join(this.#dir, "programas"), this.#dir, join(HERE, "vozes", `${this.#voice}.npy`)],
-        { env: { RAYON_NUM_THREADS: String(this.#threads) }, stdio: ["ignore", "pipe", "pipe"] },
+        this.#program,
+        ["serve", "--host", "127.0.0.1", "--port", "0", "--config", join(VOICES_DIR, `${this.#voice}.yaml`), "--default-voice", join(VOICES_DIR, `${this.#voice}.safetensors`)],
+        // O modelo é procurado na pasta atual.
+        { cwd: this.#dir, env: { RAYON_NUM_THREADS: String(this.#threads) }, stdio: ["ignore", "pipe", "pipe"] },
       );
       let said = "";
       const timer = setTimeout(() => child.kill("SIGKILL"), START_MS);
