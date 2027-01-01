@@ -36,3 +36,12 @@ pnpm build && node --test tests/integration/memory/procedures.test.ts
 - Uma melhoria pedida pelo ASTRO entra em `SETTLED`, em `packages/openclaw-improvements/src/settled.ts`, com o título exato.
 - Uma tabela nova entra em `HERS` ou `OURS`, em `packages/memory/src/own.ts`.
 - No pull request, diz o que foi testado e o que não foi.
+
+## graphify
+
+Mapa do código, opcional e local ([ADR 69](docs/adr/0069-mapa-do-codigo.md)). Sem ele, trabalha como sempre: nada depende dele.
+
+- Para o ter: `uv tool install graphifyy==0.9.140 && graphify update .` (com dois y; sem chaves). Repete `graphify update .` depois de mudar código. Não juntes `graphify-out/` ao repositório.
+- Ajuda a ver quem usa uma função (`graphify callers NOME`), que testes lhe tocam (`graphify tests NOME`) e quem importa um ficheiro (`graphify importers FICHEIRO`).
+- Não substitui a pesquisa normal, mesmo que o aviso dele o sugira. Os nomes das ferramentas `astro_*`, as regras e as configurações não estão ligados no mapa: procura-os com `grep`. Não encontrar algo no mapa não prova que não existe.
+- Não corras `graphify claude install` nem `graphify hook install` aqui: trocam esta ligação pela de origem.
