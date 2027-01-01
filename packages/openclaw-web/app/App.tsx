@@ -9,6 +9,7 @@ import { Logo, Mark } from "./Logo.tsx";
 import { FreshlyMade } from "./Made.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { Panel, VIEWS, type View } from "./Panel.tsx";
+import { useSmall } from "./small.ts";
 import { Safety } from "./Safety.tsx";
 import type { Chat, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
@@ -79,7 +80,10 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
   const wide = useWide();
   // Com espaço, o que há hoje já está ao lado.
   const view = wide && chosen === "today" ? undefined : chosen;
-  const [open, setOpen] = useState(() => (sessionStorage.getItem(OPEN) ?? localStorage.getItem(START)) === "1");
+  const small = useSmall();
+  // Encolhida, a conversa recolhe-se. Ao voltar a crescer, está como estava.
+  const [wanted, setOpen] = useState(() => (sessionStorage.getItem(OPEN) ?? localStorage.getItem(START)) === "1");
+  const open = wanted && !small;
   const opener = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const { link, chats, current, safety, approvals, homeLink, problem } = state;
@@ -148,7 +152,7 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
 
   return (
     <div
-      className={open ? "talk open" : "talk"}
+      className={open ? "talk open" : small ? "talk small" : "talk"}
       onDragOver={(event) => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
       onDrop={(event) => {
         if (!event.dataTransfer.files.length) return;
@@ -200,11 +204,11 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
       <section className="stage" aria-label="ASTRO">
         {!open && banners}
         <Timers store={store} state={state} />
-        <VoiceBar voice={voice} alone={!open} busy={state.run !== undefined} />
+        <VoiceBar voice={voice} alone={!open} small={small} busy={state.run !== undefined} />
         {open && wide && <div className="widgets"><Today store={store} online={online} pin={safety?.pin ?? true} later={later} go={visit} shown={view} /></div>}
-        {!open && <FreshlyMade store={store} state={state} />}
+        {!open && !small && <FreshlyMade store={store} state={state} />}
         {!open && needs}
-        {!open && (
+        {!open && !small && (
           <button ref={opener} className="side" onClick={() => show(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
             Conversas

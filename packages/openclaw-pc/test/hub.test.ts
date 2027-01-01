@@ -6,7 +6,7 @@ import { after, test } from "node:test";
 import { lastDone, recordApproval, RULES, undoAll } from "@astro/policy";
 import { Health } from "../src/health.ts";
 import { Hub, type Order } from "../src/hub.ts";
-import { ACTIONS, check, createTool } from "../src/tools.ts";
+import { ACTIONS, check, createTool, undoOf } from "../src/tools.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "astro-pc-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -173,4 +173,17 @@ test("avisa do disco e da memória quase cheios, uma vez e só de dia", () => {
   for (const bad of [undefined, null, {}, "x"]) assert.deepEqual(health.read(bad), []);
   health.setAlerts(false);
   assert.equal(new Health(file, "Europe/Lisbon").alerts, false);
+});
+
+test("a janela do ASTRO e as pastas: só o que existe, e desfazem-se", async () => {
+  assert.equal(check({ action: "float", mode: "compact" }).spec.approved, undefined);
+  assert.equal(check({ action: "folder", path: "Documentos/A" }).spec.approved, true);
+  assert.throws(() => check({ action: "float", mode: "enorme" }), /mode/);
+  assert.throws(() => check({ action: "float" }), /mode/);
+  assert.throws(() => check({ action: "folder", path: "Documentos/A", remove: true }), /não usa remove/);
+  const calls: unknown[] = [];
+  const hub = { call: async (action: string, params: object) => { calls.push([action, params]); return {}; } };
+  await undoOf(hub as never, "float", { mode: "compact" }, { floating: "compact", before: "off" })!.undo!();
+  await undoOf(hub as never, "folder", { path: "Documentos/A" }, { created: "Documentos/A" })!.undo!();
+  assert.deepEqual(calls, [["float", { mode: "off" }], ["folder", { path: "Documentos/A", remove: true }]]);
 });

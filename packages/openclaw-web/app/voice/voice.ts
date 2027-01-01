@@ -198,6 +198,8 @@ export class Voice {
   #transcribing = 0;
   #understood: Promise<void> = Promise.resolve();
   #called = false;
+  /** Quantas vezes se carregou em parar. */
+  #hushed = 0;
   /** Há uma conversa aberta: entre respostas, ouve sem ser preciso dizer o nome. */
   #talking = false;
   /** Até quando se espera por uma decisão, ou pelo pedido de quem só chamou. */
@@ -231,6 +233,8 @@ export class Voice {
     };
     if (isPhone()) document.addEventListener("visibilitychange", () => void this.#seen());
     store.follow((reply) => this.#reply(reply));
+    // O telemóvel pode estar longe do PC, e não liga o microfone por causa dele.
+    if (!isPhone()) store.onKey((key) => { if (key === "talk") this.call(); else if (key === "stop") void this.hush(); });
     store.onNews((text, id) => this.announce(text, id));
     store.watch(() => { this.#moved(); this.#learn(); this.#decided(); });
   }
@@ -274,6 +278,38 @@ export class Voice {
   stop(): void {
     localStorage.removeItem(SETTING);
     this.#suspend();
+  }
+
+  /** Como dizer o nome: ouve logo o pedido. Com a escuta desligada só a liga se a janela estiver à vista. */
+  call(): void {
+    if (this.#state.mode === "off") {
+      if (isHidden()) return;
+      this.#called = true;
+      return void this.start();
+    }
+    if (!this.#context || this.#state.mode === "blocked" || this.#turn.sure) return;
+    this.#talk = undefined;
+    this.#confirmed = undefined;
+    this.#take(this.#turn.begin());
+    this.#chime();
+  }
+
+  /** Como "ASTRO, para", mas sem esperar que se transcreva: cala-se e larga o que estava a responder. */
+  async hush(): Promise<void> {
+    this.#hushed += 1;
+    this.#turn.cancel();
+    this.#talk = undefined;
+    this.#answering = this.#free = this.#mixed = undefined;
+    this.#confirmed = undefined;
+    this.#began = undefined;
+    this.#mouth?.quiet();
+    const going = new Set([this.#asked, this.#slow?.asked].flatMap((one) => one?.id ?? []));
+    this.#slow = undefined;
+    this.#last = undefined;
+    this.#forget();
+    this.#settle();
+    if (!going.size) await this.#store.stop();
+    for (const id of going) await this.#store.halt(id);
   }
 
   /** Enquanto se treina a voz, nenhuma janela deste navegador responde ao que se diz. */
@@ -608,6 +644,7 @@ export class Voice {
 
   async #understand({ audio, named, complete, last, faint }: Extract<TurnEvent, { kind: "said" }>, before: Promise<void>): Promise<void> {
     const session = this.#session;
+    const hushed = this.#hushed;
     const silent = performance.now();
     const confirmed = this.#confirmed;
     this.#confirmed = undefined;
@@ -645,6 +682,8 @@ export class Voice {
     await Promise.race([before, new Promise((ok) => setTimeout(ok, IN_ORDER_MS))]);
     if (session !== this.#session) return;
     this.#transcribing -= 1;
+    // Carregou-se em parar enquanto isto se transcrevia.
+    if (hushed !== this.#hushed) return this.#settle();
 
     const level = strength(audio);
     const called = this.#request(heard, named && !faint);

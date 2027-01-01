@@ -104,7 +104,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", install: "instalar", follow: "seguir", unfollow: "deixar de seguir", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", install: "instalar", follow: "seguir", unfollow: "deixar de seguir", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", folder: "criar uma pasta", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
   "estado": { active: "a decorrer", paused: "em pausa", done: "acabado", dropped: "deixado de lado" },
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };

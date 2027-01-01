@@ -17,8 +17,34 @@ const TIDY = resolve(import.meta.dirname, "../../infra/windows/pc/tarefas/Arruma
 const powershell = (...args: string[]) =>
   execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", ...args], { encoding: "utf8", stdio: "pipe" });
 
+/** Um título só deste teste, para não mexer no ASTRO verdadeiro que esteja aberto neste PC. */
+const TITLE = `ASTRO teste ${process.pid}`;
+const PAGE = `<!doctype html><title>${TITLE}</title><body>ASTRO<script>
+setInterval(() => fetch("/pagina", { method: "POST", body: JSON.stringify({ width: innerWidth, height: innerHeight, focused: document.hasFocus() }) }).catch(() => {}), 200);
+</script>`;
+const LOOK = `Add-Type -TypeDefinition @'
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class Ver {
+  public delegate bool Um(IntPtr h, IntPtr l);
+  [StructLayout(LayoutKind.Sequential)] public struct Caixa { public int E, C, D, B; }
+  [DllImport("user32.dll")] public static extern bool EnumWindows(Um um, IntPtr l);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder t, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Caixa c);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int l, int b, uint f);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte t, byte s, uint f, UIntPtr e);
+  public static IntPtr Chamada(string titulo) { IntPtr a = IntPtr.Zero; EnumWindows((h, l) => { var t = new StringBuilder(200); GetWindowText(h, t, 200); if (IsWindowVisible(h) && t.ToString() == titulo) { a = h; return false; } return true; }, IntPtr.Zero); return a; }
+  public static int De(uint quem) { int n = 0; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == quem && IsWindowVisible(h)) n++; return true; }, IntPtr.Zero); return n; }
+  public static void Carregar(byte tecla) { byte[] t = { 0x11, 0x12, 0x10, tecla }; foreach (byte b in t) keybd_event(b, 0, 0, UIntPtr.Zero); Array.Reverse(t); foreach (byte b in t) keybd_event(b, 0, 2, UIntPtr.Zero); }
+}
+'@
+`;
+
 /** O que só o Windows tem. O resto do agente está em tests/integration/memory/pc.test.ts. Não bloqueia, não suspende e não desliga. */
-describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !== "win32", timeout: 120_000 }, () => {
+describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !== "win32", timeout: 200_000 }, () => {
   const home = mkdtempSync(join(tmpdir(), "astro pc "));
   const base = join(home, "agente");
   const docs = join(home, "docs");
@@ -27,12 +53,26 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
   const island = new Island(join(home, "hub", "ilha.json"), 2000);
   /** As versões da ilha que o agente diz que já mostrou. */
   const seen: string[] = [];
+  /** O que os atalhos de teclado pediram ao ASTRO. */
+  const pressed: string[] = [];
+  /** O que a página do ASTRO vê de si própria, dentro da janela. */
+  let page: { width: number; height: number; focused: boolean; at: number } | undefined;
   const server = createServer(async (req, res) => {
     let raw = "";
     for await (const part of req.setEncoding("utf8")) raw += part;
+    if (req.url === "/pagina" && req.method === "GET") return void res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(PAGE);
+    if (req.url === "/pagina") {
+      page = { ...JSON.parse(raw), at: Date.now() };
+      return void res.writeHead(204).end();
+    }
+    if (req.method !== "POST") return void res.writeHead(404).end();
     const { answer, leaving, id, v } = JSON.parse(raw) as { answer?: Answer; leaving?: boolean; id?: string; v?: string };
     if (req.headers.authorization !== `Bearer ${key}`) return void res.writeHead(401).end();
     if (req.url === "/astro/pc/continuar") return void res.writeHead(hub.wanted(id!) ? 204 : 410).end();
+    if (req.url === "/astro/pc/atalho") {
+      pressed.push((JSON.parse(raw) as { do: string }).do);
+      return void res.writeHead(204).end();
+    }
     if (req.url === "/astro/pc/ilha") {
       seen.push(v!);
       return void res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(await island.next(v, new AbortController().signal)));
@@ -54,9 +94,12 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     writeFileSync(join(base, "tarefas", "Falhar.ps1"), "\uFEFFthrow 'correu mal'");
     // A lista verdadeira deste PC, com uma pasta só do teste.
     const list = JSON.parse(powershell("-Command", `[Console]::OutputEncoding = New-Object Text.UTF8Encoding; ConvertTo-Json @(Get-StartApps | Where-Object { $_.AppID -like '*WindowsCalculator*' } | ForEach-Object { @{ nome = 'Calculadora'; id = $_.AppID } })`));
-    writeFileSync(join(base, "autorizado.json"), JSON.stringify({ pastas: [{ nome: "Documentos", caminho: docs }], aplicacoes: list, sites: [] }));
+    writeFileSync(join(base, "autorizado.json"), JSON.stringify({ pastas: [{ nome: "Documentos", caminho: docs }], aplicacoes: list, sites: [],
+      atalhos: { janela: "Ctrl+Alt+Shift+F6", compacta: "Ctrl+Alt+Shift+F7", falar: "Ctrl+Alt+Shift+F8", parar: "A" } }));
+    mkdirSync(join(home, "arranque"));
+    powershell("-Command", `$l = (New-Object -ComObject WScript.Shell).CreateShortcut('${join(home, "arranque", "ASTRO.lnk")}'); $l.TargetPath = @("\${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\msedge.exe", "$env:ProgramFiles\\Microsoft\\Edge\\Application\\msedge.exe" | Where-Object { Test-Path -LiteralPath $_ })[0]; $l.Arguments = '--app=http://127.0.0.1:${(server.address() as AddressInfo).port}/pagina --user-data-dir="${join(home, "navegador")}" --no-first-run --no-default-browser-check'; $l.Save()`);
     powershell("-Command", `New-Object Management.Automation.PSCredential 'http://127.0.0.1:${(server.address() as AddressInfo).port}/astro/', (ConvertTo-SecureString '${key}' -AsPlainText -Force) | Export-Clixml -LiteralPath '${join(base, "acesso.xml")}'`);
-    agent = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", AGENT, "-Base", base], { stdio: ["ignore", "pipe", "pipe"] });
+    agent = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", AGENT, "-Base", base, "-Titulo", TITLE, "-Arranque", join(home, "arranque")], { stdio: ["ignore", "pipe", "pipe"] });
     agent.stdout!.on("data", (d) => { output += d; });
     agent.stderr!.on("data", (d) => { output += d; });
     for (let i = 0; i < 100 && !hub.online; i++) await new Promise((ok) => setTimeout(ok, 200));
@@ -64,6 +107,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
   });
   after(async () => {
     agent?.kill();
+    powershell("-Command", `Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" | Where-Object { $_.CommandLine -like '*${join(home, "navegador")}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`);
     await new Promise((ok) => setTimeout(ok, 500));
     server.closeAllConnections();
     server.close();
@@ -226,6 +270,76 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     }
     await work;
     assert.doesNotMatch(readFileSync(join(base, "registo.txt"), "utf8"), /ilha/);
+  });
+
+  test("o ASTRO flutua por cima, sem tirar o foco, e os atalhos só chegam ao ASTRO", async () => {
+    const log = () => readFileSync(join(base, "registo.txt"), "utf8");
+    const until = async (what: string, ready: () => boolean) => {
+      for (let i = 0; i < 100; i++) { if (ready()) return; await new Promise((ok) => setTimeout(ok, 100)); }
+      assert.fail(`${what}: ${JSON.stringify({ page, pressed })} ${log().split("\n").slice(-6).join("\n")}`);
+    };
+    /** O Windows visto de fora do agente. */
+    const see = (more = "") => JSON.parse(powershell("-Command", `${LOOK}$h = [Ver]::Chamada('${TITLE}'); ${more} $c = New-Object Ver+Caixa; $null = [Ver]::GetWindowRect($h, [ref]$c); ConvertTo-Json -Compress @{ cima = ([Ver]::GetWindowLong($h, -20) -band 8) -ne 0; guardada = [Ver]::IsIconic($h); caixa = @($c.E, $c.C, $c.D, $c.B); doAgente = [Ver]::De(${agent.pid}) }`)) as { cima: boolean; guardada: boolean; caixa: number[]; doAgente: number };
+    const press = (code: number) => void powershell("-Command", `${LOOK}[Ver]::Carregar(${code})`);
+    const fresh = async () => { const since = Date.now() + 500; await until("a página não responde", () => page !== undefined && page.at > since); return page!; };
+
+    assert.match(log(), /parar \(A\)/, "uma letra sozinha nunca é um atalho");
+    assert.deepEqual((await act("status"))["shortcuts"], { janela: "Ctrl+Alt+Shift+F6", compacta: "Ctrl+Alt+Shift+F7", falar: "Ctrl+Alt+Shift+F8" });
+
+    // Sem janela aberta, abre a que arranca com o Windows.
+    assert.deepEqual(await act("float", { mode: "talk" }), { floating: "talk", before: "off" });
+    const talk = await fresh();
+    assert.ok(talk.height > 400 && talk.width > 300 && talk.width < 600, JSON.stringify(talk));
+    assert.deepEqual([see().cima, see().guardada], [true, false]);
+
+    assert.deepEqual(await act("float", { mode: "off" }), { floating: "off", before: "talk" });
+    assert.deepEqual([see().cima, see().guardada], [false, true]);
+    const alone = see().doAgente;
+    island.show({ mode: "speaking", text: "Teste do ASTRO." });
+    await until("a ilha não viu", () => seen.includes(island.view.v));
+    await new Promise((ok) => setTimeout(ok, 1000));
+    assert.ok(see().doAgente > alone, "com a janela guardada, a ilha aparece");
+
+    assert.deepEqual(await act("float", { mode: "compact" }), { floating: "compact", before: "off" });
+    const small = await fresh();
+    console.log(`conversa ${talk.width}x${talk.height}, compacta ${small.width}x${small.height}`);
+    assert.ok(small.height < 240 && small.width < 600, JSON.stringify(small));
+    assert.equal(small.focused, false, "tirou o foco a quem estava a escrever");
+    island.show({ mode: "speaking", text: "Outra frase." });
+    await until("a ilha não viu", () => seen.includes(island.view.v));
+    await new Promise((ok) => setTimeout(ok, 1500));
+    assert.equal(see().doAgente, alone, "duas coisas a dizer o mesmo");
+    island.show({ mode: "", text: "" });
+
+    // A pessoa arrasta-a, e é ali que volta a aparecer.
+    see("$null = [Ver]::SetWindowPos($h, [IntPtr]::Zero, 120, 140, 0, 0, 0x0015);");
+    const put = see().caixa;
+    await act("float", { mode: "off" });
+    await act("float", { mode: "compact" });
+    see().caixa.forEach((side, i) => assert.ok(Math.abs(side - put[i]!) <= 2, `${see().caixa} em vez de ${put}`));
+
+    press(0x76);
+    await until("a tecla não a fez crescer", () => page!.height > 400);
+    await until("a conversa não ficou pronta a escrever", () => page!.focused);
+    press(0x77);
+    await until("a tecla de falar não chegou", () => pressed.length > 0);
+    press(0x75);
+    await until("a tecla não a guardou", () => see().guardada);
+    press(0x75);
+    await until("a tecla não a trouxe", () => !see().guardada && see().cima);
+    assert.deepEqual(pressed, ["talk"]);
+    await assert.rejects(act("float", { mode: "outro" }), /tamanho/);
+    await act("float", { mode: "off" });
+    assert.doesNotMatch(log(), /ilha/);
+  });
+
+  test("cria uma pasta, e só a tira se ainda estiver vazia", async () => {
+    assert.deepEqual(await act("folder", { path: "Documentos/Férias/Açores" }), { created: "Documentos/Férias/Açores" });
+    await assert.rejects(act("folder", { path: "Documentos/Férias" }), /Já existe/);
+    await assert.rejects(act("folder", { path: "Documentos/Férias", remove: true }), /já não está vazia/);
+    await act("folder", { path: "Documentos/Férias/Açores", remove: true });
+    assert.ok(existsSync(join(docs, "Férias")) && !existsSync(join(docs, "Férias", "Açores")));
+    await assert.rejects(act("folder", { path: "Documentos", remove: true }), /não se apaga/);
   });
 
   test("a ilha aparece ao centro, em cima, deixa passar os cliques e desaparece", () => {

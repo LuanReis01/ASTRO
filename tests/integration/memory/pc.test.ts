@@ -170,6 +170,25 @@ describe("agir no PC, com um OpenClaw real e o agente real", { timeout: 180_000,
     assert.match(await undo(yes, "pc"), /não se desfaz.*Reciclagem/, "criar um ficheiro não se desfaz às escondidas: apagar pede o PIN");
   });
 
+  test("criar uma pasta pede autorização, e desfaz-se só se estiver vazia", async () => {
+    const wanted = { action: "folder", path: "Documentos/Viagem/Açores" };
+    await ask(no, wanted);
+    assert.ok(!existsSync(join(docs, "Viagem")));
+    assert.match(app!.approvals.at(-1)!.description, /Documentos\/Viagem\/Açores/);
+    assert.match(await ask(yes, wanted), /created/);
+    assert.match(await ask(yes, wanted), /Já existe/);
+    for (const path of ["Documentos/../fora", "Documentos/saida/fora", "Outra/x"]) assert.doesNotMatch(await ask(yes, { action: "folder", path }), /created/, path);
+    assert.match(await ask(yes, { ...wanted, remove: true }), /unrecognized|additional|não usa|not allowed|unexpected/i, "apagar não está ao alcance do modelo");
+    assert.ok(existsSync(join(docs, "Viagem/Açores")));
+    writeFileSync(join(docs, "Viagem/Açores/bilhete.txt"), "x");
+    assert.match(await undo(yes, "pc"), /já não está vazia/);
+    rmSync(join(docs, "Viagem/Açores/bilhete.txt"));
+    assert.match(await ask(yes, { ...wanted, path: "Documentos/Viagem/Madeira" }), /created/);
+    assert.match(await undo(yes, "pc"), /undone/);
+    assert.ok(existsSync(join(docs, "Viagem/Açores")) && !existsSync(join(docs, "Viagem/Madeira")));
+    assert.match(await ask(no, { action: "float", mode: "compact" }), /Só no Windows/);
+  });
+
   test("abre um PDF do PC como documento da conversa, aos pedaços, e recusa o que não é o que parece", async () => {
     const pages = Array.from({ length: 180 }, (_, i) => [`Pagina ${i + 1}: total 42 euros.`, ...Array.from({ length: 60 }, (_, n) => `linha ${n} ${"x".repeat(50)}`)]);
     const pdf = makePdf(pages);

@@ -253,6 +253,20 @@ header h1 { flex: 1; min-width: 0; font-size: 1rem; font-weight: 600; overflow: 
   header h1 { text-align: center; }
 }
 
+/* No PC, com a janela encolhida a um canto: o eclipse à esquerda e as palavras ao lado. */
+.small .stage { padding: 0; overflow-y: auto; }
+.small .ear { flex: 1 0 auto; flex-direction: row; justify-content: flex-start; container-type: normal; min-height: min(100%, 6rem); padding: .25rem 1rem .25rem .5rem; text-align: left; }
+.small .orb { --side: clamp(4rem, 100vh - 1rem, 7.5rem); }
+.small .words { flex: 1; min-width: 0; }
+.small .ear p { padding: 0; }
+.small .ear .state { font-size: .875rem; color: var(--soft); font-weight: 400; }
+.small .line { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; color: var(--ink); line-height: 1.35; }
+.small .words .link { min-height: 44px; padding: 0; border: 0; text-decoration: underline; }
+.small .timers, .talk.small .stage:has(.banner) .timers { padding: .5rem .75rem 0; justify-content: flex-start; }
+.small .needs { flex: none; max-height: none; padding: .5rem .75rem .75rem; }
+/* Um pedido por autorizar não pode ficar por baixo do que se vê. */
+.small .stage:has(.needs) .needs { order: -1; }
+
 /* Com o teclado aberto há pouco espaço: fica para o que se escreve e se lê. */
 .typing .composer { padding-bottom: .5rem; }
 .typing .talk:not(.open) > .stage > :is(.side, .ear, .timers) { display: none; }

@@ -4,6 +4,10 @@ import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import type { Answer, Hub } from "./hub.ts";
 import type { Island } from "./island.ts";
 
+/** O que um atalho de teclado do PC pede à página que está a ouvir. */
+export const KEYS = ["talk", "stop"] as const;
+export type Key = typeof KEYS[number];
+
 const MAX_BODY = 1_000_000;
 const PER_MINUTE = 10;
 
@@ -29,7 +33,7 @@ function answerOf(value: unknown): Answer | undefined {
  * Por onde o agente do Windows fala com o ASTRO. É sempre o PC a ligar para fora, por isso nada
  * escuta no PC. `registar` só serve aparelhos da conta Tailscale do dono; o resto pede a chave dada ali.
  */
-export function registerDoor(api: OpenClawPluginApi, hub: Hub, island: Island, path: string, socket: string): void {
+export function registerDoor(api: OpenClawPluginApi, hub: Hub, island: Island, path: string, socket: string, press: (key: Key) => void): void {
   let window = 0;
   let count = 0;
   const route = (name: string, handle: (req: IncomingMessage, res: ServerResponse) => Promise<{ status: number; body?: object | undefined }>) =>
@@ -84,6 +88,16 @@ export function registerDoor(api: OpenClawPluginApi, hub: Hub, island: Island, p
     res.once("close", () => gone.abort());
     const order = await hub.next(answer, gone.signal);
     return order ? { status: 200, body: order } : { status: 204 };
+  });
+
+  // Só pode pôr o ASTRO a ouvir ou calá-lo. Não leva texto nenhum.
+  route("atalho", async (req) => {
+    if (!known(req)) return { status: 401 };
+    const { do: wanted } = await read(req);
+    const key = KEYS.find((one) => one === wanted);
+    if (!key) return { status: 400 };
+    press(key);
+    return { status: 204 };
   });
 
   // À parte das ordens: uma tarefa demorada não pode atrasar o que se vê no ecrã.
