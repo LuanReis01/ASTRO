@@ -21,6 +21,8 @@ param(
   [Parameter(ParameterSetName = 'VerIlha')][string]$Imagens,
   [string]$Base = (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) (Join-Path 'ASTRO' 'pc')),
   [string]$Arranque = [Environment]::GetFolderPath('Startup'),
+  # O título da janela do ASTRO.
+  [string]$Titulo = 'ASTRO',
   # Regista e deixa tudo pronto, sem o arranque automático e sem abrir o agente.
   [Parameter(ParameterSetName = 'Instalar')][switch]$SoRegistar,
   # Responde aqui, em vez de abrir uma janela.
@@ -30,6 +32,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2
 $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Net.Http
+# Duas esperas abertas ao mesmo tempo, a das ordens e a da ilha, gastavam as duas ligações que o Windows dá a cada endereço.
+[Net.ServicePointManager]::DefaultConnectionLimit = 8
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 $NoWindows = [Environment]::OSVersion.Platform -eq 'Win32NT'
@@ -37,6 +41,7 @@ $FicheiroLista = Join-Path $Base 'autorizado.json'
 $Acesso = Join-Path $Base 'acesso.xml'
 $Registo = Join-Path $Base 'registo.txt'
 $Tarefas = Join-Path $Base 'tarefas'
+$Sitios = Join-Path $Base 'janela.txt'
 $Atalho = if ($Arranque) { Join-Path $Arranque 'ASTRO no PC.lnk' }
 $Utf8 = New-Object Text.UTF8Encoding $false
 $Barra = [string][IO.Path]::DirectorySeparatorChar
@@ -260,6 +265,96 @@ namespace Astro {
       } finally { SetThreadDpiAwarenessContext(antes); }
     }
     public static bool Minimizada(IntPtr h) { return IsIconic(h); }
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    static bool PorCima(IntPtr h) { return (GetWindowLong(h, -20) & 8) != 0; }
+    // A janela do ASTRO a flutuar: qual é, como estava antes, e onde a pessoa deixou cada tamanho.
+    static readonly object vez = new object();
+    static IntPtr solta; static Antes comoEstava; static string tamanho = "", ultimo = "talk";
+    static readonly Dictionary<string, Caixa> sitios = new Dictionary<string, Caixa>();
+    /// O tamanho em que está à vista, ou vazio se não está a flutuar.
+    public static string Flutua() { return solta != IntPtr.Zero && IsWindow(solta) && !IsIconic(solta) && PorCima(solta) ? tamanho : ""; }
+    public static string UltimoTamanho() { return ultimo; }
+    public static int[] Onde() { IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4)); try { var c = Visivel(solta); return new[] { c.E, c.C, c.D - c.E, c.B - c.C }; } finally { SetThreadDpiAwarenessContext(antes); } }
+    static void Recordar(string ficheiro) {
+      if (Flutua() != "") sitios[tamanho] = Visivel(solta);
+      var t = new StringBuilder();
+      foreach (var s in sitios) t.AppendLine(String.Join(" ", s.Key, s.Value.E, s.Value.C, s.Value.D, s.Value.B));
+      try { System.IO.File.WriteAllText(ficheiro, t.ToString()); } catch (System.IO.IOException) { }
+    }
+    static void Lembrar(string ficheiro) {
+      if (sitios.Count > 0 || !System.IO.File.Exists(ficheiro)) return;
+      foreach (string linha in System.IO.File.ReadAllLines(ficheiro)) {
+        var p = linha.Split(' '); var n = new int[4]; bool certo = p.Length == 5 && (p[0] == "talk" || p[0] == "compact");
+        for (int i = 0; certo && i < 4; i++) certo = int.TryParse(p[i + 1], out n[i]);
+        if (certo) sitios[p[0]] = new Caixa { E = n[0], C = n[1], D = n[2], B = n[3] };
+      }
+    }
+    /// Onde fica: no sítio em que a pessoa a deixou, se esse monitor ainda existir, ou ao canto de baixo, à direita.
+    static Caixa Sitio(IntPtr h, string modo) {
+      var todos = Monitores(); Caixa c;
+      if (sitios.TryGetValue(modo, out c) && c.D - c.E >= 100 && c.B - c.C >= 60)
+        foreach (var m in todos) if (c.E >= m.Util.E - 8 && c.C >= m.Util.C - 8 && c.D <= m.Util.D + 8 && c.B <= m.Util.B + 8) return c;
+      var u = todos[MonitorDe(todos, h)].Util; double escala = GetDpiForWindow(h) / 96.0;
+      int l = (int)((modo == "compact" ? 380 : 440) * escala), a = (int)((modo == "compact" ? 170 : 720) * escala), folga = (int)(16 * escala);
+      l = Math.Min(l, u.D - u.E - 2 * folga); a = Math.Min(a, u.B - u.C - 2 * folga);
+      return new Caixa { E = u.D - folga - l, C = u.B - folga - a, D = u.D - folga, B = u.B - folga };
+    }
+    /// Encolhe a janela do ASTRO e mantém-na por cima. Sem `focar`, quem está a escrever noutro sítio nem dá por isso.
+    public static bool Flutuar(IntPtr h, string modo, bool focar, string ficheiro) {
+      lock (vez) {
+        IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try {
+          Lembrar(ficheiro);
+          if (solta != h) { comoEstava = Guardar(h); solta = h; tamanho = ""; } else Recordar(ficheiro);
+          if (IsIconic(h) || IsZoomed(h)) {
+            var l = new Lugar(); l.n = Marshal.SizeOf(typeof(Lugar)); GetWindowPlacement(h, ref l);
+            l.f = 0; l.mostra = 4; // Mostra-a sem lhe dar o foco.
+            SetWindowPlacement(h, ref l);
+            if (!Ate(() => !IsIconic(h) && !IsZoomed(h))) return false;
+          }
+          SetWindowPos(h, new IntPtr(-1), 0, 0, 0, 0, 0x0013);
+          // O navegador tem um tamanho mínimo: fica o mais perto que ele deixar.
+          PorPerto(h, Sitio(h, modo));
+          tamanho = ultimo = modo;
+          Recordar(ficheiro);
+          if (focar) SetForegroundWindow(h);
+          return Ate(() => PorCima(h) && !IsIconic(h));
+        } finally { SetThreadDpiAwarenessContext(antes); }
+      }
+    }
+    static void PorPerto(IntPtr h, Caixa onde) {
+      for (int i = 0; i < 2; i++) {
+        Caixa fora, dentro = Visivel(h); GetWindowRect(h, out fora);
+        int x = onde.E - (dentro.E - fora.E), y = onde.C - (dentro.C - fora.C);
+        SetWindowPos(h, IntPtr.Zero, x, y, onde.D + (fora.D - dentro.D) - x, onde.B + (fora.B - dentro.B) - y, 0x0014);
+        Thread.Sleep(80);
+        // Maior do que se pediu: encosta-se ao mesmo canto, para não sair do ecrã.
+        var ficou = Visivel(h);
+        if (ficou.D > onde.D || ficou.B > onde.B) { onde.E -= Math.Max(0, ficou.D - onde.D); onde.C -= Math.Max(0, ficou.B - onde.B); onde.D = onde.E + ficou.D - ficou.E; onde.B = onde.C + ficou.B - ficou.C; }
+      }
+    }
+    /// Deixa de flutuar e guarda-a na barra de tarefas. Ao abri-la dali, volta ao tamanho de sempre.
+    public static bool Largar(string ficheiro) {
+      lock (vez) {
+        IntPtr h = solta;
+        if (h == IntPtr.Zero || !IsWindow(h)) { solta = IntPtr.Zero; return true; }
+        IntPtr antes = SetThreadDpiAwarenessContext(new IntPtr(-4));
+        try {
+          Recordar(ficheiro);
+          SetWindowPos(h, new IntPtr(-2), 0, 0, 0, 0, 0x0013);
+          // É ela que se guarda, e assim o foco passa para a janela de trás. Com SetWindowPlacement ficava à frente, mesmo guardada, e o que se escrevesse perdia-se.
+          ShowWindowAsync(h, 6);
+          if (!Ate(() => IsIconic(h))) return false;
+          var l = comoEstava.Lugar;
+          // 2: estava cheia, e volta a ficar cheia ao abrir.
+          l.f = comoEstava.Cheia ? 2 : 0; l.mostra = 7;
+          SetWindowPlacement(h, ref l);
+          solta = IntPtr.Zero; tamanho = "";
+          return Ate(() => IsIconic(h) && !PorCima(h));
+        } finally { SetThreadDpiAwarenessContext(antes); }
+      }
+    }
     public static IntPtr DaFrente() { return GetForegroundWindow(); }
     public static int QuantosMonitores() { return Monitores().Count; }
     /// Muda a janela e confirma no Windows que mudou. `monitor` conta a partir de 1; 0 é o seguinte.
@@ -337,6 +432,43 @@ namespace Astro {
       return r != 0 ? r : (o.parou ? -1 : 0);
     }
   }
+  /// Os atalhos de teclado, num fio só deles. Só recebe as combinações que pediu, e nunca o que se escreve.
+  public static class Teclas {
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint mais, uint tecla);
+    [DllImport("user32.dll")] static extern int GetMessage(out Mensagem m, IntPtr h, uint a, uint b);
+    [StructLayout(LayoutKind.Sequential)] struct Mensagem { public IntPtr h; public uint m; public IntPtr w; public IntPtr l; public uint t; public int x, y; }
+    static readonly Queue<string> carregadas = new Queue<string>();
+    public static readonly List<string> Aceites = new List<string>();
+    static bool aberto;
+    /// Lê "Ctrl+Alt+A". Zero se não se percebe, ou se seria uma tecla de escrever.
+    static uint Ler(string texto, out uint mais) {
+      mais = 0; uint tecla = 0;
+      foreach (string um in texto.ToUpperInvariant().Split('+')) {
+        string p = um.Trim(); int f;
+        if (p == "ALT") mais |= 1; else if (p == "CTRL") mais |= 2; else if (p == "SHIFT") mais |= 4; else if (p == "WIN") mais |= 8;
+        else if (tecla != 0) return 0;
+        else if (p.Length == 1 && (p[0] >= 'A' && p[0] <= 'Z' || p[0] >= '0' && p[0] <= '9')) tecla = p[0];
+        else if (p.Length > 1 && p[0] == 'F' && int.TryParse(p.Substring(1), out f) && f >= 1 && f <= 24) tecla = (uint)(0x6F + f);
+        else return 0;
+      }
+      return tecla >= 0x70 || (mais & 11) != 0 ? tecla : 0;
+    }
+    public static void Abrir(string[] nomes, string[] teclas) {
+      if (aberto) return;
+      aberto = true;
+      var pronto = new ManualResetEvent(false);
+      var fio = new Thread(() => {
+        for (int i = 0; i < nomes.Length; i++) { uint mais, t = Ler(teclas[i], out mais); if (t != 0 && RegisterHotKey(IntPtr.Zero, i + 1, mais | 0x4000, t)) Aceites.Add(nomes[i]); }
+        pronto.Set();
+        Mensagem m;
+        while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) if (m.m == 0x0312) { int i = (int)m.w - 1; if (i >= 0 && i < nomes.Length) lock (carregadas) carregadas.Enqueue(nomes[i]); }
+      });
+      fio.IsBackground = true;
+      fio.Start();
+      pronto.WaitOne(3000);
+    }
+    public static string Proxima() { lock (carregadas) return carregadas.Count > 0 ? carregadas.Dequeue() : ""; }
+  }
   [Guid("5CDF2C82-841E-4546-9722-0CF74078229A"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
   interface IVolume {
     int a(); int b(); int c(); int d();
@@ -409,6 +541,52 @@ function Get-JanelasDe($App) {
   @([Astro.Janelas]::Listar() | Where-Object { ($_.AppId -eq $App.id -or ($processo -and $_.Processo -eq $processo)) -and $_.Titulo -notmatch '^ASTRO\b' -and $_.Titulo -ne 'Program Manager' })
 }
 
+# --- O ASTRO a flutuar --------------------------------------------------------
+
+$DE_ORIGEM = [ordered]@{ janela = 'Ctrl+Alt+A'; compacta = 'Ctrl+Alt+C'; falar = 'Ctrl+Alt+F'; parar = 'Ctrl+Alt+P' }
+
+# Os de origem, com o que a pessoa mudou em autorizado.json. Um atalho vazio fica desligado.
+function Get-Atalhos($Lista) {
+  $meus = Get-Campo $Lista 'atalhos'
+  $todos = [ordered]@{}
+  foreach ($nome in $DE_ORIGEM.Keys) { $meu = Get-Campo $meus $nome; $todos[$nome] = $(if ($null -ne $meu) { [string]$meu } else { $DE_ORIGEM[$nome] }) }
+  $todos
+}
+
+# Só uma janela que seja mesmo do ASTRO. Um separador no meio de outros mostra também o nome do navegador.
+function Find-Astro([string]$Titulo) {
+  @([Astro.Janelas]::Listar() | Where-Object { $_.Titulo -ceq $Titulo -and $_.Processo -in 'msedge', 'chrome', 'brave' } | Select-Object -First 1)
+}
+
+# A janela com que o ASTRO abre com o Windows, que é a que tem o microfone autorizado. Sem ela, uma do Edge.
+function Open-Astro([string]$Ligacao, [string]$Endereco) {
+  if (Test-Path -LiteralPath $Ligacao) { Start-Process -FilePath $Ligacao; return }
+  $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if (-not $edge -or $Endereco -match '["\s]') { throw 'A janela do ASTRO não está aberta neste PC.' }
+  Start-Process -FilePath $edge -ArgumentList "--app=$Endereco"
+}
+
+function Invoke-Flutuar($P) {
+  if ('talk', 'compact', 'off' -cnotcontains $P.mode) { throw 'Não conheço esse tamanho.' }
+  if (-not $NoWindows) { throw 'Só no Windows.' }
+  Initialize-Janelas
+  $antes = [Astro.Janelas]::Flutua()
+  if ($P.mode -ceq 'off') {
+    if (-not [Astro.Janelas]::Largar($Sitios)) { throw 'A janela do ASTRO não voltou à barra de tarefas.' }
+  } else {
+    $janela = Find-Astro $Titulo
+    if (-not $janela) {
+      Open-Astro (Join-Path $Arranque 'ASTRO.lnk') (Import-Clixml -LiteralPath $Acesso).UserName
+      for ($i = 0; $i -lt 30 -and -not $janela; $i++) { Start-Sleep -Milliseconds 400; $janela = Find-Astro $Titulo }
+      if (-not $janela) { throw 'Mandei abrir a janela do ASTRO, mas ela não apareceu.' }
+    }
+    # Foi por voz ou por escrito: o foco fica onde a pessoa está.
+    if (-not [Astro.Janelas]::Flutuar($janela.Hwnd, $P.mode, $false, $Sitios)) { throw 'A janela do ASTRO não ficou por cima.' }
+  }
+  $agora = [Astro.Janelas]::Flutua()
+  [ordered]@{ floating = $(if ($agora) { $agora } else { 'off' }); before = $(if ($antes) { $antes } else { 'off' }) }
+}
+
 # --- A rede de casa -----------------------------------------------------------
 
 function Initialize-Rede {
@@ -452,6 +630,19 @@ namespace Astro {
         foreach (var t in todas) t.Join();
       }
       return new Dictionary<string, string>(vistos);
+    }
+    /// Os nomes que se souberem dentro do tempo. Em fios próprios: os do .NET são os mesmos com que o agente fala com o ASTRO, e com muitos aparelhos ele ficava à espera.
+    public static Dictionary<string, string> Nomes(string[] ips, int ms) {
+      var nomes = new ConcurrentDictionary<string, string>();
+      var todas = new List<Thread>();
+      var fim = DateTime.UtcNow.AddMilliseconds(ms);
+      foreach (string um in ips) {
+        string ip = um;
+        var t = new Thread(() => { try { string n = Dns.GetHostEntry(ip).HostName; if (!String.IsNullOrEmpty(n) && n != ip) nomes[ip] = n.Split('.')[0]; } catch (Exception) { } }, 262144);
+        t.IsBackground = true; t.Start(); todas.Add(t);
+      }
+      foreach (var t in todas) t.Join(Math.Max(1, (int)(fim - DateTime.UtcNow).TotalMilliseconds));
+      return new Dictionary<string, string>(nomes);
     }
   }
 }
@@ -525,20 +716,6 @@ function Get-Apresentacoes([string]$Meu, [string[]]$Vivos) {
   $lidas
 }
 
-function Get-Nomes([string[]]$Ips) {
-  $pedidos = @{}
-  foreach ($ip in $Ips) { $pedidos[$ip] = [Net.Dns]::GetHostEntryAsync($ip) }
-  $limite = [DateTime]::UtcNow.AddSeconds(6)
-  $nomes = @{}
-  foreach ($ip in $Ips) {
-    try {
-      $falta = [int][math]::Max(1, ($limite - [DateTime]::UtcNow).TotalMilliseconds)
-      if ($pedidos[$ip].Wait($falta)) { $nome = $pedidos[$ip].Result.HostName; if ($nome -and $nome -ne $ip) { $nomes[$ip] = ($nome -split '\.')[0] } }
-    } catch { continue }
-  }
-  $nomes
-}
-
 # O que o router diz da ligação à internet, pela interface normalizada (UPnP IGD). Não pede senha, e aqui só se lê.
 function Get-EstadoRouter($Apresentacao, [string]$Ip) {
   foreach ($servico in $Apresentacao.Xml.SelectNodes("//*[local-name()='service']")) {
@@ -571,11 +748,11 @@ function Get-RedeDeCasa([string]$Casa) {
   $vivos = [Astro.Rede]::Perguntar($rede.Placa, [string[]]@(Get-Vizinhanca $rede))
   $vivos[$rede.Router] = $Casa
   $ips = [string[]]@($vivos.Keys)
-  $nomes = Get-Nomes $ips
+  $nomes = [Astro.Rede]::Nomes($ips, 6000)
   $falam = Get-Apresentacoes $rede.Meu $ips
   $todos = @(foreach ($ip in $ips) {
     $um = [ordered]@{ ip = $ip; mac = $vivos[$ip] }
-    if ($nomes[$ip]) { $um.name = $nomes[$ip] }
+    if ($nomes.ContainsKey($ip)) { $um.name = $nomes[$ip] }
     if ($falam[$ip]) {
       $nome = $falam[$ip].Xml.SelectSingleNode("//*[local-name()='device']/*[local-name()='friendlyName']")
       $modelo = $falam[$ip].Xml.SelectSingleNode("//*[local-name()='device']/*[local-name()='modelName']")
@@ -608,7 +785,7 @@ function Invoke-Rede($P) {
     Initialize-Rede
     $quem = [PowerShell]::Create()
     $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http; `$Utf8 = New-Object Text.UTF8Encoding `$false`n"
-    foreach ($nome in 'Get-Redes', 'Get-Vizinhanca', 'Get-Apresentacoes', 'Get-Nomes', 'Get-EstadoRouter', 'Get-RedeDeCasa') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
+    foreach ($nome in 'Get-Redes', 'Get-Vizinhanca', 'Get-Apresentacoes', 'Get-EstadoRouter', 'Get-RedeDeCasa') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
     $null = $quem.AddScript("param(`$Casa)`n$guiao`nGet-RedeDeCasa `$Casa").AddArgument($casa)
     $script:Olhar = @{ Quem = $quem; Vez = $quem.BeginInvoke() }
   }
@@ -646,6 +823,10 @@ function Invoke-Estado {
     Initialize-Janelas
     $estado.open_apps = [object[]]@($lista.aplicacoes | Where-Object { @(Get-JanelasDe $_).Count } | ForEach-Object { $_.nome })
     try { $estado.volume = [Astro.Som]::Ler() } catch { $estado.volume = $null }
+    $estado.floating = $(if ([Astro.Janelas]::Flutua()) { [Astro.Janelas]::Flutua() } else { 'off' })
+    $atalhos = Get-Atalhos $lista
+    $estado.shortcuts = [ordered]@{}
+    foreach ($nome in [Astro.Teclas]::Aceites) { $estado.shortcuts[$nome] = $atalhos[$nome] }
     $estado.on_since = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToString('s')
   }
   $estado
@@ -986,6 +1167,19 @@ function Invoke-Escrever($P) {
   [ordered]@{ created = $onde.Mostrado }
 }
 
+function Invoke-Pasta($P) {
+  $onde = Resolve-Caminho $P.path
+  if (Get-Campo $P 'remove') {
+    # Para desfazer. Com alguma coisa lá dentro, o Windows recusa.
+    if ($onde.Raiz) { throw 'Essa pasta não se apaga.' }
+    try { [IO.Directory]::Delete($onde.Completo, $false) } catch { throw "A pasta $($onde.Mostrado) já não está vazia, ou já não existe. Não a apago." }
+    return [ordered]@{ removed = $onde.Mostrado }
+  }
+  if (Test-Path -LiteralPath $onde.Completo) { throw "Já existe: $($onde.Mostrado)" }
+  [IO.Directory]::CreateDirectory($onde.Completo) | Out-Null
+  [ordered]@{ created = $onde.Mostrado }
+}
+
 # Junta os pedaços à parte e só no fim, com tudo conferido, o ficheiro aparece na pasta da pessoa.
 function Invoke-Guardar($P) {
   $onde = Resolve-Caminho $P.path
@@ -1139,6 +1333,8 @@ function Invoke-Acao([string]$Acao, $P, [scriptblock]$Continua) {
     'lock' { Initialize-Janelas; if (-not [Astro.Janelas]::LockWorkStation()) { throw 'O Windows não bloqueou a tela.' }; [ordered]@{ locked = $true }; break }
     'write' { Invoke-Escrever $P; break }
     'save' { Invoke-Guardar $P; break }
+    'folder' { Invoke-Pasta $P; break }
+    'float' { Invoke-Flutuar $P; break }
     'mirror' { Invoke-Copia $P; break }
     'move' { Invoke-Mover $P; break }
     'recycle' { Invoke-Reciclar $P; break }
@@ -1241,7 +1437,8 @@ function New-Movimento([double]$De, [double]$Ate, [int]$Ms, [switch]$Vaivem, [sw
 
 function Set-Ilha($Ilha, [string]$Modo, [string]$Texto) {
   $agora = [DateTime]::UtcNow
-  if (-not $Modo -or [Astro.Topo]::Ocupado()) {
+  # Com a janela do ASTRO a flutuar, o mesmo já se lê nela.
+  if (-not $Modo -or [Astro.Topo]::Ocupado() -or ('Astro.Janelas' -as [type] -and [Astro.Janelas]::Flutua())) {
     # A resposta fica o tempo de se acabar de ler.
     if ($Ilha.Modo -and -not $Ilha.Esconder) { $Ilha.Esconder = $agora.AddMilliseconds($(if ($Modo) { 0 } elseif ($Ilha.Modo -ceq 'speaking') { 3000 } else { 400 })) }
     return
@@ -1279,9 +1476,40 @@ function Update-Ilha($Ilha) {
   }
 }
 
+# Conta ao ASTRO que se carregou num atalho. A página que está a ouvir faz o resto.
+function Send-Atalho($E, [string]$Fazer) {
+  $pedido = New-Object Net.Http.HttpRequestMessage ([Net.Http.HttpMethod]::Post), "$($E.Endereco)pc/atalho"
+  foreach ($nome in $E.Cabecalhos.Keys) { $null = $pedido.Headers.TryAddWithoutValidation($nome, $E.Cabecalhos[$nome]) }
+  $pedido.Content = New-Object Net.Http.StringContent (ConvertTo-Json @{ do = $Fazer } -Compress)
+  $null = $E.Cliente.SendAsync($pedido)
+}
+
+function Step-Teclas($E) {
+  $tecla = [Astro.Teclas]::Proxima()
+  if ($tecla -ceq 'falar') { Send-Atalho $E 'talk'; return }
+  if ($tecla -ceq 'parar') { Send-Atalho $E 'stop'; return }
+  if ($tecla) {
+    $esta = [Astro.Janelas]::Flutua()
+    if ($tecla -ceq 'janela' -and $esta) { $null = [Astro.Janelas]::Largar($E.Sitios); return }
+    $E.Querido = if ($tecla -ceq 'janela') { [Astro.Janelas]::UltimoTamanho() } elseif ($esta -ceq 'compact') { 'talk' } else { 'compact' }
+    $E.Ate = [DateTime]::MinValue
+  }
+  if (-not $E.Querido) { return }
+  $janela = Find-Astro $E.Titulo
+  if ($janela) {
+    $querido = $E.Querido; $E.Querido = ''
+    # A conversa é para escrever, e carregou-se na tecla: leva o foco. A compacta não o tira a ninguém.
+    $null = [Astro.Janelas]::Flutuar($janela.Hwnd, $querido, $querido -ceq 'talk', $E.Sitios)
+  } elseif ($E.Ate -eq [DateTime]::MinValue) {
+    $E.Ate = [DateTime]::UtcNow.AddSeconds(12)
+    try { Open-Astro $E.Ligacao $E.Endereco } catch { $E.Querido = '' }
+  } elseif ([DateTime]::UtcNow -ge $E.Ate) { $E.Querido = '' }
+}
+
 # Pergunta ao ASTRO o que mostrar. A resposta só vem quando muda, ou ao fim de 25 segundos.
 function Step-Ilha($E) {
   Update-Ilha $E.Ilha
+  Step-Teclas $E
   if ($E.Pedido) {
     if (-not $E.Pedido.IsCompleted) { return }
     $pedido = $E.Pedido; $E.Pedido = $null
@@ -1307,8 +1535,9 @@ function Step-Ilha($E) {
   $E.Pedido = $E.Cliente.SendAsync($novo)
 }
 
-function Watch-Ilha([string]$Endereco, [hashtable]$Cabecalhos) {
-  $global:AstroIlha = @{ Ilha = New-Ilha; Cliente = New-Cliente; Endereco = $Endereco; Cabecalhos = $Cabecalhos; V = ''; Pedido = $null; Falhas = 0; Quando = [DateTime]::MinValue }
+function Watch-Ilha([string]$Endereco, [hashtable]$Cabecalhos, [hashtable]$Janela) {
+  $global:AstroIlha = @{ Ilha = New-Ilha; Cliente = New-Cliente; Endereco = $Endereco; Cabecalhos = $Cabecalhos; V = ''; Pedido = $null; Falhas = 0; Quando = [DateTime]::MinValue
+    Titulo = $Janela.Titulo; Ligacao = $Janela.Ligacao; Sitios = $Janela.Sitios; Querido = ''; Ate = [DateTime]::MinValue }
   $relogio = New-Object Windows.Threading.DispatcherTimer
   $relogio.Interval = [TimeSpan]::FromMilliseconds(80)
   $relogio.add_Tick({ Step-Ilha $global:AstroIlha })
@@ -1318,14 +1547,20 @@ function Watch-Ilha([string]$Endereco, [hashtable]$Cabecalhos) {
 
 # Num fio à parte: o agente cumpre uma ordem de cada vez, e a ilha não pode esperar por ele.
 function Open-Ilha([string]$Endereco, [hashtable]$Cabecalhos) {
+  Initialize-Janelas
+  $atalhos = Get-Atalhos (Read-Autorizado)
+  [Astro.Teclas]::Abrir([string[]]@($atalhos.Keys), [string[]]@($atalhos.Values))
+  $presos = @($atalhos.Keys | Where-Object { $atalhos[$_] -and -not [Astro.Teclas]::Aceites.Contains($_) } | ForEach-Object { "$_ ($($atalhos[$_]))" })
+  if ($presos.Count) { Write-Registo "Atalhos que outro programa já usa, ou que não percebo: $($presos -join ', '). Mudam-se em atalhos, em autorizado.json." }
   $espaco = [Management.Automation.Runspaces.RunspaceFactory]::CreateRunspace()
   $espaco.ApartmentState = 'STA'; $espaco.ThreadOptions = 'ReuseThread'
   $espaco.Open()
   $quem = [PowerShell]::Create()
   $quem.Runspace = $espaco
   $guiao = "`$ErrorActionPreference = 'Stop'; Set-StrictMode -Version 2; Add-Type -AssemblyName System.Net.Http`n"
-  foreach ($nome in 'New-Cliente', 'New-Ilha', 'New-Movimento', 'Set-Ilha', 'Update-Ilha', 'Step-Ilha', 'Watch-Ilha') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
-  $null = $quem.AddScript("param(`$Endereco, `$Cabecalhos)`n$guiao`nWatch-Ilha `$Endereco `$Cabecalhos").AddArgument($Endereco).AddArgument($Cabecalhos)
+  foreach ($nome in 'New-Cliente', 'New-Ilha', 'New-Movimento', 'Set-Ilha', 'Update-Ilha', 'Step-Ilha', 'Watch-Ilha', 'Find-Astro', 'Open-Astro', 'Send-Atalho', 'Step-Teclas') { $guiao += "function $nome {$((Get-Item "function:$nome").Definition)}`n" }
+  $null = $quem.AddScript("param(`$Endereco, `$Cabecalhos, `$Janela)`n$guiao`nWatch-Ilha `$Endereco `$Cabecalhos `$Janela").AddArgument($Endereco).AddArgument($Cabecalhos).AddArgument(
+    @{ Titulo = $Titulo; Ligacao = Join-Path $Arranque 'ASTRO.lnk'; Sitios = $Sitios })
   @{ Quem = $quem; Vez = $quem.BeginInvoke() }
 }
 
@@ -1513,6 +1748,8 @@ function New-Atalho([string]$Onde, [string]$Argumentos, [string]$Descricao) {
   $link.TargetPath = "$env:windir\System32\conhost.exe"
   $link.Arguments = "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$(Join-Path $Base 'astro-pc.ps1')`" $Argumentos".Trim()
   $link.WindowStyle = 7
+  # Sem isto, o agente prendia a pasta de onde foi instalado.
+  $link.WorkingDirectory = $Base
   $link.Description = $Descricao
   $link.Save()
 }

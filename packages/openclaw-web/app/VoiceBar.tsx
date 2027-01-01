@@ -27,14 +27,28 @@ const HINT: Readonly<Partial<Record<Mode, string>>> = { starting: "", hearing: "
 /** Nestes estados basta a luz: sozinho no ecrã, o eclipse não leva legenda. Quem usa leitor de ecrã ouve-a na mesma. */
 const CLEAR: ReadonlySet<Mode> = new Set(["waiting", "open", "hearing", "thinking", "speaking"]);
 
-/** O eclipse e o estado da conversa falada. `alone` é quando só ele está no ecrã. `busy` é quando responde ao que se escreveu. */
-export function VoiceBar({ voice, alone, busy }: { voice: Voice; alone: boolean; busy: boolean }) {
-  const { mode: heard, problem, asks } = useSyncExternalStore(voice.watch, voice.get);
-  const written = !alone && busy && !problem && !asks && (heard === "off" || heard === "waiting");
+/** O eclipse e o estado da conversa falada. `alone` é quando só ele está no ecrã. `small`, com a janela encolhida a um canto. `busy` é quando responde ao que se escreveu. */
+export function VoiceBar({ voice, alone, small, busy }: { voice: Voice; alone: boolean; small: boolean; busy: boolean }) {
+  const { mode: heard, problem, asks, line } = useSyncExternalStore(voice.watch, voice.get);
+  const written = (small || !alone) && busy && !problem && !asks && (heard === "off" || heard === "waiting");
   const mode = written ? "thinking" : heard;
   // Sem o desenho em movimento, a luz não diz nada: volta a legenda.
   const [flat, setFlat] = useState(false);
   const asking = asks && mode !== "hearing";
+  if (small) {
+    // Numa linha ou duas, como na ilha: o que ouviu, o que está a dizer, ou o que se pode fazer.
+    const says = problem ?? (asking ? ASKS : mode === "thinking" && line ? `“${line}”` : mode === "speaking" && line ? line : mode === "off" ? undefined : HINT[mode] ?? SAYS[mode]);
+    return (
+      <div className={`ear ${mode}`}>
+        <Orb voice={voice} mode={mode} flat={flat} onFlat={setFlat} />
+        <div className="words" role="status">
+          <p className="state">{STATE[mode]}</p>
+          {says && <p className="line">{says}</p>}
+          {mode === "off" && <button className="link" onClick={() => void voice.start()}>Ligar a escuta</button>}
+        </div>
+      </div>
+    );
+  }
   return (
     <div className={`ear ${mode}`}>
       <Orb voice={voice} mode={mode} flat={flat} onFlat={setFlat} />

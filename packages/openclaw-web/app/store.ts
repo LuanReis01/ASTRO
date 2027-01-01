@@ -243,6 +243,7 @@ export class Store {
   readonly #watchers = new Set<() => void>();
   readonly #followers = new Set<(reply: Reply) => void>();
   /** Quem diz as notícias em voz alta. */
+  readonly #keyHearers = new Set<(key: string) => void>();
   readonly #newsHearers = new Set<(text: string, id?: string) => void>();
   readonly #connection: Connection;
   #pairing: AbortController | undefined;
@@ -283,6 +284,8 @@ export class Store {
 
   follow(follower: (reply: Reply) => void): void { this.#followers.add(follower); }
 
+  /** Carregou-se num atalho de teclado do PC. */
+  onKey(hear: (key: string) => void): void { this.#keyHearers.add(hear); }
   onNews(hear: (text: string, id?: string) => void): void { this.#newsHearers.add(hear); }
 
   #tell(reply: Reply): void {
@@ -524,6 +527,11 @@ export class Store {
         if ((payload as { sessionKey?: string }).sessionKey === this.#state.current) this.#readSoon();
         return;
       case "plugin.astro-policy.changed": return void this.readSafety();
+      case "plugin.astro-pc.key": {
+        const { key } = payload as { key?: string };
+        if (key) for (const hear of this.#keyHearers) hear(key);
+        return;
+      }
       case "plugin.astro-agenda.spoken": {
         const { text, id } = payload as { text?: string; id?: string };
         if (text) for (const hear of this.#newsHearers) hear(text, id);

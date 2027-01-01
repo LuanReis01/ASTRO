@@ -32,8 +32,10 @@ export const ACTIONS: Readonly<Record<string, Spec>> = {
   app_volume: { needs: ["target", "volume"] },
   lock: { needs: [] },
   island: { needs: ["on"] },
+  float: { needs: ["mode"], timeoutMs: 30_000 },
   write: { needs: ["path", "content"], approved: true },
   save: { needs: ["document", "path"], approved: true },
+  folder: { needs: ["path"], approved: true },
   move: { needs: ["path", "to"], approved: true },
   run: { needs: ["target"], approved: true, outside: true, timeoutMs: 130_000 },
   suspend: { needs: [], approved: true },
@@ -80,6 +82,8 @@ export function undoOf(hub: Pick<Hub, "call">, action: string, params: Params, r
     }
     case "move": return { what: `mover ${String(result["moved"])} para ${String(result["to"])}`, undo: back("move", { path: result["to"], to: result["moved"] }) };
     case "write": case "save": return { what: `criar ${String(result["created"])}`, why: "peça para mandar o arquivo para a Reciclagem." };
+    case "folder": return { what: `criar a pasta ${String(result["created"])}`, undo: back("folder", { path: result["created"], remove: true }) };
+    case "float": return { what: "mexer na janela do ASTRO", free: true, undo: back("float", { mode: result["before"] }) };
     case "recycle": return { what: `mandar para a Reciclagem ${String(result["in_recycle_bin"])}`, why: "a pessoa pode restaurar na Reciclagem do Windows." };
     case "open": return { what: `abrir ${target}`, why: "se for uma aplicação, dá para fechar com close." };
     case "close": return { what: `fechar ${target}`, why: "dá para abrir de novo com open." };
@@ -90,6 +94,7 @@ export function undoOf(hub: Pick<Hub, "call">, action: string, params: Params, r
   }
 }
 
+const MODES = ["talk", "compact", "off"];
 const PLACES = ["minimize", "maximize", "restore", "left", "right", "front", "monitor"];
 const text = (description: string, extra: object = {}) => ({ type: "string", description, ...extra });
 
@@ -103,6 +108,7 @@ export function check(params: Readonly<Record<string, unknown>>): { action: stri
   if (extra.length) throw new Error(`${action} não usa ${extra.join(" nem ")}.`);
   if (action === "sound" && rest["volume"] === undefined && rest["media"] === undefined) throw new Error("Diga volume ou media.");
   if (rest["place"] !== undefined && !PLACES.includes(String(rest["place"]))) throw new Error("place desconhecido.");
+  if (rest["mode"] !== undefined && !MODES.includes(String(rest["mode"]))) throw new Error("mode desconhecido.");
   if (rest["monitor"] !== undefined && rest["place"] !== "monitor") throw new Error("O número do monitor só vai com place: monitor.");
   return { action, spec, rest };
 }
@@ -115,7 +121,7 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
       + "health: porque está lento, com o processador, a memória, os discos e o que mais gasta. "
       + "list: conteúdo de uma pasta, ou procura por nome com search. read: lê um ficheiro de texto, ou abre um PDF, Word, Excel ou foto. open: abre uma aplicação, um site da lista ou um ficheiro. close: fecha uma aplicação. "
       + "sound: volume geral e música. playing: o que está tocando. clipboard: o texto que a pessoa copiou. app_volume: volume de uma só aplicação. "
-      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. island: mostra ou esconde o ASTRO no topo do ecrã. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
+      + "window: muda a janela de uma aplicação, ou a que está à frente, sem target. left e right: metade do ecrã. front: traz para a frente. monitor: passa para outro monitor. lock: bloqueia. island: mostra ou esconde o ASTRO no topo do ecrã. float: põe a janela do próprio ASTRO por cima das outras, com a conversa (talk) ou pequena (compact), ou guarda-a (off). folder: cria uma pasta vazia. write: cria um ficheiro de texto novo. save: guarda no PC um documento desta conversa ou feito por você. move: move ou muda o nome. run: corre uma tarefa da lista. suspend, restart, shutdown. recycle: manda para a Reciclagem. "
       + "Não clica, não escreve nas aplicações e não corre comandos.",
     parameters: {
       type: "object", additionalProperties: false, required: ["action"],
@@ -133,6 +139,7 @@ export function createTool(hub: Hub, session: Conversation, health?: Pick<Health
         alerts: { type: "boolean", description: "Em health: liga ou desliga os avisos de disco ou memória quase cheios" },
         media: { type: "string", enum: ["play_pause", "next", "previous"] },
         on: { type: "boolean", description: "Em island" },
+        mode: { type: "string", enum: MODES, description: "Em float" },
       },
     },
     catalogMode: "direct-only" as const,

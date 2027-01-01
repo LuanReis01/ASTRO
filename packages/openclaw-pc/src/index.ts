@@ -9,7 +9,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { offerPcSteps } from "./bridge.ts";
 import { Copy } from "./copy.ts";
-import { registerDoor } from "./door.ts";
+import { registerDoor, type Key } from "./door.ts";
 import { savable } from "./files.ts";
 import { Health } from "./health.ts";
 import { Hub } from "./hub.ts";
@@ -31,7 +31,8 @@ const HEALTH = Symbol.for("astro.pc.health");
 const HOME = Symbol.for("astro.pc.network");
 const COPY = Symbol.for("astro.pc.copy");
 const ISLAND = Symbol.for("astro.pc.island");
-const shared = globalThis as { [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy; [ISLAND]?: Island };
+const PRESS = Symbol.for("astro.pc.press");
+const shared = globalThis as { [PRESS]?: (key: Key) => void; [KEY]?: Hub; [HEALTH]?: Health; [HOME]?: Network; [COPY]?: Copy; [ISLAND]?: Island };
 
 const findIn = (sessionKey: string | undefined): Find => (wanted, exact) => sessionKey === undefined ? undefined : findDocument(sessionKey, wanted, exact);
 
@@ -58,7 +59,7 @@ export default definePluginEntry({
     const island = (shared[ISLAND] ??= new Island(join(dataDir, "ilha.json")));
     const { isExposed, markExposed } = createExposure(pool);
     const guard = createGuard(isExposed);
-    registerDoor(api, hub, island, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock");
+    registerDoor(api, hub, island, "/astro/pc", process.env["ASTRO_TAILSCALE_SOCKET"] ?? "/run/tailscale/tailscaled.sock", (key) => shared[PRESS]?.(key));
 
     // Só a página do dono. Ligá-la põe a memória em texto simples no PC, e por isso não vem ligada.
     api.registerGatewayMethod("astro.pc.copy.get", ({ respond }) => respond(true, copy.view), { scope: "operator.admin" });
@@ -99,7 +100,8 @@ export default definePluginEntry({
 
     api.registerService({
       id: "astro-pc", apiVersion: 2,
-      start: ({ scheduler }) => {
+      start: ({ scheduler, gatewayEvents }) => {
+        shared[PRESS] = (key) => gatewayEvents?.emit("key", { key }, { scope: "operator.admin" });
         offerPrepare(TOOL, async (params, sessionKey) => savable(params, findIn(sessionKey)));
         scheduler.schedule({
           id: "saude", delayMs: WATCH_MS, everyMs: WATCH_MS,
