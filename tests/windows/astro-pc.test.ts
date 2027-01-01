@@ -285,17 +285,20 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     const press = (code: number) => void powershell("-Command", `${LOOK}[Ver]::Carregar(${code})`);
     const fresh = async () => { const since = Date.now() + 500; await until("a página não responde", () => page !== undefined && page.at > since); return page!; };
 
+    const note = async (what: string) => { const p = await fresh(); console.log(`PASSO ${what}: à frente "${see().frente}", página ${p.focused}`); };
     assert.match(log(), /parar \(A\)/, "uma letra sozinha nunca é um atalho");
     assert.deepEqual((await act("status"))["shortcuts"], { janela: "Ctrl+Alt+Shift+F6", compacta: "Ctrl+Alt+Shift+F7", falar: "Ctrl+Alt+Shift+F8" });
 
     // Sem janela aberta, abre a que arranca com o Windows.
     assert.deepEqual(await act("float", { mode: "talk" }), { floating: "talk", before: "off" });
     const talk = await fresh();
+    await note("aberta");
     assert.ok(talk.height > 400 && talk.width > 300 && talk.width < 600, JSON.stringify(talk));
     assert.deepEqual([see().cima, see().guardada], [true, false]);
 
     assert.deepEqual(await act("float", { mode: "off" }), { floating: "off", before: "talk" });
     assert.deepEqual([see().cima, see().guardada], [false, true]);
+    await note("guardada");
     const alone = see().doAgente;
     island.show({ mode: "speaking", text: "Teste do ASTRO." });
     await until("a ilha não viu", () => seen.includes(island.view.v));
@@ -304,6 +307,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
 
     assert.deepEqual(await act("float", { mode: "compact" }), { floating: "compact", before: "off" });
     const small = await fresh();
+    await note("compacta");
     console.log(`conversa ${talk.width}x${talk.height}, compacta ${small.width}x${small.height}`);
     assert.ok(small.height < 240 && small.width < 600, JSON.stringify(small));
     assert.equal(small.focused, false, "tirou o foco a quem estava a escrever");
@@ -320,8 +324,12 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
     await act("float", { mode: "compact" });
     see().caixa.forEach((side, i) => assert.ok(Math.abs(side - put[i]!) <= 2, `${see().caixa} em vez de ${put}`));
 
+    await note("arrastada");
     press(0x76);
     await until("a tecla não a fez crescer", () => page!.height > 400);
+    await note("tecla");
+    press(0x75); await new Promise((ok) => setTimeout(ok, 1500)); await note("tecla: guardar");
+    press(0x75); await new Promise((ok) => setTimeout(ok, 1500)); await note("tecla: trazer");
     assert.equal(see().frente, TITLE, "a conversa não veio para a frente");
     await until("a conversa não ficou pronta a escrever", () => page!.focused);
     press(0x77);
