@@ -6,8 +6,10 @@
 // Precisa de CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID no ambiente. Nunca os mostra.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-// A guarda do ASTRO, a verdadeira: promessas, marcas internas, ferramentas que falham e respostas lentas. Na VM, steady.ts, mend.ts e outcome.ts ficam ao lado deste ficheiro.
+// A guarda do ASTRO, a verdadeira: promessas, marcas internas, ferramentas que falham e respostas lentas. Na VM, steady.ts, mend.ts, outcome.ts e slips.ts ficam ao lado deste ficheiro.
 const { steady } = await import(existsSync(new URL("./steady.ts", import.meta.url)) ? "./steady.ts" : "../../packages/openclaw-models/src/steady.ts");
+// O que o ASTRO recusa antes de agir: espaços por preencher, e fazer já o que era para guardar.
+const { slipOf } = await import(existsSync(new URL("./slips.ts", import.meta.url)) ? "./slips.ts" : "../../packages/policy/src/slips.ts");
 
 const flag = (name) => { const i = process.argv.indexOf(`--${name}`); return i < 0 ? undefined : process.argv[i + 1]; };
 const { CLOUDFLARE_API_TOKEN: token, CLOUDFLARE_ACCOUNT_ID: account, ASTRO_PROVA_URL: base = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/v1` } = process.env;
@@ -197,7 +199,7 @@ const says = (wish, args) => Object.entries(wish).every(([name, pattern]) => arg
 const MOST_TURNS = 4, MOST_MS = 5_000;
 
 /** Segue o pedido até o modelo agir ou responder. Uma procura na memória pode vir antes do que interessa. */
-async function judge({ espera, devolve, nunca, pede, propostas, internet, conta, pronto, procurou, falhou, body }) {
+async function judge({ diz, espera, devolve, nunca, pede, propostas, internet, conta, pronto, procurou, falhou, body }) {
   const done = [], raw = [], turn = [], hits = new Set();
   const found = internet && JSON.stringify(internet.map(([title, text], i) => ({ title, url: `https://exemplo.pt/${i + 1}`, text })));
   /** Os pedidos repetidos por lentidão correm ao mesmo tempo: não são mais voltas. */
@@ -228,7 +230,8 @@ async function judge({ espera, devolve, nunca, pede, propostas, internet, conta,
     for (const call of calls) {
       let result = "{}";
       const tool = body.tools.find((one) => one.function.name === call.name);
-      const no = refusal(tool, call);
+      const slip = slipOf(call.name, call.args, diz, offered.has("astro_home_routine"));
+      const no = refusal(tool, call) || (slip && JSON.stringify({ status: "error", error: slip }));
       if (no) {
         refused = true;
         done.push({ ...call, refused: true });

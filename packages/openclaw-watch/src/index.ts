@@ -132,7 +132,7 @@ export default definePluginEntry({
         if (context.senderIsOwner !== true || context.sessionKey === undefined) return null;
         const session = { sessionKey: context.sessionKey, runId: context.runId, assertCurrent: context.assertInvocationCurrent };
         return [createWeatherTool(get, home, keepWeather, session, (forecast) => { lastForecast = forecast; }), createWatchTool(get, watches, session),
-          createNewsTool(getFeed, news, async () => { if (context.sessionId) await markExposed(context.sessionId); }, warn, session), createCurrencyTool(rates, session)];
+          createNewsTool(getFeed, news, async () => { if (context.sessionId) await markExposed(context.sessionId); }, warn, session), createCurrencyTool(rates, zone, session)];
       },
     }, { names: TOOLS });
 

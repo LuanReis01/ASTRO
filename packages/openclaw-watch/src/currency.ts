@@ -94,9 +94,13 @@ export function currencyAsk(message: string, home: string | undefined): Currency
 const shown = (value: number) => new Intl.NumberFormat("pt-BR", value < 1 ? { maximumSignificantDigits: 2 } : { maximumFractionDigits: 2 }).format(value);
 const worth = (value: number, code: string) => `${shown(value)} ${shown(value) === "1" ? coin(code).one : coin(code).many}`;
 
+/** A fonte data às vezes do dia seguinte a taxa que já publicou. Um dia que ainda não chegou não se diz. */
+export const isAhead = (date: string, zone: string, now = Date.now()): boolean => date > new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(now);
+
 /** "de hoje", "de ontem", "de 28 de dezembro". */
 export function dayOfRate(date: string, zone: string, now = Date.now()): string {
   const day = (at: number) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(at);
+  if (isAhead(date, zone, now)) return "mais recente";
   if (date === day(now)) return "de hoje";
   if (date === day(now - DAY)) return "de ontem";
   return `de ${new Intl.DateTimeFormat("pt-BR", { day: "numeric", month: "long", timeZone: "UTC" }).format(Date.parse(date))}`;

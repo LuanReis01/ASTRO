@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { askAlert } from "@astro/openclaw-agenda/bridge";
-import { agentOf, beginTurn, markMine, offerStopped, offerVerdict, onUnanswered, personSaid, takeAnswered } from "@astro/policy";
+import { agentOf, beginTurn, markMine, noteSaid, offerStopped, offerVerdict, onUnanswered, personSaid, takeAnswered } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { createGate } from "./gate.ts";
 import { LaterList } from "./later.ts";
@@ -54,7 +54,9 @@ export default definePluginEntry({
     api.on("before_agent_run", () => gate.stopped() ? { outcome: "block", reason: "travão de emergência", message: RESTING } : undefined);
     // Antes dos outros: o que eles lerem de fora já conta nesta volta.
     api.on("before_prompt_build", (event, context) => {
-      if (context.sessionId) beginTurn(context.sessionId, context.runId, personSaid(event, context));
+      const said = personSaid(event, context);
+      if (context.sessionId) beginTurn(context.sessionId, context.runId, said);
+      if (context.sessionKey) noteSaid(context.sessionKey, said);
       return undefined;
     }, { priority: 100 });
     api.on("before_prompt_build", (_event, { sessionKey }) => {

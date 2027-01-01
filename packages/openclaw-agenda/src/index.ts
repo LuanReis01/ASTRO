@@ -3,7 +3,7 @@ import { createExposure } from "@astro/memory/exposure";
 import { Habits } from "@astro/memory/habits";
 import { askDue } from "@astro/openclaw-agents/bridge";
 import { askDay } from "@astro/openclaw-google/bridge";
-import { answered, isMine, isStopped, lastAnswered, noteDeed, offerPrepare, personSaid } from "@astro/policy";
+import { answered, isMine, isStopped, lastAnswered, lastSaid, noteDeed, offerPrepare, personSaid } from "@astro/policy";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import { listDevicePairing } from "openclaw/plugin-sdk/device-bootstrap";
 import pg from "pg";
@@ -46,10 +46,9 @@ export default definePluginEntry({
     const undo = new Undo(isExposed);
     /** O que a pessoa disse por último em cada conversa. */
     const said = new Map<string, string[]>();
-    /** As últimas palavras dela por conversa. O modelo gratuito marca às vezes um lembrete quando ela pediu que ele fizesse algo. */
-    const latest = new Map<string, string>();
+    // O modelo gratuito marca às vezes um lembrete quando ela pediu que ele fizesse algo.
     offerPrepare("astro_agenda_create", async (params, sessionKey) =>
-      params["kind"] === "reminder" && asksTask(latest.get(sessionKey ?? "") ?? "") ? { params: { ...params, kind: "task" } } : undefined);
+      params["kind"] === "reminder" && asksTask(lastSaid(sessionKey)) ? { params: { ...params, kind: "task" } } : undefined);
     const guard = createGuard(isExposed, undo, (sessionId) => said.get(sessionId) ?? []);
     const alerts = new Alerts(pool, {
       send: createSend(api.config.gateway?.publicOrigin ?? "https://astro.invalid"),
@@ -132,9 +131,6 @@ export default definePluginEntry({
     api.on("before_prompt_build", async (event, context) => {
       const { sessionKey, sessionId, runId, toolAuthority } = context;
       if (!sessionKey || !runId || !toolAuthority?.allows("astro_agenda_list")) return undefined;
-      latest.delete(sessionKey);
-      latest.set(sessionKey, personSaid(event, context));
-      if (latest.size > MOST_TALKS) latest.delete(latest.keys().next().value!);
       if (sessionId) {
         const heard = [...said.get(sessionId) ?? [], personSaid(event, context)].slice(-MOST_SAID);
         said.delete(sessionId);

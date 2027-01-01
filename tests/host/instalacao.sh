@@ -10,6 +10,8 @@ pacote=$(readlink -f "$1")
 aqui=$(dirname "$(readlink -f "$0")")
 trabalho=$(mktemp -d)
 falhas=0
+# As máquinas do GitHub já trazem o podman: interessa se é o ASTRO que o instala.
+podman_antes=$(command -v podman || true)
 
 teste() { # teste NOME COMANDO...
   local nome=$1 saida
@@ -425,7 +427,7 @@ casa_falsa=$aqui/casa-falsa
 [[ -d $casa_falsa ]] || casa_falsa=$aqui/../casa-falsa
 casa_pedidos=/var/lib/astro-casa/pedidos.jsonl
 casa_por_ligar() {
-  astro estado | grep -F "sudo astro casa luz" && ! command -v podman && falha_com "não está ligada" astro casa testar
+  astro estado | grep -F "sudo astro casa luz" && [[ $(command -v podman) == "$podman_antes" ]] && falha_com "não está ligada" astro casa testar
 }
 teste "casa: sem a ligar, não instala nada" casa_por_ligar
 casa_ligar() {

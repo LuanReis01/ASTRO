@@ -95,6 +95,16 @@ describe("rotinas no PC, com um OpenClaw real e a casa sem responder", { timeout
     app.approvals.pop();
   });
 
+  test("quem pede para criar a rotina não vê o Word abrir já", async () => {
+    pc.asked.length = 0;
+    await app.say("cedo", script("Cria o modo leitura: abre o Word à esquerda.", { tool: "astro_pc", args: { action: "open", target: "Word" } }));
+    assert.match(result(), /Use astro_home_routine com action save/);
+    assert.deepEqual(pc.asked, []);
+    await app.say("cedo", script("Abre o Word", { tool: "astro_pc", args: { action: "open", target: "Word" } }));
+    assert.deepEqual(pc.asked, ["open Word"]);
+    pc.asked.length = 0;
+  });
+
   test("dizer o nome corre-a sem chamar o modelo, espera pela janela, e desfaz-se", async () => {
     await app.request("astro.mine", { runId: app.nextId("pc") });
     const before = model.requestCount();
