@@ -91,7 +91,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "casa",
-    about: "ver e mudar os aparelhos de casa (luzes, tomadas, ar, cortinas, câmeras), procurar aparelhos novos, rotinas da casa e do PC, como o modo trabalho, falar pela Alexa e dar-lhe ordens (música, volume)",
+    about: "aparelhos de casa (luzes, tomadas, ar, cortinas, câmeras), procurar novos, rotinas da casa e do PC, como o modo trabalho, falar pela Alexa e dar-lhe ordens",
     tools: ["astro_home_list", "astro_home_set", "astro_home_sync", "astro_home_say", "astro_home_alexa", "astro_home_routine"],
     words: words(
       "luz(?:es)?(?![a-z])", "lampada", "candeeiro", "abajur", "ilumin", "acend", "acenda", "apag", "deslig", "lig(?:a|ue|ar|uem|a-)", "brilho", "escur", "clar[ao]", "alexa", "casa(?![a-z])", "sala", "quarto(?![a-z])", "cozinha",
@@ -116,14 +116,14 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "pc",
-    about: "agir no PC da pessoa: abrir aplicações, sites e pastas, arrumar janelas, mudar o volume, ver, ler, criar e guardar arquivos e documentos, correr tarefas, dizer que música ou vídeo está tocando, ler o que a pessoa copiou",
+    about: "agir no PC: abrir aplicações, sites e pastas, arrumar janelas, volume, ler, criar e guardar arquivos, correr tarefas, dizer que música está tocando, ler o que a pessoa copiou",
     tools: ["astro_pc"],
     words: words("pc(?![a-z])", "computador", "portatil", "notebook", "windows", "abr(?:e|a|ir)(?![a-z])", "fech", "aplicac", "programa", "app(?![a-z])", "site", "navegador", "chrome", "youtube", "spotify", "pasta", "arquivo", "ficheiro", "download", "transferenc", "desktop", "(?:area|ambiente) de trabalho", "bloque", "volume", "som(?![a-z])", "music", "tocando", "a tocar", "quem canta", "copi(?:ei|ado|ou)(?![a-z])", "minimiz", "maximiz", "janela", "suspend", "desfa[zc]", "lento", "lenta", "disco", "processador", "ilha(?![a-z])"),
     sections: ["Ações no PC"],
   },
   {
     name: "rede",
-    about: "aparelhos ligados à rede de casa (Wi-Fi), seus nomes, avisar de um novo, e se a internet do router está ligada",
+    about: "aparelhos na rede de casa (Wi-Fi), avisar de um novo, e se a internet do router está ligada",
     tools: ["astro_network"],
     words: words("rede(?![a-z])", "wi-?fi", "wai-?fai", "uai-?fai", "router", "roteador", "ruter", "rauter", "internet", "aparelho", "dispositivo", "intrus"),
     sections: ["Rede de casa"],
@@ -154,7 +154,7 @@ export const GROUPS: readonly Group[] = [
   },
   {
     name: "documentos",
-    about: "ler um PDF, Word, planilha ou foto que a pessoa enviou; criar ou mudar um Word, uma planilha ou um PDF",
+    about: "ler um PDF, Word, planilha ou foto que a pessoa enviou; criar ou mudar documentos",
     tools: ["astro_document_read", "astro_document_write"],
     // Quando há documentos na conversa, o contexto da mensagem fala da ferramenta, e isso já o abre.
     words: words(
@@ -162,6 +162,13 @@ export const GROUPS: readonly Group[] = [
       "planilha", "folha", "excel", "word(?![a-z])", "tabela", "carta(?![a-z])", "cartas", "curriculo", "contrato", "relatorio", "declarac", "requerimento", "minuta", "orcamento", "fatura", "recibo", "formulario", "imprim", "texto",
     ),
     sections: ["Documentos e fotos", "Documentos que você faz"],
+  },
+  {
+    name: "notas",
+    about: "as notas da pessoa no Obsidian: procurar, ler, escrever",
+    tools: ["astro_notes"],
+    words: words("notas?(?![a-z])", "anot", "apontament", "obsidian", "cofre", "caderno", "diario", "canvas", "quadro(?![a-z])"),
+    sections: ["Notas no Obsidian"],
   },
   {
     name: "procedimentos",

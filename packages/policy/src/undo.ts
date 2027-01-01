@@ -1,7 +1,7 @@
 import { noteDeed } from "./diary.ts";
 
 /** Onde aconteceu a ação. O modelo diz qual espera desfazer, e aqui confirma-se. */
-export const UNDO_KINDS = ["home", "pc", "agenda", "calendar", "tasks", "watch", "documents", "memory"] as const;
+export const UNDO_KINDS = ["home", "pc", "agenda", "calendar", "tasks", "watch", "documents", "notes", "memory"] as const;
 export type UndoKind = (typeof UNDO_KINDS)[number];
 
 export interface Done {

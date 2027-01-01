@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { askOwn } from "@astro/memory/bridge";
+import { askVault } from "@astro/openclaw-notes/bridge";
 import { dispatchGatewayMethod } from "openclaw/plugin-sdk/gateway-method-runtime";
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk/plugin-entry";
 import { type Everything, pack, readTalks } from "./export.ts";
@@ -76,7 +77,7 @@ export function registerDoor(api: OpenClawPluginApi, shelf: Shelf, path: string,
         return payload as T;
       };
       const own = askOwn();
-      respond(true, { ticket: exports.give({ files: await own.files(), data: await own.data(), talks: await readTalks(dispatch, zone) }) });
+      respond(true, { ticket: exports.give({ files: await own.files(), data: await own.data(), talks: await readTalks(dispatch, zone), notes: await askVault() }) });
     } catch (error) {
       api.logger.warn(`astro-documents: a exportação falhou: ${error instanceof Error ? error.message : String(error)}`);
       respond(false, undefined, { code: "UNAVAILABLE", message: "Não foi possível juntar os seus dados." });
