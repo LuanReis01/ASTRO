@@ -229,3 +229,8 @@ describe("conjuntos que cada pedido abre logo", () => {
       assert.deepEqual([...wanted([text])], text.includes("escreveu") ? ["google"] : []));
   }
 });
+
+test("dos ficheiros das instruções vai o nome, e não a pasta", () => {
+  const { systemPrompt } = slim({ systemPrompt: "Olá\n## /opt/astro/agents/astro/SOUL.md\n# Quem você é\nLeia /opt/astro/x/NOTAS.md\n", messages: [user("Olá")], tools }, said);
+  assert.equal(systemPrompt, "Olá\n## SOUL.md\n# Quem você é\nLeia /opt/astro/x/NOTAS.md\n");
+});
