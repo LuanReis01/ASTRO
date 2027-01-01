@@ -1,4 +1,5 @@
 import type { TextFile } from "@astro/memory/own";
+import type { VaultFile } from "@astro/openclaw-notes/bridge";
 import { toEntries } from "@astro/openclaw-web/transcript";
 import JSZip from "jszip";
 import type { Shelf, Stored } from "./shelf.ts";
@@ -39,21 +40,28 @@ export async function readTalks(dispatch: Dispatch, zone: string): Promise<TextF
   return files;
 }
 
-export interface Everything { readonly files: readonly TextFile[]; readonly data: Readonly<Record<string, readonly unknown[]>>; readonly talks: readonly TextFile[] }
+export interface Everything { readonly files: readonly TextFile[]; readonly data: Readonly<Record<string, readonly unknown[]>>; readonly talks: readonly TextFile[]; readonly notes: readonly VaultFile[] }
 
 /** Tudo num ficheiro .zip, que abre em qualquer sistema. */
-export async function pack({ files, data, talks }: Everything, shelf: Pick<Shelf, "all" | "bytes">): Promise<Buffer> {
+export async function pack({ files, data, talks, notes }: Everything, shelf: Pick<Shelf, "all" | "bytes">): Promise<Buffer> {
   const zip = new JSZip();
   const small = { compression: "DEFLATE" as const };
   for (const { path, text } of files) zip.file(`Memória/${path}`, text, small);
   for (const { path, text } of talks) zip.file(`Conversas/${path}`, text, small);
   for (const [table, rows] of Object.entries(data)) if (rows.length) zip.file(`Dados/${table}.json`, JSON.stringify(rows, null, 2), small);
-  const left: Stored[] = [];
+  const left: string[] = [];
   let room = MOST_BYTES;
+  // As notas primeiro: são o que a pessoa escreveu.
+  for (const { path, size, bytes } of notes) {
+    const own = size > room ? undefined : await bytes().catch(() => undefined);
+    if (!own) { left.push(`Notas/${path}`); continue; }
+    room -= size;
+    zip.file(`Notas/${path}`, own, small);
+  }
   for (const doc of shelf.all()) {
-    if (doc.size > room) { left.push(doc); continue; }
+    if (doc.size > room) { left.push(doc.name); continue; }
     const bytes = await shelf.bytes(doc.id).catch(() => undefined);
-    if (!bytes) { left.push(doc); continue; }
+    if (!bytes) { left.push(doc.name); continue; }
     room -= doc.size;
     const dot = doc.name.lastIndexOf(".");
     // O número evita que dois com o mesmo nome se apaguem um ao outro.
@@ -62,11 +70,12 @@ export async function pack({ files, data, talks }: Everything, shelf: Pick<Shelf
   zip.file("LEIA-ME.txt", [
     "O que o ASTRO guarda sobre você.", "",
     "Memória: o que sabe e o que lhe ensinou, em texto. A pasta abre no Obsidian ou em qualquer editor.",
+    "Notas: o seu cofre do Obsidian, tal como está.",
     "Conversas: o que se disse, por conversa.",
     "Documentos: os que você enviou e os que o ASTRO fez.",
     "Dados: os mesmos dados, e mais alguns, como estão na base de dados.", "",
     "Não vão aqui o seu e-mail, o calendário e os aparelhos da casa, que estão nas suas contas, nem senhas ou chaves.",
-    ...left.length ? ["", `Não couberam ${left.length} documentos. Baixe-os na conversa:`, ...left.map(({ name }) => `- ${name}`)] : [], "",
+    ...left.length ? ["", `Não couberam ${left.length} arquivos. Os documentos baixam-se na conversa e as notas estão no Obsidian:`, ...left.map((name) => `- ${name}`)] : [], "",
   ].join("\r\n"), small);
   return zip.generateAsync({ type: "nodebuffer" });
 }

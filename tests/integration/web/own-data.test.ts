@@ -36,13 +36,14 @@ describe("exportar e apagar tudo, na página", { timeout: 240_000 }, () => {
     const config = accountsConfig(model.baseUrl, "claude");
     delete config["agents"].defaults.model;
     config["agents"].defaults.models["falso/falso"] = {};
-    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, accounts: { config, env: { PATH: claude.path } } });
+    gw = await startGateway({ plugin: true, publicOrigin: "https://astro.teste.ts.net", memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, accounts: { config, env: { PATH: claude.path } } });
     home = dirname(gw.dataDir);
     const app = await pair(gw);
     await app.say("um", script(`Vivo em ${WORD}`, { tool: "astro_memory_save", args: { content: `Vive em ${WORD}`, kind: "fact", origin: "user" } }));
     await app.say("main", `Olá de ${WORD}`);
     await app.say("um", script("Olá", { tool: "astro_document_write", args: { format: "word", name: "Carta", content: `# Carta\n\nDe ${WORD}.` } }));
     assert.match(JSON.stringify(await app.request("astro.documents.list", { sessionKey: "agent:main:um" })), /Carta\.docx/);
+    await app.say("um", script("Anotado", { tool: "astro_notes", args: { action: "create", note: "Casa", text: `Obras em ${WORD}.` } }));
     await app.say("dois", `usa o Pro para pensar em ${WORD}`);
     app.close();
     browser = await PC.launch();
@@ -67,6 +68,20 @@ describe("exportar e apagar tudo, na página", { timeout: 240_000 }, () => {
     await mine().getByText("Precisa do agente do ASTRO instalado no PC.").waitFor();
   });
 
+  test("o Obsidian liga-se com um botão, e cada aparelho desliga-se sozinho", async () => {
+    await mine().getByText("1 nota no cofre.").waitFor();
+    await mine().getByRole("button", { name: "Ligar este aparelho" }).click();
+    const link = new URL((await mine().getByRole("link", { name: "Ligar o Obsidian" }).getAttribute("href"))!);
+    assert.equal(link.protocol, "obsidian:");
+    assert.equal(JSON.parse(link.searchParams.get("data")!).webdav.address, "https://astro.teste.ts.net/astro/cofre");
+    await mine().getByText("Computador, ligado agora mesmo, ainda sem sincronizar").waitFor();
+    if (SHOTS) { mkdirSync(SHOTS, { recursive: true }); await mine().screenshot({ path: join(SHOTS, "obsidian.png") }); await page.setViewportSize({ width: 390, height: 844 }); await mine().screenshot({ path: join(SHOTS, "obsidian-iphone.png") }); await page.setViewportSize(PC.options.viewport!); }
+    await mine().getByRole("button", { name: "Desligar", exact: true }).click();
+    await mine().getByRole("button", { name: "Sim, desligar" }).click();
+    await mine().getByText("Computador,").waitFor({ state: "hidden" });
+    assert.equal(await mine().getByRole("link", { name: "Ligar o Obsidian" }).count(), 0);
+  });
+
   test("exportar dá um ficheiro que se abre, com a memória, as conversas e os documentos", async () => {
     const [download] = await Promise.all([page.waitForEvent("download"), mine().getByRole("button", { name: "Exportar tudo" }).click()]);
     assert.match(download.suggestedFilename(), /^ASTRO \d{4}-\d\d-\d\d\.zip$/);
@@ -78,6 +93,7 @@ describe("exportar e apagar tudo, na página", { timeout: 240_000 }, () => {
     assert.match(readFileSync(join(dir, "Memória/Sobre você.md"), "utf8"), new RegExp(WORD));
     assert.match(readFileSync(join(dir, "Dados/facts.json"), "utf8"), new RegExp(WORD));
     assert.match(names, /^Documentos\/Carta [0-9a-f]{12}\.docx$/m);
+    assert.match(readFileSync(join(dir, "Notas/Casa.md"), "utf8"), new RegExp(WORD));
     const talks = names.split("\n").filter((name) => name.startsWith("Conversas/"));
     assert.equal(talks.length, 3, names);
     assert.match(talks.map((name) => readFileSync(join(dir, name), "utf8")).join("\n"), new RegExp(`\\*\\*Você:\\*\\* Olá de ${WORD}[^]*\\*\\*ASTRO:\\*\\*`));

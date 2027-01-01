@@ -53,6 +53,8 @@ const CLEAN_TOOLS: ReadonlySet<string> = new Set([
   "astro_message",
   // Só devolve o nome do ficheiro e os números das contas.
   "astro_document_write",
+  // Ler e procurar registam a leitura no próprio plugin das notas. Criar e mudar só dizem o nome da nota.
+  "astro_notes",
   // Listar e ler ficheiros regista-se no próprio plugin do PC.
   "astro_pc",
   // O nome que um aparelho dá a si próprio também se regista no plugin do PC.

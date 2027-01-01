@@ -28,17 +28,25 @@ async function owner(socket: string, address: string): Promise<string | undefine
 
 const single = (value: string | string[] | undefined): string | undefined => typeof value === "string" && !value.includes(",") ? value.trim() : undefined;
 
-/** O pedido vem de um aparelho da mesma conta Tailscale que é dona desta VM? */
-export async function sameOwner(req: IncomingMessage, socket: string): Promise<boolean> {
-  // O Serve corre nesta máquina e escreve sempre estes cabeçalhos por cima dos que vierem. O Funnel, que é público, assinala-se.
-  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") || req.headers["tailscale-funnel-request"]) return false;
+/** O pedido veio pelo Tailscale Serve, que corre nesta máquina? O Funnel, que é público, assinala-se. */
+export const isBeside = (req: IncomingMessage): boolean =>
+  ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") && !req.headers["tailscale-funnel-request"];
+
+/** O pedido vem de um aparelho da mesma conta Tailscale que é dona desta VM? Não olha para a página que o fez. */
+export async function sameTailnetOwner(req: IncomingMessage, socket: string): Promise<boolean> {
+  // O Serve escreve sempre estes cabeçalhos por cima dos que vierem.
+  if (!isBeside(req)) return false;
   const address = single(req.headers["x-forwarded-for"]);
   const login = single(req.headers["tailscale-user-login"]);
-  const host = single(req.headers["x-forwarded-host"]);
-  // Só a própria página pode pedir: outro sítio aberto no mesmo navegador traz outra origem.
-  if (!address || !login || !host || req.headers.origin !== `https://${host}`) return false;
+  if (!address || !login) return false;
   const mine = (await tailscale<{ Self?: { TailscaleIPs?: string[] } }>(socket, "status?peers=false")).Self?.TailscaleIPs?.[0];
   if (!mine) return false;
   const [device, server] = await Promise.all([owner(socket, address), owner(socket, mine)]);
   return device !== undefined && device === server && device === login;
+}
+
+/** O mesmo, e só a partir da própria página: outro sítio aberto no mesmo navegador traz outra origem. */
+export async function sameOwner(req: IncomingMessage, socket: string): Promise<boolean> {
+  const host = single(req.headers["x-forwarded-host"]);
+  return host !== undefined && host !== "" && req.headers.origin === `https://${host}` && sameTailnetOwner(req, socket);
 }

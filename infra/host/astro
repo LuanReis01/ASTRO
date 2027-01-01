@@ -482,6 +482,20 @@ copia_documentos() { # copia_documentos PASTA
   done
 }
 
+# Aqui também se trocam ficheiros inteiros, e nunca se escreve por cima. Se uma nota mudar a meio, recomeça-se.
+# As versões antigas ficam de fora: cada cópia já é uma.
+copia_notas() { # copia_notas PASTA
+  local vez
+  [[ -d $DADOS/notas ]] || return 0
+  for vez in 1 2 3 4 5; do
+    rm -rf "$1"
+    if cp -al "$DADOS/notas" "$1" 2>/dev/null; then rm -rf "$1/a-escrever" "$1/versoes"; return 0; fi
+    sleep "$vez"
+  done
+  rm -rf "$1"
+  cp -a "$DADOS/notas" "$1" && rm -rf "$1/a-escrever" "$1/versoes"
+}
+
 copia_criar() (
   [[ -s $CFG/copia.pub ]] || erro "Falta a chave das cópias: sudo astro copia chave"
   tmp=$(mktemp -d "$DADOS/tmp/copia.XXXXXX")
@@ -500,6 +514,7 @@ copia_criar() (
   # Os nomes dados aos aparelhos da rede de casa.
   if [[ -f $DADOS/pc/rede.json ]]; then install -m 600 "$DADOS/pc/rede.json" "$tmp/astro/rede.json"; fi
   copia_documentos "$tmp/astro/documentos" || erro "Não foi possível copiar os documentos."
+  copia_notas "$tmp/astro/notas" || erro "Não foi possível copiar as notas."
   if casa_ligada; then casa_guardar "$tmp/astro/casa" || erro "Não foi possível copiar as ligações da casa."; fi
   jq -n --arg o "$(versao_openclaw)" --arg a "$(cat /opt/astro/VERSAO)" '{formato: 1, openclaw: $o, astro: $a}' >"$tmp/astro/manifesto.json"
   tar -C "$tmp" -c astro openclaw | age -R "$CFG/copia.pub" -o "$destino.parcial"
@@ -587,6 +602,14 @@ copia_repor() (
     mv "$tmp/astro/documentos" "$DADOS/documentos"
     chown -R astro:astro "$DADOS/documentos"
   fi
+  if [[ -d $tmp/astro/notas ]]; then
+    if [[ -d $DADOS/notas ]]; then mv "$DADOS/notas" "$antes/notas"; fi
+    mv "$tmp/astro/notas" "$DADOS/notas"
+    # Um aparelho desligado depois da cópia continua desligado. Numa VM nova, valem os da cópia.
+    if [[ -f $antes/notas/aparelhos.json ]]; then cp -a "$antes/notas/aparelhos.json" "$DADOS/notas/aparelhos.json"; fi
+    if [[ -d $antes/notas/versoes ]]; then cp -al "$antes/notas/versoes" "$DADOS/notas/versoes"; fi
+    chown -R astro:astro "$DADOS/notas"
+  fi
   if voz_descarregar ""; then systemctl restart astro-voz.service; else echo "Aviso: falta descarregar a voz da cópia. Corre: sudo astro voz NOME"; fi
   # A sessão do Claude Code não vai nas cópias: o programa guarda-a à parte.
   if modelos_ligados | grep -qx claude && ! claude_com_sessao; then echo "Aviso: falta entrar outra vez na conta Claude. Corre: sudo astro modelo claude"; fi
@@ -615,6 +638,7 @@ copia_repor() (
     rm -rf "$DADOS/pc"
     mv "$antes/pc" "$DADOS/pc"
     if [[ -d $antes/documentos ]]; then rm -rf "$DADOS/documentos"; mv "$antes/documentos" "$DADOS/documentos"; fi
+    if [[ -d $antes/notas ]]; then rm -rf "$DADOS/notas"; mv "$antes/notas" "$DADOS/notas"; fi
     rm -f "$CFG/modelo.env"
     cp -a "$antes/etc/." "$CFG/"
     if [[ -d $antes/casa ]]; then casa_repor "$antes/casa" || true
