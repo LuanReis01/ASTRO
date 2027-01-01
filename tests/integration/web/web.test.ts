@@ -157,10 +157,63 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     assert.equal(await pc.page.locator(".said").count(), 2);
   });
 
+  test("o painel só abre sozinho se a pessoa quiser, neste aparelho", async () => {
+    const fresh = async () => {
+      const page = await pc.page.context().newPage();
+      await page.goto(pc.page.url().split("?")[0]!);
+      await page.locator(".orb").waitFor();
+      return page;
+    };
+    const plain = await fresh();
+    await plain.getByRole("button", { name: "Conversas", exact: true }).waitFor();
+    assert.equal(await plain.locator(".talk.open, .widget, .ear .state").count(), 0, "só o Eclipse");
+    await plain.close();
+    await pc.page.getByLabel("Abrir já com o painel").check();
+    const full = await fresh();
+    await full.locator(".talk.open .widget").first().waitFor();
+    // Fechado nesta janela, fica fechado ao recarregar.
+    await closeTalk(full);
+    await full.reload();
+    await full.getByRole("button", { name: "Conversas", exact: true }).waitFor();
+    await full.close();
+    await pc.page.getByLabel("Abrir já com o painel").uncheck();
+  });
+
+  test("com muitas conversas, procura-se pelo título", async () => {
+    const client = await pairClient(gw);
+    const made: string[] = [];
+    try {
+      for (const name of ["Viagem a São Paulo", "Receitas", "Carro", "Contas", "Presentes", "Treinos", "Livros"]) {
+        const { key } = await client.request("sessions.create", { displayName: name }) as { key: string };
+        made.push(key);
+        await client.request("chat.inject", { sessionKey: key, message: name });
+      }
+      const list = pc.page.getByRole("navigation", { name: "Conversas" });
+      await pc.page.getByLabel("Procurar conversa pelo título").fill("sao paulo");
+      await list.getByRole("button", { name: /Receitas/ }).waitFor({ state: "detached" });
+      assert.equal(await list.getByRole("listitem").count(), 1);
+      await list.getByRole("button", { name: /São Paulo/ }).waitFor();
+      await pc.page.getByLabel("Procurar conversa pelo título").fill("nada disto");
+      await pc.page.getByText("Nenhuma conversa com esse título.").waitFor();
+      await pc.page.getByLabel("Procurar conversa pelo título").fill("");
+    } finally {
+      for (const key of made) await client.request("sessions.delete", { key });
+      client.close();
+    }
+  });
+
+  test("enquanto responde ao que se escreveu, o estado diz que está pensando", async () => {
+    const { page } = pc;
+    await write(page, answer("Pensa devagar", { text: "Um dois três quatro cinco", pauseMs: 300 }));
+    await page.locator(".ear .state", { hasText: "Pensando" }).waitFor();
+    await reply(page, "quatro cinco").waitFor();
+    await page.locator(".ear .state", { hasText: "Escuta desligada" }).waitFor();
+  });
+
   test("se o Gateway aceita a ligação e não responde, desiste e liga outra vez", async () => {
     serve.mute(true);
     await pc.page.reload();
-    await pc.page.getByRole("status").waitFor();
+    await pc.page.locator(".banner", { hasText: "Sem conexão" }).waitFor();
     serve.mute(false);
     await reply(pc.page, "guarda-chuva").waitFor({ timeout: 25_000 });
   });

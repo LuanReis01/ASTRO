@@ -194,3 +194,51 @@ export interface PcCopy {
   readonly at: string | null;
   readonly problem: string | null;
 }
+
+/** Um compromisso do Google Calendar. Sem hora, é o dia todo ou já tinha começado. */
+export interface Meeting { readonly title: string; readonly date: string; readonly time: string | null; readonly allDay: boolean; readonly location: string | null }
+export interface Line { readonly id: string; readonly what: string; readonly at: string; readonly about: readonly string[] }
+
+const MOST = 5;
+const localDay = (date: Date) => [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+
+/** O que falta de hoje e o de amanhã, por ordem. O que é do dia todo vem à frente desse dia. */
+export function coming(upcoming: readonly Coming[], meetings: readonly Meeting[], now = new Date()): Line[] {
+  const today = localDay(now);
+  const tomorrow = localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1));
+  const name = (date: string) => date === today ? "hoje" : "amanhã";
+  const clock = today + " " + now.toTimeString().slice(0, 5);
+  const lines = [
+    ...upcoming.map(({ id, content, at, kind }) => {
+      const date = new Date(at);
+      const time = date.toTimeString().slice(0, 5);
+      return { id, what: content, date: localDay(date), time, allDay: false, about: [kind === "task" ? "faço eu" : "lembrete"] };
+    }),
+    ...meetings.map(({ title, date, time, allDay, location }, place) => ({ id: `google-${place}`, what: title, date, time, allDay, about: location ? [location] : [] })),
+  ].filter(({ date, time }) => (date === today || date === tomorrow) && (time === null || `${date} ${time}` >= clock));
+  return lines.sort((a, b) => `${a.date} ${a.time ?? ""}`.localeCompare(`${b.date} ${b.time ?? ""}`)).slice(0, MOST)
+    .map(({ id, what, date, time, allDay, about }) => ({ id, what, at: time === null ? `${name(date)}, ${allDay ? "o dia todo" : "em andamento"}` : `${name(date)} às ${time}`, about }));
+}
+
+/** As atrasadas e as de hoje. Os lugares que sobram ficam para as seguintes. `urgent` conta todas as que não podem esperar. */
+export function dueNow(tasks: readonly Task[], today: string): { readonly urgent: number; readonly shown: readonly Task[] } {
+  const sorted = [...tasks].sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  return { urgent: tasks.filter(({ due }) => due !== null && due <= today).length, shown: sorted.slice(0, MOST) };
+}
+
+/** As avarias primeiro, e depois o que ele avisou hoje. Uma avaria também é um aviso, e não se diz duas vezes. */
+export function noticesOf(status: Status | undefined, diary: Diary | undefined, now = Date.now()): ReadonlyArray<{ readonly id: string; readonly what: string; readonly about: string; readonly bad: boolean }> {
+  const problems = status?.problems ?? [];
+  return [
+    ...problems.map(({ text, since }) => ({ id: `avaria-${text}`, what: text, about: ago(since, now), bad: true })),
+    ...(diary?.today ?? []).filter(({ kind, what }) => kind === "notice" && !problems.some(({ text }) => text === what)).slice(0, 3).map(({ at, clock, what }, place) => ({ id: `${at}-${place}`, what, about: clock, bad: false })),
+  ];
+}
+
+/** As conversas por altura, sem grupos vazios. Vêm da mais recente para a mais antiga. */
+export function byAge<T extends { readonly time: number }>(chats: readonly T[], now = new Date()): ReadonlyArray<readonly [name: string, chats: readonly T[]]> {
+  const start = (back: number) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - back).getTime();
+  const groups: Array<[string, T[]]> = [["Hoje", []], ["Ontem", []], ["Últimos 7 dias", []], ["Antes", []]];
+  for (const chat of chats) groups[chat.time >= start(0) ? 0 : chat.time >= start(1) ? 1 : chat.time >= start(7) ? 2 : 3]![1].push(chat);
+  return groups.filter(([, some]) => some.length > 0);
+}

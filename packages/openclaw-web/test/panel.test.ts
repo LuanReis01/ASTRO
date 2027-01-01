@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutFact, ago, byUrgency, day, matches, moment, schedule, stateOf, type Appliance, type Fact, type Task } from "../app/panel.ts";
+import { aboutFact, ago, byAge, byUrgency, coming, day, dueNow, matches, moment, noticesOf, schedule, stateOf, type Appliance, type Fact, type Task } from "../app/panel.ts";
 
 const NOW = new Date(2026, 11, 29, 12, 0);
 
@@ -45,4 +45,39 @@ test("diz como está cada aparelho e quando corre cada rotina", () => {
   assert.equal(schedule({ time: null, days: [] }), "Só quando você pede");
   assert.equal(schedule({ time: "07:00", days: [5, 4, 3, 2, 1] }), "Dias úteis às 07:00");
   assert.equal(schedule({ time: "23:00", days: [5, 1] }), "Toda semana, seg., sex. às 23:00");
+});
+
+test("a agenda junta lembretes e calendário por ordem, sem o que já passou nem o que é para depois de amanhã", () => {
+  const at = (date: number, hour: number) => new Date(2026, 11, date, hour).getTime();
+  const own = (id: string, when: number, kind: "reminder" | "task" = "reminder") => ({ id, kind, content: id, at: when, repeat: null });
+  const meeting = (title: string, date: string, time: string | null, allDay = false) => ({ title, date, time, allDay, location: title === "Dentista" ? "Rua Nova" : null });
+  const lines = coming([own("Regar", at(29, 18)), own("Notícias", at(30, 8), "task"), own("Depois", at(31, 9))],
+    [meeting("Dentista", "2026-12-29", "15:00"), meeting("Passou", "2026-12-29", "11:00"), meeting("Feriado", "2026-12-30", null, true), meeting("Viagem", "2026-12-29", null)], NOW);
+  assert.deepEqual(lines.map(({ what, at: when, about }) => [what, when, ...about]), [
+    ["Viagem", "hoje, em andamento"], ["Dentista", "hoje às 15:00", "Rua Nova"], ["Regar", "hoje às 18:00", "lembrete"],
+    ["Feriado", "amanhã, o dia todo"], ["Notícias", "amanhã às 08:00", "faço eu"]]);
+});
+
+test("as tarefas mais urgentes vêm primeiro, e a conta inclui as que não cabem", () => {
+  const task = (id: number, due: string | null): Task => ({ id, title: `t${id}`, project: null, notes: null, due, status: "open" });
+  const late = [1, 2, 3, 4, 5, 6].map((id) => task(id, `2026-12-${20 + id}`));
+  const { urgent, shown } = dueNow([task(9, null), task(8, "2027-02-01"), ...late.reverse()], "2026-12-29");
+  assert.equal(urgent, 6);
+  assert.deepEqual(shown.map(({ id }) => id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(dueNow([task(9, null), task(8, "2027-02-01")], "2026-12-29").shown.map(({ id }) => id), [8, 9]);
+});
+
+test("os avisos mostram primeiro as avarias, e só o que ele avisou hoje", () => {
+  const at = NOW.getTime();
+  const status = { problems: [{ text: "A voz parou", since: at - 60_000 * 5 }] } as unknown as Parameters<typeof noticesOf>[0];
+  const diary = { today: [{ at, clock: "15:00", kind: "notice", what: "Vai chover" }, { at, clock: "14:55", kind: "notice", what: "A voz parou" }, { at, clock: "14:00", kind: "action", what: "Marquei" }], yesterday: [] } as unknown as Parameters<typeof noticesOf>[1];
+  assert.deepEqual(noticesOf(status, diary, at).map(({ what, about, bad }) => [what, about, bad]), [["A voz parou", "há 5 minutos", true], ["Vai chover", "15:00", false]]);
+  assert.deepEqual(noticesOf(undefined, undefined, at), []);
+});
+
+test("o histórico separa-se por altura", () => {
+  const chat = (time: Date) => ({ time: time.getTime() });
+  assert.deepEqual(byAge([chat(NOW), chat(new Date(2026, 11, 28, 23, 59)), chat(new Date(2026, 11, 23)), chat(new Date(2026, 10, 1))], NOW).map(([name, some]) => [name, some.length]),
+    [["Hoje", 1], ["Ontem", 1], ["Últimos 7 dias", 1], ["Antes", 1]]);
+  assert.deepEqual(byAge([], NOW), []);
 });

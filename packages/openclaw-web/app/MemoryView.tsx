@@ -2,13 +2,13 @@ import { useState, type FormEvent } from "react";
 import { aboutFact, matches, type Fact, type MemoryList, type Procedure } from "./panel.ts";
 import { MemoryMap } from "./MemoryMap.tsx";
 import { OwnData } from "./OwnData.tsx";
-import { Stale, useReading, Waiting, type ViewProps } from "./Panel.tsx";
+import { Stale, useReading, Waiting, type Access } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
 
 const KINDS = [["preference", "Como você gosta"], ["project", "Projetos"], ["fact", "Sobre você e a sua vida"]] as const;
 
 /** O que o ASTRO se lembra, para ver, corrigir e apagar. */
-export function MemoryView({ store, online, pin }: ViewProps) {
+export function MemoryView({ store, online, pin }: Access) {
   const { data, failed, reload } = useReading<MemoryList>(store, "astro.memory.list", online);
   const [wanted, setWanted] = useState("");
   const [notice, setNotice] = useState<string>();
@@ -62,7 +62,7 @@ export function MemoryView({ store, online, pin }: ViewProps) {
   );
 }
 
-interface RowProps extends ViewProps { readonly onDone: (text: string) => Promise<void> }
+interface RowProps extends Access { readonly onDone: (text: string) => Promise<void> }
 
 function FactRow({ fact, store, online, pin, onDone }: RowProps & { fact: Fact }) {
   const [doing, setDoing] = useState<"correct" | "forget">();
