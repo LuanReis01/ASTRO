@@ -10,6 +10,7 @@
   },
   "devDependencies": {
     "@astro/memory": "workspace:*",
+    "@astro/openclaw-notes": "workspace:*",
     "@astro/openclaw-web": "workspace:*",
     "@astro/policy": "workspace:*",
     "@types/mdast": "4.0.4",

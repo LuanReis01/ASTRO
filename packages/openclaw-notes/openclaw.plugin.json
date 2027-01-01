@@ -1,0 +1,14 @@
+{
+  "id": "astro-notes",
+  "name": "ASTRO Notas",
+  "description": "O cofre de notas da pessoa, que ela abre no Obsidian do PC e do telemóvel",
+  "categories": ["other"],
+  "contracts": { "tools": ["astro_notes"] },
+  "activation": { "onStartup": true },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["dataDir"],
+    "properties": { "dataDir": { "type": "string", "description": "Onde ficam as notas e as versões anteriores" } }
+  }
+}

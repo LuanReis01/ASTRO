@@ -21,6 +21,7 @@ const APPROVALS: Readonly<Record<string, string>> = {
   astro_agent_plan: "Planejar isto na sua lista de tarefas?",
   astro_tasks: "Mudar a sua lista de tarefas?",
   astro_projects: "Mudar este projeto?",
+  astro_notes: "Mudar as suas notas?",
   astro_screen_look: "Olhar para a tela do PC?",
   astro_calendar_create: "Criar isto no Google Calendar?",
   astro_calendar_change: "Mudar este compromisso no Google Calendar?",
@@ -37,6 +38,7 @@ const APPROVALS: Readonly<Record<string, string>> = {
 };
 /** Quando a mesma ferramenta faz coisas muito diferentes, a pergunta tem de dizer qual. */
 const BY_ACTION: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  astro_notes: { create: "Criar esta nota?", append: "Acrescentar isto à nota?", edit: "Mudar esta nota?", move: "Mudar o nome desta nota?", remove: "Apagar esta nota?", restore: "Recuperar esta nota?" },
   astro_improvements: { approve: "Aprovar esta melhoria do ASTRO, para o Claude construir?", install: "Instalar esta atualização do ASTRO?" },
 };
 
@@ -96,6 +98,7 @@ const NAMES: Readonly<Record<string, string>> = {
   label: "o quê", url: "endereço", wanted: "avisar quando", price: "abaixo de", phrase: "texto",
   path: "caminho", document: "documento", target: "alvo",
   event: "compromisso", when: "marcado para", new_title: "novo título",
+  old_text: "sai", new_text: "entra", new_name: "novo nome", version: "versão",
   goal: "objetivo", due: "prazo", note: "nota", status: "estado",
   action: "ação", number: "número", adjustments: "ajustes pedidos",
 };
@@ -104,7 +107,7 @@ const isTexts = (value: unknown): value is string[] => Array.isArray(value) && v
 
 const VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "dias": { mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado", sun: "domingo" },
-  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", install: "instalar", follow: "seguir", unfollow: "deixar de seguir", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
+  "ação": { save: "guardar", delete: "apagar", run: "correr", approve: "aprovar", install: "instalar", follow: "seguir", unfollow: "deixar de seguir", add: "juntar", remove: "parar", update: "mudar", cancel: "cancelar", write: "criar um arquivo", create: "criar", append: "acrescentar", edit: "mudar um trecho", restore: "recuperar", move: "mover ou renomear", suspend: "suspender o PC", restart: "reiniciar o PC", shutdown: "desligar o PC", recycle: "mandar para a Lixeira" },
   "estado": { active: "a decorrer", paused: "em pausa", done: "acabado", dropped: "deixado de lado" },
   "avisar quando": { price_below: "o preço baixar", in_stock: "houver em estoque", text_appears: "o texto aparecer" },
 };

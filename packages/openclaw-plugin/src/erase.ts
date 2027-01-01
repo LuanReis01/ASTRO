@@ -20,6 +20,7 @@ export async function eraseAll({ abort, dispatch, marker }: Steps): Promise<stri
   const left: string[] = [];
   const attempt = async (what: string, run: () => Promise<unknown> | unknown) => { try { await run(); } catch { left.push(what); } };
   await attempt("os documentos", () => erase("documents"));
+  await attempt("as notas", () => erase("notes"));
   await attempt("o treino da sua voz", () => dispatch("astro.voice.personal.forget"));
   await attempt("a voz que autoriza", () => dispatch("astro.voice.owner.forget"));
   await attempt("as conversas", () => {

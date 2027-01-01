@@ -106,6 +106,10 @@ export const RULES: Rules = {
   // Nada se apaga: uma tarefa posta de parte continua guardada.
   astro_tasks: { actions: { list: 1, add: 1, update: 1 } },
 
+  // As notas da pessoa, no Obsidian dela. Nada sai dali e cada mudança guarda a versão anterior. O plugin das notas pergunta antes de
+  // mudar, se a conversa já leu conteúdo externo.
+  astro_notes: { actions: { search: 1, read: 1, history: 1, create: 1, append: 1, edit: 1, move: 1, restore: 1, remove: 2 } },
+
   astro_projects: { actions: { list: 1, read: 1, save: 1, note: 1 } },
 
   // Aprovar uma melhoria é o que autoriza construí-la, por isso é sempre a pessoa a confirmar. O que ela pede por palavras suas
