@@ -10,7 +10,7 @@ import { FreshlyMade } from "./Made.tsx";
 import { Pairing } from "./Pairing.tsx";
 import { Panel, VIEWS, type View } from "./Panel.tsx";
 import { Safety } from "./Safety.tsx";
-import type { Chat, State, Store } from "./store.ts";
+import type { Chat, Said, State, Store } from "./store.ts";
 import { VoiceBar, VoiceSwitch } from "./VoiceBar.tsx";
 import type { Enrol } from "./voice/enrol.ts";
 import type { Training } from "./voice/training.ts";
@@ -157,7 +157,7 @@ function Talk({ store, voice, training, enrol, alerts, state }: Parts & { state:
         if (!open || view) show(true);
       }}
     >
-      <ChatList chats={chats} current={view ? undefined : current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go} views={(
+      <ChatList store={store} chats={chats} current={view ? undefined : current} open={listOpen} onClose={() => setListOpen(false)} onOpen={go} views={(
         <div className="views" role="group" aria-label="O que o ASTRO sabe">
           {VIEWS.filter(({ id }) => id !== "today" || !wide).map(({ id, name, icon }) => (
             <button key={id} aria-current={view === id ? "page" : undefined} onClick={() => visit(id)}>
@@ -230,10 +230,11 @@ function StartChoice() {
   );
 }
 
-/** Com poucas conversas, procurar só ocupa espaço. */
-const FEW = 6;
+/** Só se procura no que foi dito quando ela para de escrever. */
+const SEARCH_MS = 350;
 
-function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
+function ChatList({ store, chats, current, open, onClose, onOpen, views, children }: {
+  store: Store;
   chats: readonly Chat[];
   current: string | undefined;
   open: boolean;
@@ -245,7 +246,20 @@ function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
 }) {
   const nav = useRef<HTMLElement>(null);
   const [wanted, setWanted] = useState("");
-  const found = wanted.trim() ? chats.filter(({ title }) => matches(title, wanted)) : chats;
+  const query = wanted.trim();
+  const found = query ? chats.filter(({ title }) => matches(title, wanted)) : chats;
+  const [said, setSaid] = useState<{ query: string; chats?: readonly Said[] }>();
+  useEffect(() => {
+    if (query.length < 3) return setSaid(undefined);
+    let here = true;
+    const timer = setTimeout(() => void store.search(query).then(
+      (some) => { if (here) setSaid({ query, chats: some }); },
+      (error: unknown) => { console.error(error); if (here) setSaid({ query }); },
+    ), SEARCH_MS);
+    return () => { here = false; clearTimeout(timer); };
+  }, [query, store]);
+  const inside = said?.chats?.filter(({ key }) => !found.some((chat) => chat.key === key)) ?? [];
+  const searched = query.length < 3 || said?.query === query;
   useEffect(() => {
     if (!open) return;
     nav.current?.focus();
@@ -262,7 +276,7 @@ function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
         <button className="new" onClick={() => onOpen(undefined)}>Nova conversa</button>
         {views}
         <div className="history">
-          {(chats.length > FEW || wanted) && <input type="search" value={wanted} placeholder="Procurar conversa" aria-label="Procurar conversa pelo título" autoComplete="off" onChange={(event) => setWanted(event.target.value)} />}
+          {(chats.length > 0 || wanted) && <input type="search" value={wanted} placeholder="Procurar nas conversas" aria-label="Procurar nas conversas" autoComplete="off" onChange={(event) => setWanted(event.target.value)} />}
           {byAge(found).map(([name, some]) => (
             <section key={name} aria-label={name}>
               <h2>{name}</h2>
@@ -280,7 +294,24 @@ function ChatList({ chats, current, open, onClose, onOpen, views, children }: {
               </ul>
             </section>
           ))}
-          {wanted.trim() && !found.length && <p className="quiet" role="status">Nenhuma conversa com esse título.</p>}
+          {query && inside.length > 0 && (
+            <section aria-label="No que foi dito">
+              <h2>No que foi dito</h2>
+              <ul>
+                {inside.map((chat) => (
+                  <li key={chat.key}>
+                    <button onClick={() => onOpen(chat.key)}>
+                      <span className="name">{chat.title}<span className="said">{chat.snippet}</span></span>
+                      <time dateTime={new Date(chat.time).toISOString()}>{when(chat.time)}</time>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {query && !searched && <p className="quiet" role="status">Procurando no que foi dito…</p>}
+          {query && searched && said && !said.chats && <p className="quiet" role="status">Não consegui procurar no que foi dito. Procurei só nos títulos.</p>}
+          {query && searched && !found.length && !inside.length && (!said || said.chats) && <p className="quiet" role="status">Nenhuma conversa com essas palavras.</p>}
           {!chats.length && <p className="quiet">As conversas aparecem aqui, em todos os seus dispositivos.</p>}
         </div>
         {children}

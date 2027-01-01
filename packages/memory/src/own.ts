@@ -6,7 +6,7 @@ import { transaction } from "./transaction.ts";
 /** O que é da pessoa: leva-se na exportação e apaga-se quando ela manda apagar tudo. Pela ordem em que se pode apagar. */
 export const HERS = [
   "project_notes", "projects", "tasks", "notices", "agenda", "home_routines", "weather_home", "watches", "mail_watch_told", "mail_watches",
-  "mail_triage", "event_briefs", "news_topics", "news_days", "researches", "programs", "procedures", "heard", "requests", "habit_offers", "diary", "facts",
+  "mail_triage", "event_briefs", "news_topics", "news_days", "researches", "programs", "procedures", "heard", "requests", "habit_offers", "diary", "talks", "doubts", "facts",
 ] as const;
 /** O que faz o ASTRO funcionar e não diz nada dela, ou se volta a calcular. As melhorias são dele, menos as que a pessoa pediu. Um teste obriga cada tabela nova a estar numa das listas. */
 export const OURS = [
@@ -41,6 +41,7 @@ export interface TextFile { readonly path: string; readonly text: string }
 /** A primeira linha de cada ficheiro. É por ela que o agente do PC sabe quais são os seus, e só mexe nesses. */
 export const MARK = "<!-- ASTRO: cópia automática. O que você mudar aqui não chega ao ASTRO e perde-se na próxima. -->";
 const MOST_REPORTS = 50;
+const MOST_TALKS = 300;
 /** Mais do que isto, o PowerShell do Windows não abre. */
 const MOST_CHARS = 1_500_000;
 /** Cada memória tem a sua nota, as mais recentes primeiro. As que não couberem ficam só na lista. */
@@ -85,6 +86,7 @@ export async function writeCopy(pool: Pool, zone: string): Promise<TextFile[]> {
     await read<ProcedureRow>("select name, use_when, steps, knowledge, quality, examples from memory.procedures order by name, id"),
     await read<ReportRow>(`select title, ${day("ended_at")} as day, report from memory.researches where report is not null and status = 'done' order by id desc limit ${MOST_REPORTS}`, [zone]),
   ];
+  const talks = await read<{ day: string; summary: string }>(`select to_char(day, 'YYYY-MM-DD') as day, summary from memory.talks order by day desc, id desc limit ${MOST_TALKS}`);
   const files: TextFile[] = [];
   const index: string[] = [];
   const add = (path: string, title: string, body: readonly string[]) => files.push({ path: `${path}.md`, text: `${[MARK, `# ${title}`, ...body].join("\n\n")}\n` });
@@ -116,6 +118,7 @@ export async function writeCopy(pool: Pool, zone: string): Promise<TextFile[]> {
   const listed = (some: readonly TaskRow[], all: boolean) => some.map(({ title, project, notes, due, status }) =>
     `- [${status === "done" ? "x" : " "}] ${line(title)}${due ? ` (até ${due})` : ""}${all && project ? `, de ${line(project)}` : ""}${notes ? `: ${line(notes)}` : ""}`).join("\n");
   if (tasks.length) { add("Tarefas", "Tarefas", [listed(tasks, true)]); index.push(link("Tarefas", "Tarefas")); }
+  if (talks.length) { add("Conversas", "Do que falamos", [talks.map(({ day, summary }) => `- ${day}: ${line(summary)}`).join("\n")]); index.push(link("Conversas", "Do que falamos")); }
 
   const folder = (name: string, entries: ReadonlyArray<{ title: string; body: readonly string[] }>) => {
     if (!entries.length) return;

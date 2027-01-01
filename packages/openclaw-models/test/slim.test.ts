@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { RULES } from "../../policy/src/rules.ts";
 import { Said } from "../src/said.ts";
-import { slim, type Request } from "../src/slim.ts";
+import { slim, withoutRuntime, type Request } from "../src/slim.ts";
 import { GROUPS, OPEN, wanted } from "../src/tools.ts";
 
 const CORE = ["web_search", "astro_memory_search", "astro_memory_save", "astro_agenda_create"];
@@ -68,6 +68,20 @@ describe("pedido reduzido ao modelo gratuito", () => {
     const system = (body: string) => slim({ systemPrompt, messages: [user("Apaga a luz"), context(body)], tools }, said).systemPrompt!;
     assert.doesNotMatch(system("nada"), /Ofereça|Identidade/);
     assert.match(system("Pedido que o usuário repete (contado por você): {}"), /Ofereça uma vez/);
+  });
+
+  test("as regras da voz só vão quando a conversa é falada", () => {
+    const systemPrompt = `${SYSTEM}## Quando a conversa é por voz\nFrases curtas.\n`;
+    const system = (message: string) => slim({ systemPrompt, messages: [user(message)], tools }, said).systemPrompt!;
+    assert.doesNotMatch(system("Bom dia"), /Frases curtas/);
+    assert.match(system("Esta mensagem foi dita em voz alta e transcrita.\n\nBom dia"), /Frases curtas/);
+    assert.match(system("Quero ouvir a resposta"), /Frases curtas/);
+  });
+
+  test("a máquina em que corre não vai como se fossem palavras da pessoa", () => {
+    const sent = { model: "m", messages: [{ role: "system", content: "x" }, { role: "user", content: "Bom dia\n\nRuntime: agent=main | host=vm | repo=/opt/astro" }] };
+    assert.deepEqual(withoutRuntime(sent), { model: "m", messages: [{ role: "system", content: "x" }, { role: "user", content: "Bom dia" }] });
+    assert.deepEqual(withoutRuntime({ input: "x" }), { input: "x" });
   });
 
   test("abre pelas palavras do pedido, com as instruções dessas ferramentas", () => {

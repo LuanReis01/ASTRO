@@ -1,5 +1,5 @@
-import { bringsOutside, offerErase, personSaid } from "@astro/policy";
-import { createExposure, createLocalEmbedder, createLocalReranker, describeHabit, eraseOwn, Habits, isPast, Memory, mentions, MODEL, offerOwn, offerRecall, offerSkill, Procedures, readOwn, subjectsOf, writeCopy, type Embedder, type Reranker } from "@astro/memory";
+import { bringsOutside, isTalk, offerErase, personSaid } from "@astro/policy";
+import { createExposure, createLocalEmbedder, createLocalReranker, describeDoubt, describeHabit, eraseOwn, Habits, isPast, Memory, mentions, MODEL, offerOwn, offerRecall, offerSkill, Procedures, readOwn, subjectsOf, Talks, writeCopy, type Embedder, type Reranker } from "@astro/memory";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 import pg from "pg";
 import { createGuard } from "./guard.ts";
@@ -76,6 +76,7 @@ export default definePluginEntry({
     });
     const exposure = createExposure(pool);
     const procedures = new Procedures(pool);
+    const talks = new Talks(pool);
     const remember = async (message: string) => {
       const parts = await Promise.all([recall(memory, message), recallProcedures(procedures, message)]);
       return parts.filter((part) => part !== undefined).join("\n\n") || undefined;
@@ -90,6 +91,15 @@ export default definePluginEntry({
         return habit && describeHabit(habit);
       } catch (error) {
         api.logger.warn(`astro-memory: hábitos: ${String(error)}`);
+        return undefined;
+      }
+    };
+    const doubted = async (sessionKey: string | undefined, runId: string | undefined) => {
+      try {
+        const doubt = runId && isTalk(sessionKey) ? await talks.open(runId) : undefined;
+        return doubt && describeDoubt(doubt);
+      } catch (error) {
+        api.logger.warn(`astro-memory: dúvidas: ${String(error)}`);
         return undefined;
       }
     };
@@ -110,7 +120,7 @@ export default definePluginEntry({
     const guard = createGuard(exposure, (sessionId) => said.get(sessionId) ?? []);
     const everyday = api.config.agents?.defaults?.model;
     const reserves = typeof everyday === "object" ? everyday.fallbacks ?? [] : [];
-    const review = new Review(pool, memory, async (instructions, message, signal) => {
+    const review = new Review(pool, memory, talks, async (instructions, message, signal) => {
       const failures: string[] = [];
       // Fora de uma conversa, o OpenClaw não passa à reserva quando a Cloudflare diz que o dia acabou.
       for (const model of [undefined, ...reserves]) {
@@ -140,24 +150,34 @@ export default definePluginEntry({
           sessionId: context.sessionId,
           runId: context.runId,
           assertCurrent: context.assertInvocationCurrent,
-          forgotten: async () => { await Promise.all([review.drop(), habits?.drop()]); },
+          forgotten: async (content: string) => { await Promise.all([review.drop(), habits?.drop(), talks.forgetAbout(content)]); },
         };
-        return [...createTools(memory, exposure, session), ...createProcedureTools(procedures, session)];
+        return [...createTools(memory, talks, exposure, session), ...createProcedureTools(procedures, session)];
       },
     }, { names: TOOLS });
 
     // Para a página do dono. Corrigir e esquecer passam pela política, como quando é o modelo a pedir.
     api.registerGatewayMethod("astro.memory.list", async ({ respond }) => {
       try {
-        const [{ facts, more }, taught] = await Promise.all([memory.list(), procedures.list()]);
+        const [{ facts, more }, taught, old] = await Promise.all([memory.list(), procedures.list(), talks.list()]);
         respond(true, {
           facts: facts.map(({ id, kind, content, source, createdAt, validUntil }) =>
             ({ id, kind, content, source: source.type, at: createdAt.getTime(), validUntil, past: isPast(validUntil) })),
-          more, procedures: taught, ready: readyBeside(taught).map(({ asks: _, ...one }) => one), subjects: subjectsOf(facts),
+          more, procedures: taught, ready: readyBeside(taught).map(({ asks: _, ...one }) => one), subjects: subjectsOf(facts), talks: old,
         });
       } catch (error) {
         api.logger.warn(`astro-memory: a página não leu a memória: ${String(error)}`);
         respond(false, undefined, { code: "UNAVAILABLE", message: "A memória não está disponível agora." });
+      }
+    }, { scope: "operator.admin" });
+
+    // Um resumo é do ASTRO e não uma memória dela: apaga-se só com um toque.
+    api.registerGatewayMethod("astro.memory.talk.forget", async ({ params, respond }) => {
+      try {
+        respond(true, { forgotten: await talks.forget(String(params["id"])) });
+      } catch (error) {
+        api.logger.warn(`astro-memory: o resumo não se apagou: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "Não foi possível apagar." });
       }
     }, { scope: "operator.admin" });
 
@@ -186,7 +206,9 @@ export default definePluginEntry({
       try {
         await loaded();
         if (context.sessionId) await review.hear(context.sessionId, hers);
-        const parts = await Promise.all([remember(message), noticed(hers, context.runId)]);
+        const [known, doubt] = await Promise.all([remember(message), hers.trim() ? doubted(context.sessionKey, context.runId) : undefined]);
+        // Uma pergunta de cada vez.
+        const parts = [known, doubt, await noticed(hers, doubt ? undefined : context.runId)];
         context.toolAuthority.assertActive();
         const prependContext = parts.filter((part) => part !== undefined).join("\n\n");
         return prependContext === "" ? undefined : { prependContext };

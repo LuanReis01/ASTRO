@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
-import { Memory } from "@astro/memory";
+import { Memory, Talks } from "@astro/memory";
 import { createTestDatabase, type TestDatabase } from "../../../memory/test/db/database.ts";
 import { Review } from "../../src/review.ts";
 
@@ -11,14 +11,14 @@ const LINE = "A minha irmã chama-se Rita e vive em Braga";
 const FOUND = JSON.stringify({ facts: [{ content: "A irmã chama-se Rita", kind: "fact", quote: "minha irmã chama-se Rita" }] });
 
 before(async () => { db = await createTestDatabase(); memory = new Memory({ pool: db.pool }); });
-beforeEach(() => db.pool.query("truncate memory.facts, memory.heard, memory.reviews cascade"));
+beforeEach(() => db.pool.query("truncate memory.facts, memory.heard, memory.reviews, memory.talks cascade"));
 after(() => db?.drop());
 
 const quiet = () => db.pool.query("update memory.heard set said_at = now() - interval '16 minutes'");
 const waiting = async () => (await db.pool.query("select 1 from memory.heard")).rowCount;
 function setup(answer: () => string = () => FOUND) {
   const asked: string[] = [];
-  return { asked, review: new Review(db.pool, memory, async (_, message) => { asked.push(message); return answer(); }) };
+  return { asked, review: new Review(db.pool, memory, new Talks(db.pool), async (_, message) => { asked.push(message); return answer(); }) };
 }
 
 test("espera pelo fim da conversa, guarda o que faltou e não pergunta outra vez", async () => {
@@ -121,7 +121,7 @@ test("muitas mensagens à espera são revistas todas, da mais antiga para a mais
 });
 
 test("o que a pessoa manda esquecer durante a revisão não se guarda", async () => {
-  const review: Review = new Review(db.pool, memory, async () => { await review.drop(); return FOUND; });
+  const review: Review = new Review(db.pool, memory, new Talks(db.pool), async () => { await review.drop(); return FOUND; });
   await review.hear("s1", LINE);
   await quiet();
   assert.deepEqual(await review.run(signal), []);
@@ -134,4 +134,20 @@ test("ao fim de uma semana sem modelo, desiste", async () => {
   await db.pool.query("update memory.heard set said_at = now() - interval '8 days'");
   await review.run(signal);
   assert.deepEqual([asked.length, await waiting()], [0, 0]);
+});
+
+test("guarda o resumo e a dúvida, sem mexer no que já sabia", async () => {
+  const said = "Agora moro em Braga, mudei em dezembro";
+  const { review } = setup(() => JSON.stringify({
+    facts: [], summary: "Ele contou que se mudou para Braga em dezembro.",
+    conflicts: [{ known: "Ele mora no Porto", content: "Ele mora em Braga", quote: "Agora moro em Braga" }, { known: "Inventado", content: "x", quote: "Agora moro em Braga" }],
+  }));
+  await memory.remember({ content: "Ele mora no Porto", source: { type: "user" } });
+  await review.hear("s1", said);
+  await quiet();
+  assert.deepEqual(await review.run(signal), []);
+  const talks = new Talks(db.pool);
+  assert.deepEqual((await talks.list()).map(({ summary }) => summary), ["Ele contou que se mudou para Braga em dezembro."]);
+  assert.deepEqual((await db.pool.query("select content from memory.doubts")).rows, [{ content: "Ele mora em Braga" }]);
+  assert.deepEqual((await db.pool.query("select content from memory.facts where superseded_at is null")).rows, [{ content: "Ele mora no Porto" }]);
 });

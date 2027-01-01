@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFacts } from "../src/review.ts";
+import { readConflicts, readFacts, readSummary } from "../src/review.ts";
 
 const said = ["A minha irmã chama-se  Rita e vive em Braga", "a senha do wifi é gato123"];
 const answer = (...facts: object[]) => `Aqui está:\n\`\`\`json\n${JSON.stringify({ facts })}\n\`\`\``;
@@ -28,4 +28,22 @@ test("aceita um prazo só se for um dia do calendário", () => {
 test("uma resposta sem JSON é um erro, e uma lista vazia não", () => {
   assert.deepEqual(readFacts('{"facts":[]}', said), []);
   for (const bad of ["não sei", "{}", '{"facts":1}']) assert.throws(() => readFacts(bad, said), bad);
+});
+
+test("um conflito aponta para uma memória que existe e cita o que a pessoa disse", () => {
+  const known = ["A irmã vive em Faro"];
+  const moved = { known: "A irmã vive em Faro", content: "A irmã vive em Braga", quote: "vive em Braga" };
+  const read = (one: object) => readConflicts(JSON.stringify({ facts: [], conflicts: [one] }), said, known);
+  assert.deepEqual(read(moved), [{ known: known[0], content: "A irmã vive em Braga" }]);
+  for (const bad of [
+    { ...moved, known: "A irmã vive em Lagos" }, { ...moved, known: undefined }, { ...moved, quote: "vive em Lisboa" }, { ...moved, content: known[0] },
+    { ...moved, content: "A senha é gato123", quote: "a senha do wifi é gato123" },
+  ]) assert.deepEqual(read(bad), [], JSON.stringify(bad));
+  assert.deepEqual(readConflicts('{"facts":[]}', said, known), []);
+});
+
+test("um resumo é curto e não leva segredos", () => {
+  const read = (summary: unknown) => readSummary(JSON.stringify({ facts: [], summary }));
+  assert.equal(read(" Falou da\n irmã. "), "Falou da irmã.");
+  for (const bad of ["", "  ", undefined, 3, "x".repeat(401), "Disse a senha do Wi-Fi."]) assert.equal(read(bad), undefined);
 });

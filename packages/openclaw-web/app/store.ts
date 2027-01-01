@@ -203,6 +203,8 @@ const LIST = {
   limit: 100, sortBy: "lastInteractionAt", includeDerivedTitles: true, excludeCron: true, excludeSubagents: true, excludeSystem: true,
 };
 
+export interface Said extends Chat { readonly snippet: string }
+
 const toChat = (row: SessionRow): Chat => ({
   key: row.key,
   title: row.isMain ? "Conversa principal" : row.displayName ?? row.derivedTitle ?? "Conversa sem título",
@@ -227,6 +229,9 @@ function soon(work: () => void, ms: number) {
 /** Não aparecem na lista: vivem enquanto dura a pergunta. */
 const ASIDE = /^agent:[^:]+:aparte-/;
 const listed = (rows: readonly SessionRow[]): Chat[] => rows.filter(({ key }) => !ASIDE.test(key)).map(toChat);
+
+/** O OpenClaw marca as palavras encontradas. */
+const plain = (snippet: string) => snippet.replace(/<\/?(?:mark|b)>|\*\*|>>>|<<</g, "").replace(/\s+/g, " ").trim();
 
 const keyInAddress = () => decodeURIComponent(location.hash.replace(/^#\/?/, "")) || undefined;
 
@@ -388,6 +393,15 @@ export class Store {
   async #readChats(): Promise<void> {
     const list = await this.#connection.request<{ sessions: SessionRow[] }>("sessions.list", LIST).catch(() => undefined);
     if (list) this.#set({ chats: listed(list.sessions) });
+  }
+
+  /** As conversas em que se disse isto, da que mais condiz para a que menos. Uma linha por conversa. */
+  async search(query: string): Promise<Said[]> {
+    const { results, sessions = [] } = await this.#connection.request<{ results: readonly { sessionKey: string; snippet: string }[]; sessions?: SessionRow[] }>(
+      "sessions.search", { query, limit: 25, scope: { excludeCron: true, excludeSubagents: true, excludeSystem: true } });
+    const chats = new Map([...listed(sessions), ...this.#state.chats].map((chat) => [chat.key, chat]));
+    return [...new Map(results.toReversed().map((one) => [one.sessionKey, one.snippet]))].reverse()
+      .flatMap(([key, snippet]) => { const chat = chats.get(key); return chat ? [{ ...chat, snippet: plain(snippet) }] : []; });
   }
 
   async #readTail(): Promise<void> {
@@ -968,7 +982,7 @@ export class Store {
   // --- Memória, tarefas, casa e estado ---
 
   /** O que um módulo sabe agora, para as vistas do lado. */
-  read<T>(method: string): Promise<T> { return this.#connection.request<T>(method, {}); }
+  read<T>(method: string, params: object = {}): Promise<T> { return this.#connection.request<T>(method, params); }
 
   /** A imagem de agora de uma câmera da casa. */
   picture(id: string): Promise<{ type: string; data: string }> { return this.#connection.request("astro.home.camera", { id }, ACT_MS); }

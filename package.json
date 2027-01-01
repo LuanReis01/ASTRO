@@ -7,7 +7,7 @@
   "scripts": {
     "build": "pnpm --filter \"@astro/openclaw-*\" --filter @astro/voice build",
     "typecheck": "tsc --noEmit && tsc -p packages/openclaw-web/app",
-    "test": "node --test \"packages/*/test/*.test.ts\" \"tests/host/*.test.ts\"",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"tests/host/*.test.ts\" \"tests/personalidade/*.test.ts\"",
     "test:integration": "pnpm build && node --test \"tests/integration/*.test.ts\"",
     "test:host": "tests/host/contentor.sh",
     "test:integration:voice": "pnpm build && node --test \"tests/integration/voice/*.test.ts\"",

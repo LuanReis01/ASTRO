@@ -179,23 +179,27 @@ describe("página do ASTRO num Gateway real", { timeout: 180_000 }, () => {
     await pc.page.getByLabel("Abrir já com o painel").uncheck();
   });
 
-  test("com muitas conversas, procura-se pelo título", async () => {
+  test("procura-se pelo título e pelo que foi dito", async () => {
     const client = await pairClient(gw);
     const made: string[] = [];
     try {
       for (const name of ["Viagem a São Paulo", "Receitas", "Carro", "Contas", "Presentes", "Treinos", "Livros"]) {
         const { key } = await client.request("sessions.create", { displayName: name }) as { key: string };
         made.push(key);
-        await client.request("chat.inject", { sessionKey: key, message: name });
+        await client.request("chat.inject", { sessionKey: key, message: name === "Carro" ? "A revisão ficou marcada na oficina do Arménio" : name });
       }
       const list = pc.page.getByRole("navigation", { name: "Conversas" });
-      await pc.page.getByLabel("Procurar conversa pelo título").fill("sao paulo");
+      // A lista chega um pouco depois de as conversas existirem.
+      for (const name of [/São Paulo/, /Livros/]) await list.getByRole("button", { name }).waitFor();
+      await pc.page.getByLabel("Procurar nas conversas").fill("sao paulo");
       await list.getByRole("button", { name: /Receitas/ }).waitFor({ state: "detached" });
       assert.equal(await list.getByRole("listitem").count(), 1);
       await list.getByRole("button", { name: /São Paulo/ }).waitFor();
-      await pc.page.getByLabel("Procurar conversa pelo título").fill("nada disto");
-      await pc.page.getByText("Nenhuma conversa com esse título.").waitFor();
-      await pc.page.getByLabel("Procurar conversa pelo título").fill("");
+      await pc.page.getByLabel("Procurar nas conversas").fill("oficina");
+      await pc.page.getByRole("region", { name: "No que foi dito" }).getByRole("button", { name: /Carro.*oficina do Arménio/ }).waitFor();
+      await pc.page.getByLabel("Procurar nas conversas").fill("nada disto");
+      await pc.page.getByText("Nenhuma conversa com essas palavras.").waitFor();
+      await pc.page.getByLabel("Procurar nas conversas").fill("");
     } finally {
       for (const key of made) await client.request("sessions.delete", { key });
       client.close();
