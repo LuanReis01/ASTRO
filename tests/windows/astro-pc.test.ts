@@ -30,6 +30,8 @@ public static class Ver {
   [DllImport("user32.dll")] public static extern bool EnumWindows(Um um, IntPtr l);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder t, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  public static string Frente() { var t = new StringBuilder(200); GetWindowText(GetForegroundWindow(), t, 200); return t.ToString(); }
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr h, int i);
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Caixa c);
@@ -279,7 +281,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
       assert.fail(`${what}: ${JSON.stringify({ page, pressed })} ${log().split("\n").slice(-6).join("\n")}`);
     };
     /** O Windows visto de fora do agente. */
-    const see = (more = "") => JSON.parse(powershell("-Command", `${LOOK}$h = [Ver]::Chamada('${TITLE}'); ${more} $c = New-Object Ver+Caixa; $null = [Ver]::GetWindowRect($h, [ref]$c); ConvertTo-Json -Compress @{ cima = ([Ver]::GetWindowLong($h, -20) -band 8) -ne 0; guardada = [Ver]::IsIconic($h); caixa = @($c.E, $c.C, $c.D, $c.B); doAgente = [Ver]::De(${agent.pid}) }`)) as { cima: boolean; guardada: boolean; caixa: number[]; doAgente: number };
+    const see = (more = "") => JSON.parse(powershell("-Command", `${LOOK}$h = [Ver]::Chamada('${TITLE}'); ${more} $c = New-Object Ver+Caixa; $null = [Ver]::GetWindowRect($h, [ref]$c); ConvertTo-Json -Compress @{ cima = ([Ver]::GetWindowLong($h, -20) -band 8) -ne 0; guardada = [Ver]::IsIconic($h); frente = [Ver]::Frente(); caixa = @($c.E, $c.C, $c.D, $c.B); doAgente = [Ver]::De(${agent.pid}) }`)) as { cima: boolean; guardada: boolean; frente: string; caixa: number[]; doAgente: number };
     const press = (code: number) => void powershell("-Command", `${LOOK}[Ver]::Carregar(${code})`);
     const fresh = async () => { const since = Date.now() + 500; await until("a página não responde", () => page !== undefined && page.at > since); return page!; };
 
@@ -320,6 +322,7 @@ describe("o agente do PC no Windows PowerShell 5.1", { skip: process.platform !=
 
     press(0x76);
     await until("a tecla não a fez crescer", () => page!.height > 400);
+    assert.equal(see().frente, TITLE, "a conversa não veio para a frente");
     await until("a conversa não ficou pronta a escrever", () => page!.focused);
     press(0x77);
     await until("a tecla de falar não chegou", () => pressed.length > 0);
