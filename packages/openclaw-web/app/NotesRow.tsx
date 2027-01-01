@@ -7,7 +7,7 @@ import type { NotesLink } from "./store.ts";
 interface Notes { readonly notes: number; readonly vault: string; readonly devices: ReadonlyArray<{ readonly id: string; readonly name: string; readonly at: number; readonly seen: number | null }> }
 
 /** As notas da pessoa no Obsidian: que aparelhos estão ligados, e como ligar este. */
-export function NotesRow({ store, online }: ViewProps) {
+export function NotesRow({ store, online }: Pick<ViewProps, "store" | "online">) {
   const { data, failed, reload } = useReading<Notes>(store, "astro.notes.get", online);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
