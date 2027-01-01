@@ -1,6 +1,6 @@
 import { consumeApproval, keepUndo } from "@astro/policy";
 import type { HomeStore } from "./home.ts";
-import type { Rates } from "./currency.ts";
+import { isAhead, type Rates } from "./currency.ts";
 import { choose, newsTitles, newsUrl, readFeed, SOURCES } from "./feed.ts";
 import { newsNow, type News } from "./news.ts";
 import { readPage, type Page } from "./page.ts";
@@ -55,7 +55,7 @@ export function createWeatherTool(get: Get, home: HomeStore, keep: (forecast: Fo
 }
 
 /** As contas faz o código: o modelo gratuito engana-se. */
-export function createCurrencyTool(rates: Rates, { assertCurrent }: Pick<ToolSession, "assertCurrent">) {
+export function createCurrencyTool(rates: Rates, zone: string, { assertCurrent }: Pick<ToolSession, "assertCurrent">) {
   const code = (value: unknown) => {
     const wanted = String(value ?? "").trim().toUpperCase();
     if (!/^[A-Z]{3,5}$/.test(wanted)) throw new Error("A moeda é um código, como USD, EUR ou BRL.");
@@ -73,7 +73,7 @@ export function createCurrencyTool(rates: Rates, { assertCurrent }: Pick<ToolSes
       const { from, to, amount = 1 } = params as { from?: unknown; to?: unknown; amount?: unknown };
       if (typeof amount !== "number" || !Number.isFinite(amount) || amount <= 0) throw new Error("amount tem de ser maior que zero.");
       const { rate, date, ...pair } = await rates(code(from), code(to), signal);
-      return answer({ amount, ...pair, value: Number((amount * rate).toPrecision(8)), rate, date, source: "frankfurter.dev" });
+      return answer({ amount, ...pair, value: Number((amount * rate).toPrecision(8)), rate, date: isAhead(date, zone) ? "a mais recente" : date, source: "frankfurter.dev" });
     },
   };
 }

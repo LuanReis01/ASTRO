@@ -27,6 +27,9 @@ test("diz o valor e de quando é", () => {
   assert.equal(say({}), "O dólar está em 0,87 euros, pelo câmbio de referência de ontem.");
   assert.equal(say({ amount: 50 }), "50 dólares são 43,56 euros, pelo câmbio de referência de ontem.");
   assert.equal(say({ amount: 1 }), "1 dólar é 0,87 euros, pelo câmbio de referência de ontem.");
+  const ahead = { ...rate, date: "2027-01-02" };
+  assert.equal(currencyReply({ from: "USD", to: ["EUR"] }, [ahead], "Europe/Lisbon", Date.parse("2027-01-01T17:45:00Z")), "O dólar está em 0,87 euros, pelo câmbio de referência mais recente.");
+  assert.equal(currencyReply({ from: "USD", to: ["EUR"] }, [ahead], "Europe/Lisbon", Date.parse("2027-01-02T09:00:00Z")), "O dólar está em 0,87 euros, pelo câmbio de referência de hoje.");
   assert.equal(currencyReply({ from: "EUR", to: ["USD", "BRL"] }, [{ from: "EUR", to: "USD", rate: 1.148, date: "2026-12-31" }, { from: "EUR", to: "BRL", rate: 6.2, date: "2026-12-28" }], "Europe/Lisbon", NOW),
     "O euro está em 1,15 dólares e 6,2 reais, pelo câmbio de referência de 28 de dezembro.");
 });

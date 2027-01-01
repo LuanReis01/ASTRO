@@ -148,6 +148,10 @@ describe("calendário e e-mail num OpenClaw real", { timeout: 240_000 }, () => {
     await app.say("carta", script("Envia à Ana um que não existe", mail("Contrato de trabalho")));
     assert.equal(app.approvals.length, 0, "um anexo que não existe não chega a perguntar");
     assert.match(model.lastRequest(), /Não encontro o documento .{0,2}Contrato de trabalho/);
+    // Com aspas: o guião vai na mensagem da pessoa, e um espaço que ela própria disse não conta. Lá, as aspas ficam escritas de outra forma.
+    await app.say("carta", script("Envia à Ana", { tool: "astro_mail_send", args: { ...mail("Carta ao senhorio").args, body: '[Escreva aqui o corpo, como "Segue a carta"]' } }));
+    assert.equal(app.approvals.length, 0, "um texto com espaços por preencher não chega a perguntar");
+    assert.match(model.lastRequest(), /espaços por preencher: \[Escreva aqui/);
     const owner = await pair(gw, { answer: "allow-once" });
     app.close();
     try {

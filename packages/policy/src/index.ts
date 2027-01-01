@@ -9,7 +9,7 @@ export {
 export { noteDeed, onDeed, type Deed } from "./diary.ts";
 export { keepUndo, lastDone, UNDO_KINDS, UNDO_MS, undoAll, type Done, type UndoKind } from "./undo.ts";
 export { allowedByPolicy, isStopped, offerStopped, offerVerdict, type PolicyCall } from "./verdict.ts";
-export { offerPrepare, prepareCall, type Prepare } from "./prepare.ts";
+export { lastSaid, noteSaid, offerPrepare, prepareCall, type Prepare } from "./prepare.ts";
 export { asksProgress, asksToDrop } from "./asks.ts";
 export { answered, isLong, isMine, isSpoken, lastAnswered, markLong, markMine, markSpoken, takeAnswered } from "./mine.ts";
 export { saidAlready } from "./said.ts";
