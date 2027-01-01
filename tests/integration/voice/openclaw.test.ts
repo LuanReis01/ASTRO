@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { ask } from "../../../packages/voice/src/client.ts";
+import { ask, open } from "../../../packages/voice/src/client.ts";
 import { startFakeModel } from "../fake-model.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair, type Paired } from "../paired.ts";
@@ -68,4 +68,25 @@ describe("voz com o OpenClaw real e os modelos reais", () => {
       assert.equal(await heard(reply.audioBase64), "seu computador está desligado");
     });
   }
+
+  test("uma frase curta ouve-se uma só vez, e a voz acompanha a fala", async (t) => {
+    const sound = async (text: string) => {
+      const from = performance.now();
+      const answer = await open(socket, "/falar?formato=corrente", Buffer.from(text));
+      let first = 0;
+      let size = -44;
+      for await (const part of answer) {
+        size += (part as Buffer).length;
+        if (size > 0) first ||= performance.now() - from;
+      }
+      return { first, took: performance.now() - from, lasts: size / 48 };
+    };
+    for (const text of ["Pronto.", "Claro.", "Boa noite."]) {
+      const { lasts } = await sound(text);
+      assert.ok(lasts > 250 && lasts < 1500, `${text} demora ${Math.round(lasts)} ms`);
+    }
+    const { first, took, lasts } = await sound("Encontrei dois restaurantes perto de você. Prefere o mais tranquilo, ou o que tem a melhor nota?");
+    t.diagnostic(`primeiro som em ${Math.round(first)} ms, ${(took / lasts).toFixed(2)} s de cálculo por segundo de som`);
+    assert.ok(took < lasts, `${Math.round(took)} ms para ${Math.round(lasts)} ms de som`);
+  });
 });
