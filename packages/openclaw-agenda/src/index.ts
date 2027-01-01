@@ -16,6 +16,7 @@ import { agendaAsk, dayReply, mayAskAgenda } from "./day.ts";
 import { createDelivery } from "./deliver.ts";
 import { createGuard } from "./guard.ts";
 import { createHost } from "./host.ts";
+import { createMeetings } from "./meetings.ts";
 import { registerMethods } from "./methods.ts";
 import { asksTask, createTools, TOOLS } from "./tools.ts";
 import { UNDO, Undo } from "./undo.ts";
@@ -72,6 +73,17 @@ export default definePluginEntry({
       } catch (error) {
         api.logger.warn(`astro-agenda: a página não leu a agenda: ${String(error)}`);
         respond(false, undefined, { code: "UNAVAILABLE", message: "A agenda não está disponível agora." });
+      }
+    }, { scope: "operator.admin" });
+    const meetings = createMeetings(zone);
+    // À parte, para o Google não atrasar os lembretes. Não passa pelo modelo, por isso não marca a conversa como exposta.
+    api.registerGatewayMethod("astro.agenda.calendar", async ({ respond }) => {
+      try {
+        const found = await meetings();
+        respond(true, { linked: found !== undefined, meetings: found ?? [] });
+      } catch (error) {
+        api.logger.warn(`astro-agenda: a página não leu o calendário: ${String(error)}`);
+        respond(false, undefined, { code: "UNAVAILABLE", message: "O Google Calendar não respondeu." });
       }
     }, { scope: "operator.admin" });
     const host = createHost(api, { isExposed, context: () => contextForTask(agenda, zone), alert: send });

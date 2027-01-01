@@ -154,10 +154,26 @@ describe("conversa falada na página, com a palavra ASTRO", { timeout: 600_000 }
   test("depois da resposta, a pergunta seguinte não precisa do nome", async () => {
     await mode(page, "open");
     await shot(page, "pc-voz-conversa");
+    // Com a conversa à vista, o estado também se lê.
+    await openTalk(page);
+    await page.evaluate(() => {
+      const seen: string[] = ((window as unknown as { states: string[] }).states = []);
+      const note = () => { const now = document.querySelector(".ear .state")?.textContent ?? ""; if (seen.at(-1) !== now) seen.push(now); };
+      note();
+      new MutationObserver(note).observe(document.querySelector(".ear")!, { subtree: true, childList: true, characterData: true });
+    });
     await page.locator(".said", { hasText: "E amanhã, será que vai chover?" }).waitFor({ state: "attached" });
     await page.locator(".reply:not(.live)", { hasText: "Amanhã não chove." }).waitFor({ state: "attached" });
     assert.equal(await page.locator(".said").count(), 2);
     assert.match(model.lastRequest(), /A conversa já estava aberta/);
+    await page.locator(".ear .state", { hasText: "Falando" }).waitFor();
+    await shot(page, "pc-voz-estado");
+    await page.locator(".ear .state", { hasText: "Em conversa" }).waitFor();
+    const states = await page.evaluate(() => (window as unknown as { states: string[] }).states);
+    const order = ["Em conversa", "Ouvindo", "Pensando", "Falando"].map((name) => states.indexOf(name));
+    assert.ok(order.every((at, i) => at >= 0 && (i === 0 || at > order[i - 1]!)), states.join(" | "));
+    await closeTalk(page);
+    assert.equal(await page.locator(".ear .state").count(), 0, "sozinho no ecrã, basta a luz");
   });
 
   const alert = (target: Page, spoken: string, id?: string) => target.evaluate((data) => navigator.serviceWorker.dispatchEvent(

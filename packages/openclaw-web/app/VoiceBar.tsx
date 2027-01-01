@@ -15,26 +15,38 @@ const SAYS: Readonly<Record<Exclude<Mode, "off">, string>> = {
   elsewhere: "Outra janela já está ouvindo",
 };
 
+/** O estado numa palavra, para quando há mais coisas à vista. */
+const STATE: Readonly<Record<Mode, string>> = {
+  off: "Escuta desligada", starting: "Preparando", waiting: "À espera", open: "Em conversa", hearing: "Ouvindo",
+  thinking: "Pensando", speaking: "Falando", blocked: "Em pausa", elsewhere: "Em outra janela",
+};
+
+/** Ao lado do estado, só se diz o que ele ainda não disse. */
+const HINT: Readonly<Partial<Record<Mode, string>>> = { starting: "", hearing: "", thinking: "" };
+
 /** Nestes estados basta a luz: sozinho no ecrã, o eclipse não leva legenda. Quem usa leitor de ecrã ouve-a na mesma. */
 const CLEAR: ReadonlySet<Mode> = new Set(["waiting", "open", "hearing", "thinking", "speaking"]);
 
-/** O eclipse e o estado da conversa falada. `alone` é quando só ele está no ecrã. */
-export function VoiceBar({ voice, alone }: { voice: Voice; alone: boolean }) {
-  const { mode, problem, asks } = useSyncExternalStore(voice.watch, voice.get);
+/** O eclipse e o estado da conversa falada. `alone` é quando só ele está no ecrã. `busy` é quando responde ao que se escreveu. */
+export function VoiceBar({ voice, alone, busy }: { voice: Voice; alone: boolean; busy: boolean }) {
+  const { mode: heard, problem, asks } = useSyncExternalStore(voice.watch, voice.get);
+  const written = !alone && busy && !problem && !asks && (heard === "off" || heard === "waiting");
+  const mode = written ? "thinking" : heard;
   // Sem o desenho em movimento, a luz não diz nada: volta a legenda.
   const [flat, setFlat] = useState(false);
   const asking = asks && mode !== "hearing";
   return (
     <div className={`ear ${mode}`}>
       <Orb voice={voice} mode={mode} flat={flat} onFlat={setFlat} />
+      {!alone && <p className="state" role="status">{STATE[mode]}</p>}
       {mode === "off"
         ? (
           <>
             {problem && <p className="problem" role="alert">{problem}</p>}
-            {alone && <button className="listen" onClick={() => void voice.start()}>Ligar a escuta</button>}
+            <button className="listen" onClick={() => void voice.start()}>Ligar a escuta</button>
           </>
         )
-        : <p role="status" className={alone && !flat && !problem && !asking && CLEAR.has(mode) ? "unseen" : undefined}>{problem ?? (asking ? ASKS : SAYS[mode])}</p>}
+        : !written && <p role={alone ? "status" : undefined} className={alone && !flat && !problem && !asking && CLEAR.has(mode) ? "unseen" : undefined}>{problem ?? (asking ? ASKS : alone ? SAYS[mode] : HINT[mode] ?? SAYS[mode])}</p>}
     </div>
   );
 }

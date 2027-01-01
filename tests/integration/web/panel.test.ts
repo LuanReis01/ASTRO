@@ -6,6 +6,7 @@ import type { Browser, Page } from "playwright-core";
 import { createTestDatabase, type TestDatabase } from "../../../packages/memory/test/db/database.ts";
 import { script, startFakeModel } from "../fake-model.ts";
 import { accountsConfig, startFakeClaude } from "../claude-code.ts";
+import { startFakeGoogle } from "../fake-google.ts";
 import { startGateway, type Gateway } from "../gateway.ts";
 import { pair as pairClient, type Paired } from "../paired.ts";
 import { closeTalk, IPHONE, PC, type Screen, openTalk } from "./browser.ts";
@@ -17,6 +18,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   let db: TestDatabase;
   let model: Awaited<ReturnType<typeof startFakeModel>>;
   let claude: Awaited<ReturnType<typeof startFakeClaude>>;
+  let google: Awaited<ReturnType<typeof startFakeGoogle>>;
   let gw: Gateway;
   let app: Paired;
   const browsers: Browser[] = [];
@@ -51,13 +53,18 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
   const row = (page: Page, text: string) => page.locator(".panel .rows > li", { hasText: text });
 
   before(async () => {
-    [db, model, claude] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeClaude()]);
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon", dateStyle: "short" }).format(new Date());
+    [db, model, claude, google] = await Promise.all([createTestDatabase(), startFakeModel(), startFakeClaude(), startFakeGoogle({
+      events: [{ id: "1", summary: "Reunião <b>com</b> o contador", start: { date: today }, end: { date: today }, creator: { self: true }, organizer: { self: true } }], mails: [],
+    })]);
+    // A triagem do e-mail tem os seus testes.
+    await db.pool.query("insert into memory.mail_triage (day, attempts, next_at, items) select current_date + n, 1, now(), '[]' from generate_series(-1, 1) n");
     claude.plan(80, 52);
     // O dia a dia fica no modelo falso, com as ferramentas todas.
     const config = accountsConfig(model.baseUrl, "claude");
     delete config["agents"].defaults.model;
     config["agents"].defaults.models["falso/falso"] = {};
-    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, accounts: { config, env: { PATH: claude.path } } });
+    gw = await startGateway({ plugin: true, memory: { databaseUrl: db.url, modelBaseUrl: model.baseUrl }, env: google.env, accounts: { config, env: { PATH: claude.path } } });
     app = await pairClient(gw);
     // Tudo entra pelo ASTRO, como quando a pessoa conversa com ele.
     const save = (content: string, kind: string, more = {}) => ({ tool: "astro_memory_save", args: { content, kind, origin: "user", ...more } });
@@ -79,7 +86,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     app?.close();
     await Promise.all(browsers.map((b) => b.close()));
     await gw?.stop();
-    await Promise.all([model?.stop(), claude?.stop(), db?.drop()]);
+    await Promise.all([model?.stop(), claude?.stop(), google?.stop(), db?.drop()]);
   });
 
   test("a memória aparece por assuntos, com a origem, e procura-se sem acentos", async () => {
@@ -282,6 +289,45 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     await card.waitFor({ state: "detached" });
   });
 
+  test("a agenda, as tarefas e os avisos estão ao lado da conversa no PC, e em “Hoje” no iPhone", async () => {
+    await pc.getByRole("button", { name: "Fechar Estado" }).click();
+    const card = (page: Page, name: string) => page.locator(".widget").and(page.getByRole("region", { name, exact: true }));
+    assert.equal(await pc.getByRole("button", { name: "Hoje", exact: true }).count(), 0, "com os quadros à vista, a vista seria a mesma coisa");
+    // Um título pode ser de outra pessoa: aparece tal e qual, sem virar página.
+    await card(pc, "Agenda").getByText("Reunião <b>com</b> o contador").waitFor();
+    await card(pc, "Agenda").getByText("hoje, o dia todo").waitFor();
+    await card(pc, "Avisos").getByText("Vai chover às 15h.").waitFor();
+    await card(pc, "Avisos").getByText("A voz não responde").waitFor();
+    await pc.locator(".ear .state", { hasText: "Escuta desligada" }).waitFor();
+    await shot(pc, "pc-hoje");
+
+    await card(pc, "Tarefas").getByLabel("Concluir: Comprar lâmpadas").click();
+    await card(pc, "Tarefas").getByLabel("Concluir: Comprar lâmpadas").waitFor({ state: "detached" });
+    assert.equal((await db.pool.query("select status from memory.tasks where title = 'Comprar lâmpadas'")).rows[0].status, "done");
+    assert.match(audit(), /"tool":"astro_tasks","action":"update","level":1,"outcome":"confirm:page"/);
+
+    await card(pc, "Tarefas").getByRole("button", { name: "Ver tudo: Tarefas" }).click();
+    await pc.getByRole("heading", { name: "Tarefas", level: 1 }).waitFor();
+    assert.equal(await card(pc, "Tarefas").count(), 0, "a lista completa não se repete ao lado");
+    await card(pc, "Avisos").getByRole("button", { name: "Ver estado: Avisos" }).click();
+    await pc.getByRole("heading", { name: "Estado", level: 1 }).waitFor();
+
+    await view(phone, "Hoje");
+    for (const name of ["Agenda", "Tarefas", "Avisos"]) await card(phone, name).waitFor();
+    await card(phone, "Agenda").getByText("Reunião <b>com</b> o contador").waitFor();
+    await shot(phone, "iphone-hoje");
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const sizes = await phone.locator(".widget button, .widget .tick").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
+    assert.ok(sizes.every((height) => height >= 44), `cabe um dedo: ${sizes.join(", ")}`);
+
+    // Ao alargar a janela, os quadros passam para o lado e a conversa volta.
+    await phone.setViewportSize({ width: 1280, height: 800 });
+    await phone.locator(".widgets .widget").first().waitFor();
+    assert.equal(await phone.locator(".panel").count(), 0);
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await phone.getByRole("heading", { name: "Hoje", level: 1 }).waitFor();
+  });
+
   test("um temporizador vê-se a contar no ecrã principal, e cancela-se ali com um segundo toque", async () => {
     await pc.getByRole("button", { name: "Fechar Estado" }).click();
     await closeTalk(pc);
@@ -335,7 +381,7 @@ describe("memória, tarefas e estado na página", { timeout: 240_000 }, () => {
     assert.equal((await db.pool.query("select 1 from memory.tasks where title = 'Não devia'")).rowCount, 0);
     const guest = await pairClient(gw, { limited: true });
     try {
-      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.diary.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
+      for (const method of ["astro.act", "astro.memory.list", "astro.tasks.list", "astro.long.list", "astro.agenda.list", "astro.agenda.calendar", "astro.home.get", "astro.home.camera", "astro.status.get", "astro.diary.get", "astro.pc.copy.set", "astro.data.export", "astro.data.erase"]) await assert.rejects(guest.request(method, {}), /scope|admin/, method);
     } finally {
       guest.close();
     }

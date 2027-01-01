@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { save, touch } from "./Made.tsx";
 import { ago, type PcCopy } from "./panel.ts";
-import { useReading, type ViewProps } from "./Panel.tsx";
+import { useReading, type Access } from "./Panel.tsx";
 import { PinForm } from "./PinForm.tsx";
 
 /** O que a pessoa pode fazer com tudo o que o ASTRO sabe dela: ter no PC, levar consigo e apagar. */
-export function OwnData(props: ViewProps) {
+export function OwnData(props: Access) {
   return (
     <section aria-label="Os seus dados">
       <h2>Os seus dados</h2>
@@ -22,7 +22,7 @@ const copyState = ({ computer, online, on, at, problem }: PcCopy): string => {
   return `Está na sua pasta de usuário, em “Memória do ASTRO”. Mudou ${ago(Date.parse(at))}.`;
 };
 
-function CopyRow({ store, online }: ViewProps) {
+function CopyRow({ store, online }: Access) {
   const { data, failed, reload } = useReading<PcCopy>(store, "astro.pc.copy.get", online);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -43,7 +43,7 @@ function CopyRow({ store, online }: ViewProps) {
   );
 }
 
-function ExportRow({ store, online }: ViewProps) {
+function ExportRow({ store, online }: Access) {
   const [file, setFile] = useState<File>();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -86,7 +86,7 @@ function ExportRow({ store, online }: ViewProps) {
   );
 }
 
-function EraseRow({ store, online, pin }: ViewProps) {
+function EraseRow({ store, online, pin }: Access) {
   const [asking, setAsking] = useState(false);
   const [left, setLeft] = useState<readonly string[]>();
   const went = useRef(false);
